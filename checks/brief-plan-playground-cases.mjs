@@ -1192,6 +1192,12 @@ ok(
     oRowsOf(oBRelations)[1].cells[4] === "",
   `(o) in the card of b, the over relations cell is not the file's sentence with both ids, or is not empty between Roles: ${oBRelations}`,
 );
+// (o) A GRAPH'S BOX HAS NO HEIGHT LIMIT (kogaki#1995): the page's last rule on it lifts the inherited 220px.
+const oLimits = [...oPage.matchAll(/\.diagram \.mermaid\{max-height:([^}]*)\}/g)].map((m) => m[1]);
+ok(
+  oLimits.length >= 2 && oLimits[0] === "220px" && oLimits.at(-1) === "none",
+  `(o) the page's style does not end its height limits on a graph's box with none after the inherited 220px: ${JSON.stringify(oLimits)}`,
+);
 const oWord = BRIEF_RETIRED_WORDS.find((w) => new RegExp(`\\b${w}`).test(oPage));
 ok(oWord === undefined, `(o) the page carries the word ${oWord}`);
 const { r: oNone, page: oNonePage } = oShow(null);

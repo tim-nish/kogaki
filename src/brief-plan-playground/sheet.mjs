@@ -367,7 +367,9 @@ const PLAN_CSS =
   ".cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,34em),1fr));gap:1em}" +
   ".rs-card{border:1px solid #445;border-radius:6px;padding:.4em .9em;min-width:0;overflow-x:auto}" +
   ".mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}" +
-  "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:#c9c9c9}mark sub{font-size:.7em;margin-left:.15em}";
+  "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:#c9c9c9}mark sub{font-size:.7em;margin-left:.15em}" +
+  // The inherited stylesheet holds a graph's box to 220px; a taller graph would run under the line below it (kogaki#1995).
+  ".diagram .mermaid{max-height:none}";
 
 // A Role's words in each source, as the engine's Target holds them (kogaki#1991).
 const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
