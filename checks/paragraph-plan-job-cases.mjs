@@ -5,7 +5,8 @@
 // kept; (c) a run handed (b) as its prior run plans the refused Leg alone and writes the plan file whole; (d) a run
 // over a changed Brief, and (d2) one after a written plan, carry nothing; (f) the job report lists each Leg's five
 // reading Call Records and no sixth; (g) a fresh job writes the current record names only.
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -25,7 +26,8 @@ const { readReaderPathJob } = await imp("src/workflow/detached-job.mjs");
 const { RETIRED_NAMES } = await imp("src/workflow/call-record.mjs");
 const F = await imp("checks/fixtures/paragraph-plan/stage.mjs");
 const root = mkdtempSync(join(tmpdir(), "paragraph-plan-job-"));
-const { runStage, newBrief } = F.makeFixture(root);
+const F0 = F.makeFixture(root);
+const { runStage, newBrief } = F0;
 const table = JSON.parse(readFileSync("src/paragraph-plan-workflow.json", "utf8"));
 ok(table.job.unit_isolation === true, "the ParagraphPlan job table does not set `unit_isolation: true`");
 const unit = (job, id) => ((job && job.units) || []).find((u) => u.id === id);
@@ -169,6 +171,178 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       Number.isInteger(j.unit_rounds) &&
       [j, ...(j.units || [])].every((o) => !Object.keys(o).some((k) => retired.includes(k))),
     `(g) a fresh ParagraphPlan job wrote a retired name, or not calls/ and unit_rounds: ${JSON.stringify(j).slice(0, 800)}`,
+  );
+}
+
+// (h) A JOB STARTED FROM A DOCUMENTPLAN (kogaki#1996): one Leg for each RS in the plan's order, the Leg's sentences those of what the
+// RS's top Relation stands over and then its own, and the file written at <root>/paragraph-plans/<name>.yaml.
+{
+  const { stringifyYaml, parseYaml } = await imp("src/yaml.mjs");
+  const hRoot = join(root, "document-plan");
+  for (const d of ["rs", "document-plans"]) mkdirSync(join(hRoot, d), { recursive: true });
+  const hRole = (id, name, words) => ({
+    id,
+    abstraction: { name, context: `A kind of ${name}.` },
+    target: [{ text: "S1", words: [words], attributes: [] }],
+  });
+  const hPair = (id, name, between, holds, words) => ({
+    id,
+    between,
+    abstraction: { name, holds },
+    target: [{ text: "S1", words: [words] }],
+  });
+  const hA = {
+    sources: [{ id: "S1", text: "A check runs only where it is told to look, so a skipped file stays green." }],
+    roles: [
+      hRole("r_1", "inspector", "A check"),
+      hRole("r_2", "place", "where it is told to look"),
+      hRole("r_3", "skipped", "a skipped file"),
+    ],
+    relations: [
+      hPair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "runs only"),
+      hPair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "stays green"),
+      {
+        id: "h_1",
+        relates: ["c_1", "c_2"],
+        abstraction: {
+          name: "so",
+          holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
+          holds_over_relations: "The {c_1} is why the {c_2}.",
+        },
+        target: [{ text: "S1", words: ["so"] }],
+      },
+    ],
+    considered: [{ relations: ["c_1", "c_2"], verdict: "connected", why: "The statement joins the two by so." }],
+    rests_on: [`coding::lesson/scope_lesson@${"b".repeat(64)}`],
+  };
+  const hB = {
+    sources: [{ id: "S1", text: "A suite has a budget." }],
+    roles: [hRole("r_1", "collection", "suite"), hRole("r_2", "allowance", "budget")],
+    relations: [hPair("c_1", "bounded", ["r_1", "r_2"], "The {r_1} stays under its {r_2}.", "has")],
+    considered: [],
+    rests_on: [`coding::lesson/budget_lesson@${"b".repeat(64)}`],
+  };
+  const hRs = (n) => join(hRoot, "rs", `${n}.yaml`);
+  writeFileSync(hRs("a"), stringifyYaml(hA));
+  writeFileSync(hRs("b"), stringifyYaml(hB));
+  const hPlan = join(hRoot, "document-plans", "p.yaml");
+  const hPlanText = stringifyYaml({
+    order: ["b", "a"],
+    connections: [{ satellite: "b", relation: "background", nucleus: "a" }],
+  });
+  writeFileSync(hPlan, hPlanText);
+  const hOut = join(hRoot, "paragraph-plans", "p.yaml");
+  let hN = 0;
+  const hRun = (args, fixture) =>
+    spawnSync(process.execPath, ["src/paragraph-plan.mjs", ...args], {
+      encoding: "utf8",
+      env: { ...process.env, KOGAKI_JUDGE_CLI: F0.judge, PP_FIXTURE_DIR: fixture },
+      timeout: 180000,
+    });
+  const hStage = (plan = hPlan, between = () => {}) => {
+    const dir = join(hRoot, `run-${++hN}`);
+    const fixture = join(hRoot, `fixture-${hN}`);
+    mkdirSync(fixture);
+    writeFileSync(join(fixture, "mode"), "ok");
+    writeFileSync(join(fixture, "firsts.json"), "{}");
+    const tail = ["--document-plan", plan, "--run-dir", dir];
+    const start = hRun(["start", ...tail, "--moves-dir", F0.MOVES, "--prior-run", ""], fixture);
+    between();
+    const wait = start.status === 0 ? hRun(["await", ...tail, "--wait-s", "120"], fixture) : { stdout: "", stderr: "" };
+    const calls = existsSync(join(fixture, "calls.jsonl"))
+      ? readFileSync(join(fixture, "calls.jsonl"), "utf8").split("\n").filter(Boolean).length
+      : 0;
+    return { start, wait, dir, calls, out: `${start.stdout}${start.stderr}${wait.stdout}${wait.stderr}` };
+  };
+  const h = hStage();
+  const hRecord = existsSync(hOut) ? parseYaml(readFileSync(hOut, "utf8"), hOut) : null;
+  ok(
+    h.start.status === 0 && h.wait.status === 0 && hRecord !== null && h.calls === 10,
+    `(h) a job started from a DocumentPlan did not write paragraph-plans/p.yaml after five calls for each RS: ${h.calls} call(s), ${h.out}`,
+  );
+  ok(
+    hRecord !== null &&
+      Object.keys(hRecord).join() === "version,document_plan,legs" &&
+      hRecord.document_plan.path === "document-plans/p.yaml" &&
+      /^[0-9a-f]{64}$/.test(hRecord.document_plan.sha256) &&
+      hRecord.legs.map((l) => l.leg_id).join() === "b,a" &&
+      hRecord.legs.every((l) => Object.keys(l).join() === "leg_id,segments" && l.segments.length === 3),
+    `(h) the file is not the plan's path, one hash and one Leg of Segments for each RS in the plan's order: ${JSON.stringify(hRecord)}`,
+  );
+  const hStart = existsSync(join(h.dir, "paragraph-plan-start.json"))
+    ? JSON.parse(readFileSync(join(h.dir, "paragraph-plan-start.json"), "utf8"))
+    : {};
+  const hInput = (unit) => (readReaderPathJob(h.dir).units.find((u) => u.id === unit) || {}).input || {};
+  const hSentences = (unit) => {
+    const f = join(h.dir, "calls", unit, "reading-1", "1", "input.json");
+    return existsSync(f)
+      ? JSON.parse(readFileSync(f, "utf8")).sentences.map((x) => x.sentence)
+      : hInput(unit).sentences;
+  };
+  ok(
+    isDeepStrictEqual(hSentences("leg-2"), [
+      "The inspector looks only at a place.",
+      "The inspector never sees the skipped.",
+      "The inspector looking only at a place is why it misses the skipped.",
+    ]) &&
+      isDeepStrictEqual(hSentences("leg-1"), [
+        "A kind of collection.",
+        "A kind of allowance.",
+        "The collection stays under its allowance.",
+      ]),
+    `(h) the sentences read for an RS are not those under its top Relation and then its own: ${JSON.stringify([hSentences("leg-1"), hSentences("leg-2")])}`,
+  );
+  ok(
+    hStart.document_plan !== undefined &&
+      hStart.brief === undefined &&
+      hStart.legs.map((l) => `${l.leg_id}:${l.relation}`).join() === "b:c_1,a:h_1" &&
+      readFileSync(hPlan, "utf8") === hPlanText,
+    `(h) the start record does not name the DocumentPlan and each RS's top Relation, or the plan was rewritten: ${JSON.stringify(hStart).slice(0, 400)}`,
+  );
+  const hView = hRun(["view", "--plan", hOut], h.dir);
+  ok(
+    hView.status === 0 &&
+      /^## Leg b$/m.test(hView.stdout) &&
+      /^## Leg a$/m.test(hView.stdout) &&
+      hView.stdout.includes("DocumentPlan: `document-plans/p.yaml`") &&
+      hView.stdout.includes("| 1 | 1. The inspector looks only at a place. |"),
+    `(h) the view of the file does not show each RS's Leg with the sentence bound to a Segment: ${hView.stdout}${hView.stderr}`,
+  );
+  // An RS file changed after the file was written: the view refuses, naming both.
+  const hAText = readFileSync(hRs("a"), "utf8");
+  writeFileSync(hRs("a"), `${hAText}# a later note\n`);
+  const hStale = hRun(["view", "--plan", hOut], h.dir);
+  ok(
+    hStale.status === 1 &&
+      /was made from another state/.test(hStale.stderr) &&
+      /document-plans\/p\.yaml/.test(hStale.stderr),
+    `(h) the view of a file made before an RS file changed was not refused: ${hStale.status} ${hStale.stderr}`,
+  );
+  // An RS file changed while the job ran: nothing is written.
+  rmSync(hOut);
+  const hMoved = hStage(hPlan, () => writeFileSync(hRs("a"), hAText));
+  ok(
+    hMoved.start.status === 0 &&
+      hMoved.wait.status === 1 &&
+      !existsSync(hOut) &&
+      /changed while the job ran/.test(hMoved.out),
+    `(h) a job whose RS file changed while it ran wrote a file or did not say so: ${hMoved.out}`,
+  );
+  // A plan naming an RS with no file, and both flags at once, start nothing.
+  const hLone = join(hRoot, "document-plans", "lone.yaml");
+  writeFileSync(
+    hLone,
+    stringifyYaml({ order: ["a", "z"], connections: [{ satellite: "z", relation: "evidence", nucleus: "a" }] }),
+  );
+  const hNone = hStage(hLone);
+  ok(
+    hNone.start.status === 1 && /the RS z has no file rs\/z\.yaml/.test(hNone.start.stderr) && !existsSync(hNone.dir),
+    `(h) a plan naming an RS with no file was not refused before anything started: ${hNone.out}`,
+  );
+  const hBoth = hRun(["start", "--document-plan", hPlan, "--brief", newBrief()], h.dir);
+  ok(
+    hBoth.status === 1 && /--brief or --document-plan, not both/.test(hBoth.stderr),
+    `(h) a start naming a Brief and a DocumentPlan was not refused: ${hBoth.stderr}`,
   );
 }
 

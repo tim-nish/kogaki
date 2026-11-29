@@ -27,7 +27,7 @@
 //       SPEC-draft-pipeline
 //
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   PARAGRAPH_PLAN_FILE,
@@ -42,7 +42,13 @@ import { relFromRepo } from "./workflow/run-record.mjs";
 import { jobHeartbeatMs, readReaderPathJob, readerPathJobPath } from "./workflow/detached-job.mjs";
 import { readAdoptedBrief } from "./paragraph-plan/brief.mjs";
 import { finishParagraphPlan, jobStatusLines } from "./paragraph-plan/job-end.mjs";
-import { latestRunDir, slugOf, startParagraphPlan, supervisorAlive } from "./paragraph-plan/run-dir.mjs";
+import {
+  latestRunDir,
+  slugOf,
+  startParagraphPlan,
+  startParagraphPlanOfPlan,
+  supervisorAlive,
+} from "./paragraph-plan/run-dir.mjs";
 import { DONE_FILE, PARAGRAPH_PLAN_AWAIT_S, PARAGRAPH_PLAN_STILL_RUNNING_LINE, fail } from "./paragraph-plan/stage.mjs";
 import { paragraphPlanView } from "./paragraph-plan/view.mjs";
 export {
@@ -55,7 +61,7 @@ export { unitIdFor, planLeg, toldBefore, legRoles, planLegOptions } from "./para
 export { NAME_ROW, chooseMove, compareMove, fittedSegments } from "./paragraph-plan/move-choice.mjs";
 export { READINGS, countPairs } from "./structure-mapping/edges.mjs";
 export { ParagraphPlanLegSteps, validateParagraphPlanLeg } from "./paragraph-plan/steps.mjs";
-export { latestRunDir, startParagraphPlan } from "./paragraph-plan/run-dir.mjs";
+export { latestRunDir, startParagraphPlan, startParagraphPlanOfPlan } from "./paragraph-plan/run-dir.mjs";
 export {
   jobStatusLines,
   legLines,
@@ -81,8 +87,15 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function runDirFor(args, briefPath) {
+function runDirFor(args, { briefPath, planPath }) {
   if (typeof args["run-dir"] === "string" && args["run-dir"] !== "") return resolve(args["run-dir"]);
+  if (planPath)
+    return (
+      latestRunDir(`plan-${basename(planPath, ".yaml")}`) ||
+      fail(
+        `no ParagraphPlan job has been started for the DocumentPlan at ${planPath} — run \`node src/paragraph-plan.mjs start --document-plan ${planPath}\`.`,
+      )
+    );
   const brief = readAdoptedBrief(briefPath);
   if (brief.error) fail(brief.error);
   return (
@@ -155,7 +168,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = parseArgs(process.argv.slice(2));
   if (args._cmd === "view") {
     if (typeof args.plan !== "string" || args.plan === "")
-      fail("view needs --plan <path to theses/<slug>/paragraph-plan.yaml>");
+      fail("view needs --plan <path to theses/<slug>/paragraph-plan.yaml or paragraph-plans/<name>.yaml>");
     const v = paragraphPlanView(resolve(args.plan), {
       runDir: typeof args.run === "string" ? resolve(args.run) : null,
     });
@@ -166,14 +179,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 }
 
+// A stage command names what it plans: an adopted Brief (`--brief`) or a DocumentPlan (`--document-plan`), one of the two.
 function runStageCommand(args) {
-  const briefPath =
-    typeof args.brief === "string" && args.brief !== ""
-      ? args.brief
-      : fail("this command needs --brief <path to theses/<slug>/brief.yaml>");
+  const named = (key) => (typeof args[key] === "string" && args[key] !== "" ? args[key] : null);
+  const planPath = named("document-plan");
+  const briefPath = named("brief");
+  if (planPath && briefPath) fail("this command takes --brief or --document-plan, not both");
+  if (!planPath && !briefPath)
+    fail(
+      "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <path to document-plans/<name>.yaml>",
+    );
+  const flag = planPath ? `--document-plan ${planPath}` : `--brief ${briefPath}`;
   switch (args._cmd) {
     case "start": {
-      const dir = startParagraphPlan(briefPath, {
+      const dir = (planPath ? startParagraphPlanOfPlan : startParagraphPlan)(planPath || briefPath, {
         runDir: typeof args["run-dir"] === "string" ? resolve(args["run-dir"]) : null,
         movesDir: typeof args["moves-dir"] === "string" ? args["moves-dir"] : "moves",
         // `--prior-run <dir>` names the run whose finished Legs are carried (kogaki#1641); an
@@ -185,26 +204,26 @@ function runStageCommand(args) {
       console.log(
         `ParagraphPlan job started at ${relFromRepo(readerPathJobPath(dir))}, ` +
           `one unit per Leg — run ` +
-          `\`node src/paragraph-plan.mjs await --brief ${briefPath}\` to poll it.`,
+          `\`node src/paragraph-plan.mjs await ${flag}\` to poll it.`,
       );
       break;
     }
     case "status": {
-      const dir = runDirFor(args, briefPath);
+      const dir = runDirFor(args, { briefPath, planPath });
       const job = readReaderPathJob(dir);
       if (!job) fail(`no job record at ${relFromRepo(dir)}`);
       for (const l of jobStatusLines(dir, job)) console.log(l);
       break;
     }
     case "await": {
-      const dir = runDirFor(args, briefPath);
+      const dir = runDirFor(args, { briefPath, planPath });
       const waitS = Number(args["wait-s"]);
       process.exitCode = awaitParagraphPlan(dir, Number.isFinite(waitS) && waitS >= 0 ? waitS : PARAGRAPH_PLAN_AWAIT_S);
       break;
     }
     default:
       fail(
-        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> [--moves-dir <dir>] | view --plan <theses/<slug>/paragraph-plan.yaml> [--run <dir>]",
+        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> | --document-plan <document-plans/<name>.yaml> [--moves-dir <dir>] | view --plan <theses/<slug>/paragraph-plan.yaml | paragraph-plans/<name>.yaml> [--run <dir>]",
       );
   }
 }

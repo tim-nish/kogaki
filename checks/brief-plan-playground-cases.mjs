@@ -1239,6 +1239,72 @@ ok(
   `(o) a plan naming an RS with no file did not exit 1 naming it with no page: ${oMissing.status} ${oMissing.stderr}`,
 );
 
+// (p) THE SEGMENTS OF A PARAGRAPHPLAN MADE FROM THE PLAN (kogaki#1996): with no file under paragraph-plans/ a card carries no
+// Segments; with one, each card carries its RS's Segments, the sentence bound to each and its Edges; an RS no Segments
+// were fitted to says so; and a file made before an RS file changed is named above the cards, no card carrying Segments.
+{
+  const { readPlanLegs, planParagraphPlanRecord, planParagraphPlanText, paragraphPlanPathOfPlan } =
+    await load("src/document-plan/legs.mjs");
+  const { NO_SEGMENTS } = await load("src/brief-plan-playground/sheet.mjs");
+  ok(!oPage.includes("<h4>Segments</h4>"), "(p) with no ParagraphPlan file a card carries a Segments heading");
+  writeFileSync(oPlan, oPlanOf(["a", "b", "c"]));
+  const pRead = readPlanLegs(oPlan);
+  const pSegments = [
+    { bind: 1, domain: "own", edges: [] },
+    { bind: 3, domain: "own", edges: [{ sense: "Cause", to: [1] }] },
+    { bind: null, domain: "neither", edges: [{ sense: null, to: [2], hypophora: "answer" }] },
+  ];
+  const pFile = paragraphPlanPathOfPlan(oPlan);
+  mkdirSync(join(oRoot, "paragraph-plans"), { recursive: true });
+  writeFileSync(
+    pFile,
+    planParagraphPlanText(
+      planParagraphPlanRecord({
+        at: pRead.at,
+        text: pRead.text,
+        legs: [{ leg_id: "a", segments: pSegments }, { leg_id: "b", segments: pSegments }, { leg_id: "c" }],
+      }),
+    ),
+  );
+  const pShow = () => {
+    rmSync(oHome, { recursive: true, force: true });
+    const r = oRun(["show", "--plan", oPlan]);
+    return { r, page: existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "" };
+  };
+  const { r: p, page: pPage } = pShow();
+  const pCard = (page, n) => (page.split('<article class="rs-card">')[n] || "").split("</article>")[0];
+  const pTable = oTables(pCard(pPage, 2)).find((t) => oHeadOf(t).includes("bound")) || "";
+  ok(
+    p.status === 0 &&
+      isDeepStrictEqual(oHeadOf(pTable), ["segment", "bound", "edges"]) &&
+      isDeepStrictEqual(
+        oRowsOf(pTable).map((r) => r.cells),
+        [
+          ["1", "1. The inspector looks only at a place.", ""],
+          ["2", "3. The inspector looking only at a place is why it misses the skipped.", "Cause → 1"],
+          ["3", "", "no Sense, Hypophora answer → 2"],
+        ],
+      ),
+    `(p) the card of b does not carry its three Segments, each with its bound sentence and its Edges: ${p.stderr} ${pTable}`,
+  );
+  ok(
+    pCard(pPage, 3).includes("<h4>Segments</h4>") && pCard(pPage, 3).includes(NO_SEGMENTS),
+    `(p) the card of c, which no Segments were fitted to, does not say so: ${pCard(pPage, 3).slice(-300)}`,
+  );
+  const pA = join(oRoot, "rs", "a.yaml");
+  const pAText = readFileSync(pA, "utf8");
+  writeFileSync(pA, `${pAText}# a later note\n`);
+  const { r: pOld, page: pOldPage } = pShow();
+  ok(
+    pOld.status === 0 &&
+      !pOldPage.includes("<h4>Segments</h4>") &&
+      pOldPage.includes("paragraph-plans/p.yaml was made from another state"),
+    `(p) a ParagraphPlan made before an RS file changed is not named above the cards, or a card carries Segments: ${pOld.stderr}`,
+  );
+  writeFileSync(pA, pAText);
+  rmSync(pFile);
+}
+
 rmSync(root, { recursive: true, force: true });
 if (fails.length) {
   for (const f of fails) console.log(`FAIL: ${f}`);
