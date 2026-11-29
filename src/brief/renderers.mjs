@@ -29,7 +29,7 @@ import {
   structureLegs,
   validateApex,
 } from "../compose/structure.mjs";
-import { mintStructure, validateReadSet } from "../sme/structure.mjs";
+import { mintStructure, validateReadSet } from "../structure-mapping/structure.mjs";
 import { REVIEW_AREAS, attachReview, cmdAttach } from "../review.mjs";
 import {
   DetachedJobStarted,

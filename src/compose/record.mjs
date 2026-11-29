@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { stringifyYaml, parseYaml } from "../yaml.mjs";
 import { relFromRepo } from "../workflow/run-record.mjs";
 import { READER_STATE_DIMENSIONS, readerStateDimensionLine } from "./leg-schema.mjs";
-import { asOneList, oneListIds } from "../sme/structure.mjs";
+import { asOneList, oneListIds } from "../structure-mapping/structure.mjs";
 
 // ---- THE BRIEF IS ONE YAML RECORD (kogaki#1328, owner decision 2026-10-10) ----
 //
@@ -255,7 +255,7 @@ export function paragraphPlanShapeRefusal(record, rel, legs) {
   return null;
 }
 
-// The kinds of Hypophora an Edge may carry, the keys of `hypophora` in src/sme/senses.json (kogaki#1950).
+// The kinds of Hypophora an Edge may carry, the keys of `hypophora` in src/structure-mapping/senses.json (kogaki#1950).
 export const HYPOPHORA_KINDS = Object.freeze(["answer", "question"]);
 // The values a Segment's `domain` is taken from (kogaki#1946); a plan Segment carries one (kogaki#1959).
 export const SEGMENT_DOMAINS = Object.freeze(["own", "apart", "both", "neither"]);

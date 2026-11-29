@@ -53,7 +53,7 @@ export {
 export { readAdoptedBrief, audiencePathOf } from "./paragraph-plan/brief.mjs";
 export { unitIdFor, planLeg, toldBefore, legRoles, planLegOptions } from "./paragraph-plan/units.mjs";
 export { NAME_ROW, chooseMove, compareMove, fittedSegments } from "./paragraph-plan/move-choice.mjs";
-export { READINGS, countPairs } from "./sme/edges.mjs";
+export { READINGS, countPairs } from "./structure-mapping/edges.mjs";
 export { ParagraphPlanLegSteps, validateParagraphPlanLeg } from "./paragraph-plan/steps.mjs";
 export { latestRunDir, startParagraphPlan } from "./paragraph-plan/run-dir.mjs";
 export {

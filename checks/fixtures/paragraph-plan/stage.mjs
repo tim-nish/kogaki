@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { stringifyYaml, parseYaml } from "../../../src/yaml.mjs";
 import { legRecord, writeBriefFiles } from "../../../src/compose.mjs";
-import { legSentences } from "../../../src/sme/arguments.mjs";
+import { legSentences } from "../../../src/structure-mapping/arguments.mjs";
 
 // ---- the Brief: two Legs of three sentences each ----
 export const STRUCTURE = {

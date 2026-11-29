@@ -23,7 +23,7 @@
 #       carries no parts list; with `segments` on the Leg it lists one part per
 #       Segment, the symbol `{<id>}` or `Neither`, and after it, for
 #       each Edge and each earlier part the Edge points to, `To part <n>:` and
-#       the text src/sme/senses.json holds for the Edge's Sense and for its
+#       the text src/structure-mapping/senses.json holds for the Edge's Sense and for its
 #       Hypophora, then `Pointed to by` and the later parts whose Edges point to
 #       it (kogaki#1865, kogaki#1901); a plan
 #       naming a Sense the Senses file does not hold is refused naming the
@@ -245,7 +245,7 @@ const sResolve = (planText) => {
     for (const want of [...said, ...WANT_PARTS]) if (!lines.includes(want)) fails.push(`(c) the plan block does not carry ${JSON.stringify(want)}`);
     if (at !== -1 && lines.indexOf(WANT_PARTS[0]) < at) fails.push("(c) the parts do not stand under the parts heading");
   }
-  const unheld = renderLeg({ relation: "lost", segments: [SEGS[0], { bind: 2, edges: [{ sense: "Cause", to: [1] }] }] }); if (!unheld.error || !unheld.error.includes('the Sense "Cause"')) fails.push(`(c) a plan naming the Sense Cause, which src/sme/senses.json does not hold, was not refused naming it: ${unheld.error || "rendered"}`);
+  const unheld = renderLeg({ relation: "lost", segments: [SEGS[0], { bind: 2, edges: [{ sense: "Cause", to: [1] }] }] }); if (!unheld.error || !unheld.error.includes('the Sense "Cause"')) fails.push(`(c) a plan naming the Sense Cause, which src/structure-mapping/senses.json does not hold, was not refused naming it: ${unheld.error || "rendered"}`);
   if (!r.error) {
     const lines = (planBlock(r.packet) || "").split("\n");
     if (!lines.includes("The claims below are the whole plan of this paragraph.")) fails.push("(c) a Brief with no structure does not say the claims are the whole plan");

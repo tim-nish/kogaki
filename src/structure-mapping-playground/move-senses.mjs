@@ -22,9 +22,16 @@ import { legParagraphs, sentencesOf } from "../move-extraction-playground/extrac
 import { MOVE_RECORD_EXT } from "../compose/render.mjs";
 import { retriedCall, PLAYGROUND_TABLE, TRIALS_DIR } from "./short.mjs";
 import { renderSensesSheet } from "./senses-sheet.mjs";
-import { SENSES_FILE, READINGS, loadSenses, senseNames, sensesText, canonicalAnswer } from "../sme/edges.mjs";
+import {
+  SENSES_FILE,
+  READINGS,
+  loadSenses,
+  senseNames,
+  sensesText,
+  canonicalAnswer,
+} from "../structure-mapping/edges.mjs";
 
-// The list of Senses and its names are production's (kogaki#1865), read from src/sme/edges.mjs.
+// The list of Senses and its names are production's (kogaki#1865), read from src/structure-mapping/edges.mjs.
 export { SENSES_FILE, READINGS, loadSenses, senseNames, sensesText, canonicalAnswer };
 
 export const RANK_ROW = "smp_rank_senses";

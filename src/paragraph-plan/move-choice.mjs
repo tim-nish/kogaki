@@ -1,6 +1,6 @@
 // paragraph-plan/move-choice — the choice of a Move by a Leg's Edge candidates (kogaki#1865): the comparison of a
 // Move's Edges with the candidates under every filling of its Bind targets, and the Move taken. No model call is made
-// here. Edge detection itself stands in src/sme/edges.mjs.
+// here. Edge detection itself stands in src/structure-mapping/edges.mjs.
 //
 // SPEC REFERENCES IN THIS FILE (kogaki#902). The rule these entries are written under lives in
 // `src/SPEC-REFERENCES.md` and is not restated here.
@@ -9,7 +9,7 @@
 //   the ParagraphPlan stage
 //       specs/spec-draft-pipeline/SPEC.md
 //
-import { canonicalAnswer, candidatesOf } from "../sme/edges.mjs";
+import { canonicalAnswer, candidatesOf } from "../structure-mapping/edges.mjs";
 
 export const NAME_ROW = "paragraph_plan_name_senses";
 export const CANDIDATES_SETTING = "paragraph_plan.leg_edge_candidates";

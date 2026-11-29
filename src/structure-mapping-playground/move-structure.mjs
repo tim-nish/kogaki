@@ -10,7 +10,7 @@
 //
 import { readAdoptedBrief } from "../paragraph-plan/brief.mjs";
 import { sha256 } from "../compose/record.mjs";
-import { legSentences } from "../sme/arguments.mjs";
+import { legSentences } from "../structure-mapping/arguments.mjs";
 import { bindTargetsOf } from "../paragraph-plan/move-choice.mjs";
 import { legStructureOf } from "../compose/structure.mjs";
 
@@ -41,7 +41,7 @@ export function readBriefLeg(briefPath, legId) {
 }
 
 // ---------------------------------------------------------------------------
-// THE SENTENCES are the Engine's (kogaki#1865): `legSentences` of src/sme/arguments.mjs.
+// THE SENTENCES are the Engine's (kogaki#1865): `legSentences` of src/structure-mapping/arguments.mjs.
 export { legSentences, legStructureOf };
 
 // ---------------------------------------------------------------------------

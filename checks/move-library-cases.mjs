@@ -12,8 +12,8 @@ const { HYPOPHORA_KINDS } = await imp("src/compose/record.mjs");
 const { loadMoveContracts } = await imp("src/compose.mjs");
 const { bindMoveInput } = await imp("src/structure-mapping-playground/short.mjs");
 const { fittedSegments } = await imp("src/paragraph-plan/move-choice.mjs");
-const { loadSenses, loadOwnSenses, sensesText } = await imp("src/sme/edges.mjs");
-const SENSES_FILE = JSON.parse(readFileSync(join(REPO, "src/sme/senses.json"), "utf8"));
+const { loadSenses, loadOwnSenses, sensesText } = await imp("src/structure-mapping/edges.mjs");
+const SENSES_FILE = JSON.parse(readFileSync(join(REPO, "src/structure-mapping/senses.json"), "utf8"));
 const SENSES = [
   ...SENSES_FILE.senses.flatMap((s) => (s.parts.length ? s.parts.map((p) => `${s.sense}.${p.part}`) : [s.sense])),
   ...SENSES_FILE.own.map((s) => s.sense),

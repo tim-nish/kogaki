@@ -1,7 +1,7 @@
 // satellite — the one verb that reads served Decisions or Lessons by themselves into a structure and appends it to
 // `satellites.yaml` beside a Brief (kogaki#1963): `add` reads the Units' sentences with the structure reading /brief
 // makes, takes one structure and its ApexRelation, derives its Legs, and appends the entry under the next free id. The
-// file's reader and writer are src/compose/satellites.mjs; the two instructions are prompts/sme/read-structure.prompt
+// file's reader and writer are src/compose/satellites.mjs; the two instructions are prompts/structure-mapping/read-structure.prompt
 // and prompts/brief/apex.prompt, unchanged.
 //
 // SPEC REFERENCES IN THIS FILE (kogaki#902). The rule these entries are written under lives in
@@ -28,7 +28,12 @@ import {
   withApex,
   withReach,
 } from "./compose/structure.mjs";
-import { mintStructure, relationsAmongRelations, relationsAmongRoles, validateReadSet } from "./sme/structure.mjs";
+import {
+  mintStructure,
+  relationsAmongRelations,
+  relationsAmongRoles,
+  validateReadSet,
+} from "./structure-mapping/structure.mjs";
 import { oneCall } from "./analogy.mjs";
 import { renderPromptFile } from "./prompt-file.mjs";
 import { resolveJudgeBinary } from "./workflow/judge.mjs";
@@ -36,7 +41,7 @@ import { REPO, gatewayQuery, relFromRepo } from "./workflow/run-record.mjs";
 import { printBriefPlanPlayground } from "./workflow/playground-file.mjs";
 import { READ_ADDRESS, READ_KINDS, formsOf, headlineOf } from "./unit-address.mjs";
 
-export const STRUCTURE_PROMPT = "sme/read-structure";
+export const STRUCTURE_PROMPT = "structure-mapping/read-structure";
 export const APEX_PROMPT = "brief/apex";
 // A refused answer is asked again with the same prompt; the third refusal stops the command.
 export const READ_CALLS = 3;

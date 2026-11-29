@@ -675,19 +675,26 @@ for (const [label, args, key] of [
   );
 }
 ok(
-  !existsSync("prompts/sme/read.prompt") && !existsSync("src/sme/read.mjs") && !existsSync("prompts/rs/read.prompt"),
-  "(k) Kogaki's own reader, src/sme/read.mjs or prompts/sme/read.prompt, or prompts/rs/read.prompt exists",
+  !existsSync("prompts/structure-mapping/read.prompt") &&
+    !existsSync("src/structure-mapping/read.mjs") &&
+    !existsSync("prompts/rs/read.prompt"),
+  "(k) Kogaki's own reader, src/structure-mapping/read.mjs or prompts/structure-mapping/read.prompt, or prompts/rs/read.prompt exists",
 );
 {
   const walk = (d) =>
     readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
     );
-  const naming = walk("src").filter((f) => /sme\/read\.(mjs|prompt)|rs\/read\.prompt/.test(readFileSync(f, "utf8")));
+  const naming = walk("src").filter((f) =>
+    /structure-mapping\/read\.(mjs|prompt)|rs\/read\.prompt/.test(readFileSync(f, "utf8")),
+  );
   ok(!naming.length, `(k) a file under src/ names a removed reader: ${naming}`);
 }
 for (const [file, digest] of [
-  ["prompts/sme/read-structure.prompt", "4a939bd7dd7c76d637faafdadb2ba3424b34495bad94e782aa6c59b3e8b30e2c"],
+  [
+    "prompts/structure-mapping/read-structure.prompt",
+    "4a939bd7dd7c76d637faafdadb2ba3424b34495bad94e782aa6c59b3e8b30e2c",
+  ],
   ["prompts/brief/apex.prompt", "22e950687ccc17172955a3780af2947e4d2b854090e8700c2a782ea3d7b25fec"],
 ])
   ok(createHash("sha256").update(readFileSync(file)).digest("hex") === digest, `(k) ${file} changed`);

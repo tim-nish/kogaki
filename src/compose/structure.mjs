@@ -1,6 +1,6 @@
 // The Legs derived from a RelationalStructure, one per relation the apex reaches (kogaki#1764, kogaki#1766,
 // kogaki#1775), and the apex composed over it (kogaki#1768), for the Brief and the Leg-Planning Playground alike.
-// The structure itself is given its ids and checked in src/sme/structure.mjs.
+// The structure itself is given its ids and checked in src/structure-mapping/structure.mjs.
 //
 // SPEC REFERENCES IN THIS FILE (kogaki#902). The rule these entries are written under lives in
 // `src/SPEC-REFERENCES.md` and is not restated here.
@@ -16,7 +16,7 @@ import {
   overRelationsRefusal,
   relationsAmongRoles as among,
   relationsAmongRelations as over,
-} from "../sme/structure.mjs";
+} from "../structure-mapping/structure.mjs";
 
 const isMap = (v) => v && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v.trim() !== "";

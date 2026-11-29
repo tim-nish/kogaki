@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 // ONE UNIT PER LEG. The unit's id is `leg-<n>`, its place in the Reader Path, so a file
 // name never carries a Leg id; `inputs.legs` is the Legs in that order.
-import { relationsAmongRelations, relationsAmongRoles } from "../sme/structure.mjs";
+import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 
 export function unitIdFor(i) {
   return `leg-${i + 1}`;

@@ -71,7 +71,7 @@
   "src/workflow/replay.mjs": {
     "TS2339": 6
   },
-  "src/sme/structure.mjs": {
+  "src/structure-mapping/structure.mjs": {
     "TS2769": 1
   }
 }

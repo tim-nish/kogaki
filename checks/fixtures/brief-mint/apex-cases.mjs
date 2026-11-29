@@ -3,7 +3,7 @@
 // the adopted apex carries it and the Writer's row for the Leg that states the Thesis shows it. Returns the failures.
 import { validateApex, withApex } from "../../../src/compose/structure.mjs";
 import { thesisGateOptions } from "../../../src/brief/candidates.mjs";
-import { legRows } from "../../../src/sme/arguments.mjs";
+import { legRows } from "../../../src/structure-mapping/arguments.mjs";
 
 export function writtenApexCases({
   structure,

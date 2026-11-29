@@ -16,7 +16,7 @@ import { stringifyYaml, parseYaml } from "../yaml.mjs";
 import { CALLS_FILE } from "../move-extraction-playground/leg-run.mjs";
 import { moveContract, loadMoveContracts, readMoveRecord } from "../compose.mjs";
 import { higherOrderOf } from "./structure.mjs";
-import { relationsAmongRelations, relationsAmongRoles } from "../sme/structure.mjs";
+import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { callRows, callRecordsOf } from "../workflow/call-record.mjs";
 import { legSensesSection } from "./leg-senses-section.mjs";
 
