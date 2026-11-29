@@ -939,59 +939,74 @@ const oRoot = join(root, "plan");
 mkdirSync(join(oRoot, "rs"), { recursive: true });
 mkdirSync(join(oRoot, "document-plans"));
 const oCite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
-const oRole = (id, name, words = name, source = "S1") => ({
+// The RS files are in the engine's form (kogaki#1991), each Role's name apart from its words.
+const oRole = (id, name, words, text = "S1") => ({
   id,
-  name,
-  context: `A kind of ${name}.`,
-  in: [{ source, words, attributes: [] }],
+  abstraction: { name, context: `A kind of ${name}.` },
+  target: [{ text, words: [words], attributes: [] }],
 });
+const oPair = (id, name, between, holds, text, words) => ({
+  id,
+  between,
+  abstraction: { name, holds },
+  target: [{ text, words: [words] }],
+});
+const oJoined = (why) => [{ relations: ["c_1", "c_2"], verdict: "connected", why }];
 const oA = {
   sources: [
     { id: "S1", cite: oCite("walker_skips"), text: "A walker skips a file." },
     { id: "S2", cite: oCite("team_reads_green"), text: "A team reads green as whole." },
   ],
-  roles: [oRole("r_1", "walker"), oRole("r_2", "file"), oRole("r_3", "team", "team", "S2")],
+  roles: [oRole("r_1", "traverser", "walker"), oRole("r_2", "document", "file"), oRole("r_3", "crew", "team", "S2")],
   relations: [
-    { id: "c_1", name: "skips", holds: "The {r_1} skips a {r_2}.", from: ["S1"], between: ["r_1", "r_2"] },
-    { id: "c_2", name: "reads", holds: "The {r_3} reads the {r_1}.", from: ["S2"], between: ["r_3", "r_1"] },
+    oPair("c_1", "skips", ["r_1", "r_2"], "The {r_1} skips a {r_2}.", "S1", "skips"),
+    oPair("c_2", "reads", ["r_3", "r_1"], "The {r_3} reads the {r_1}.", "S2", "reads green"),
     {
-      id: "c_3",
-      name: "misread",
-      holds: "The {r_3} trusts a {r_2} no one read.",
-      holds_over_relations: "The {c_2} trusts what the {c_1} left unread.",
-      from: ["S1", "S2"],
+      id: "h_1",
       relates: ["c_1", "c_2"],
+      abstraction: {
+        name: "misread",
+        holds: "The {r_3} trusts a {r_2} no one read.",
+        holds_over_relations: "The {c_2} trusts what the {c_1} left unread.",
+      },
+      target: [
+        { text: "S1", words: [] },
+        { text: "S2", words: [] },
+      ],
     },
   ],
+  considered: oJoined("The two Lessons state one misreading."),
 };
 const oStatement = "A check runs only where it is told to look, so a skipped file stays green.";
 const oB = {
   sources: [{ id: "S1", text: oStatement }],
   roles: [
-    oRole("r_1", "check", "A check"),
+    oRole("r_1", "inspector", "A check"),
     oRole("r_2", "place", "where it is told to look"),
     oRole("r_3", "skipped", "a skipped file"),
   ],
   relations: [
-    { id: "c_1", name: "looks", holds: "The {r_1} looks only at a {r_2}.", from: ["S1"], between: ["r_1", "r_2"] },
-    { id: "c_2", name: "misses", holds: "The {r_1} never sees the {r_3}.", from: ["S1"], between: ["r_1", "r_3"] },
+    oPair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "S1", "runs only"),
+    oPair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "S1", "stays green"),
     {
-      id: "c_3",
-      name: "so",
-      holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
-      holds_over_relations: "The {c_1} is why the {c_2}.",
-      from: ["S1"],
+      id: "h_1",
       relates: ["c_1", "c_2"],
+      abstraction: {
+        name: "so",
+        holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
+        holds_over_relations: "The {c_1} is why the {c_2}.",
+      },
+      target: [{ text: "S1", words: ["so"] }],
     },
   ],
+  considered: oJoined("The statement joins the two by so."),
   rests_on: [oCite("scope_lesson"), oCite("walk_lesson")],
 };
 const oC = {
   sources: [{ id: "S1", cite: oCite("suite_budget"), text: "A suite has a budget." }],
-  roles: [oRole("r_1", "suite"), oRole("r_2", "budget")],
-  relations: [
-    { id: "c_1", name: "bounded", holds: "The {r_1} stays under its {r_2}.", from: ["S1"], between: ["r_1", "r_2"] },
-  ],
+  roles: [oRole("r_1", "collection", "suite"), oRole("r_2", "allowance", "budget")],
+  relations: [oPair("c_1", "bounded", ["r_1", "r_2"], "The {r_1} stays under its {r_2}.", "S1", "has")],
+  considered: [],
 };
 for (const [n, r] of [
   ["a", oA],
@@ -1115,8 +1130,8 @@ ok(
     isDeepStrictEqual(
       oSharedRows.map((r) => r.cells.slice(1)),
       [
-        ["a", "r_1", "walker", "walker"],
-        ["b", "r_1", "check", "A check"],
+        ["a", "r_1", "traverser", "walker"],
+        ["b", "r_1", "inspector", "A check"],
       ],
     ),
   `(o) the Shared Roles table is not two rows of reader in its colour: ${JSON.stringify(oSharedRows)}`,
@@ -1151,15 +1166,15 @@ const oBGraph = oGraphs(oCardB)[0] || "";
 const oBNodes = [...oBGraph.matchAll(/^ {2}(\w+)(\[|\(\[)"/gm)].map((m) => m[1]);
 const oBShared = [...oBGraph.matchAll(/^ {2}classDef (shared\d+) fill:([^,]+),/gm)];
 ok(
-  isDeepStrictEqual(oBNodes, ["r_1", "r_2", "r_3", "c_1", "c_2", "c_3"]) &&
+  isDeepStrictEqual(oBNodes, ["r_1", "r_2", "r_3", "c_1", "c_2", "h_1"]) &&
     isDeepStrictEqual(
       [...oBGraph.matchAll(/^ {2}class (\S+) apex$/gm)].map((m) => m[1]),
-      ["c_3"],
+      ["h_1"],
     ) &&
     oBShared.length === 1 &&
     oBShared[0][2] === oColour &&
     oBGraph.includes(`  class r_1 ${oBShared[0][1]}`),
-  `(o) the graph of b's card is not one node per Role and Relation, c_3 marked and r_1 in reader's colour: ${oBGraph}`,
+  `(o) the graph of b's card is not one node per Role and Relation, h_1 marked and r_1 in reader's colour: ${oBGraph}`,
 );
 const oBRelations = oTables(oCardB).find((t) => oHeadOf(t).includes("over")) || "";
 ok(

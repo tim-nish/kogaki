@@ -51,6 +51,21 @@ jobs:
             git clone -q --depth 1 "$CLIENT_REPO_URL" "$RUNNER_TEMP/client"
           rm -f "$key"
           bash "$RUNNER_TEMP/client/install.sh" --repo "$GITHUB_WORKSPACE" --consumer kogaki
+      # THE ENGINE THE RS FILES ARE READ AND CHECKED BY (kogaki#1991).
+      # `src/rs/engine.mjs` finds it at `~/.local/share/sme` where `SME_HOME`
+      # is unset, and its `install.sh`, given no argument, links the checkout
+      # there. The clone uses a read-only deploy key.
+      - name: Install the engine
+        env:
+          SME_DEPLOY_KEY: ${{ secrets.SME_DEPLOY_KEY }}
+        run: |
+          key="$RUNNER_TEMP/sme-deploy-key"
+          printf '%s\n' "$SME_DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+            git clone -q --depth 1 git@github.com:tim-nish/sme.git "$RUNNER_TEMP/sme"
+          rm -f "$key"
+          bash "$RUNNER_TEMP/sme/install.sh"
       # THE npm devDependencies, FROM THE LOCKFILE (kogaki#1746).
       # `checks/check-dependency-rules.sh` runs dependency-cruiser from
       # `node_modules`, and `npm ci` is what `.gitignore` names as its source.

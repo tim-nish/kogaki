@@ -19,7 +19,7 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../sme/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
-import { readRs, RESTS_ON } from "../rs/file.mjs";
+import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
 export const BRIEF_PARTS = ["Thesis", "Claims", "Structure Mapping", "Legs"];
@@ -369,7 +369,8 @@ const PLAN_CSS =
   ".mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}" +
   "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:#c9c9c9}mark sub{font-size:.7em;margin-left:.15em}";
 
-const wordsOf = (role) => role.in.map((e) => e.words).join("; ");
+// A Role's words in each source, as the engine's Target holds them (kogaki#1991).
+const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
 const graphDiv = (text) =>
   `<div class="diagram"><div class="mermaid">${esc(text)}</div><details><summary>Graph as text</summary><pre>${esc(text)}</pre></details></div>`;
 const swatch = (colour) => `<span class="swatch" style="background:${colour}"></span>`;
@@ -410,8 +411,8 @@ export function readerPathGraphText(plan, top) {
 // the ApexRelation marked and each shared Role's node in its colour.
 export function rsGraphText(rs, record, apex, shared) {
   const lines = ["flowchart TB"];
-  for (const r of record.roles) lines.push(`  ${r.id}[${quote(`${r.id} · ${r.name}<br/>“${wordsOf(r)}”`)}]`);
-  for (const c of record.relations) lines.push(`  ${c.id}([${quote(`${c.id} · ${c.name}`)}])`);
+  for (const r of record.roles) lines.push(`  ${r.id}[${quote(`${r.id} · ${nameOf(r)}<br/>“${wordsOf(r)}”`)}]`);
+  for (const c of record.relations) lines.push(`  ${c.id}([${quote(`${c.id} · ${nameOf(c)}`)}])`);
   for (const c of record.relations)
     if (c.between) for (const r of c.between) lines.push(`  ${c.id} --- ${r}`);
     else for (const x of c.relates) lines.push(`  ${c.id} ==> ${x}`);
@@ -436,11 +437,9 @@ export function markedStatement(rs, record, text, shared) {
   const found = [];
   const lower = text.toLowerCase();
   for (const r of record.roles)
-    for (const e of r.in) {
-      const w = e.words.toLowerCase();
+    for (const w of r.target.flatMap((e) => e.words).map((x) => x.toLowerCase()))
       for (let at = lower.indexOf(w); w && at >= 0; at = lower.indexOf(w, at + 1))
         found.push({ at, end: at + w.length, role: r });
-    }
   found.sort((x, y) => x.at - y.at || y.end - x.end);
   let out = "";
   let pos = 0;
@@ -477,7 +476,13 @@ function rsCard(rs, i, { record, apex }, join, shared) {
     table(
       ["id", "name", "shared", "words", "context"],
       record.roles.map((r) =>
-        row([esc(r.id), esc(r.name), sharedCell(shared.get(`${rs}:${r.id}`)), esc(wordsOf(r)), esc(r.context)]),
+        row([
+          esc(r.id),
+          esc(nameOf(r)),
+          sharedCell(shared.get(`${rs}:${r.id}`)),
+          esc(wordsOf(r)),
+          esc(r.abstraction.context),
+        ]),
       ),
     ) +
     heading(4, "Relations") +
@@ -486,10 +491,10 @@ function rsCard(rs, i, { record, apex }, join, shared) {
       record.relations.map((c) =>
         row([
           esc(c.id),
-          esc(c.name),
+          esc(nameOf(c)),
           esc((c.between || c.relates).join(", ")),
-          esc(c.holds),
-          esc(c.holds_over_relations ?? ""),
+          esc(c.abstraction.holds),
+          esc(c.abstraction.holds_over_relations ?? ""),
         ]),
       ),
     ) +
@@ -503,14 +508,14 @@ function sharedRolesPart(plan, records, shared) {
   const members = (plan.shared_roles || []).flatMap((s) =>
     s.members.map((m) => {
       const r = roleOf(m.rs, m.role);
-      return row([sharedCell(shared.get(`${m.rs}:${m.role}`)), esc(m.rs), esc(r.id), esc(r.name), esc(wordsOf(r))]);
+      return row([sharedCell(shared.get(`${m.rs}:${m.role}`)), esc(m.rs), esc(r.id), esc(nameOf(r)), esc(wordsOf(r))]);
     }),
   );
   const rest = plan.order.flatMap((rs) =>
     records
       .get(rs)
       .record.roles.filter((r) => !shared.has(`${rs}:${r.id}`))
-      .map((r) => row([esc(rs), esc(r.id), esc(r.name), esc(wordsOf(r))])),
+      .map((r) => row([esc(rs), esc(r.id), esc(nameOf(r)), esc(wordsOf(r))])),
   );
   return (
     table(["shared", "rs", "id", "name", "words"], members) +

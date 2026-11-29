@@ -34,14 +34,25 @@ const rsDir = join(root, "rs");
 const plansDir = join(root, "document-plans");
 mkdirSync(rsDir);
 
-// THE RS FILES: one Relation between two Roles each; `broken` holds no Relation, which readRs refuses.
+// THE RS FILES, in the engine's form (kogaki#1991): one Relation between two Roles each; `broken` holds no Relation,
+// which readRs refuses.
+const roleOf = (id, name) => ({
+  id,
+  abstraction: { name, context: `A kind of ${name}.` },
+  target: [{ text: "S1", words: [`${name} item`], attributes: [] }],
+});
 const rsFile = (name, x, y) => ({
-  sources: [{ id: "S1", cite: `coding::lesson/${name}@${"a".repeat(64)}`, text: `The ${x} meets the ${y}.` }],
-  roles: [
-    { id: "r_1", name: x, context: `A kind of ${x}.`, in: [{ source: "S1", words: x, attributes: [] }] },
-    { id: "r_2", name: y, context: `A kind of ${y}.`, in: [{ source: "S1", words: y, attributes: [] }] },
+  sources: [{ id: "S1", cite: `coding::lesson/${name}@${"a".repeat(64)}`, text: `The ${x} item meets the ${y} item.` }],
+  roles: [roleOf("r_1", x), roleOf("r_2", y)],
+  relations: [
+    {
+      id: "c_1",
+      between: ["r_1", "r_2"],
+      abstraction: { name: "meets", holds: "The {r_1} meets the {r_2}." },
+      target: [{ text: "S1", words: ["meets"] }],
+    },
   ],
-  relations: [{ id: "c_1", name: "meets", holds: "The {r_1} meets the {r_2}.", from: ["S1"], between: ["r_1", "r_2"] }],
+  considered: [],
 });
 writeFileSync(join(rsDir, "a.yaml"), stringifyYaml(rsFile("a", "check", "runner")));
 writeFileSync(join(rsDir, "b.yaml"), stringifyYaml(rsFile("b", "suite", "team")));
@@ -254,7 +265,11 @@ ok(
   `(h) the file does not carry one shared Role reader of a:r_1 and b:r_1: ${JSON.stringify(ph)}`,
 );
 ok(
-  isDeepStrictEqual(h.out.trim().split("\n"), ["shared: reader", "a\tr_1\tcheck\tcheck", "b\tr_1\tsuite\tsuite"]),
+  isDeepStrictEqual(h.out.trim().split("\n"), [
+    "shared: reader",
+    "a\tr_1\tcheck\tcheck item",
+    "b\tr_1\tsuite\tsuite item",
+  ]),
   `(h) share does not print shared: reader and two member lines: ${h.out}`,
 );
 
@@ -308,12 +323,12 @@ const rl = shared(["roles", "--plan", pPath]);
 ok(
   rl.status === 0 &&
     isDeepStrictEqual(rl.out.trim().split("\n"), [
-      "a\tr_1\tcheck\tcheck\treader",
-      "a\tr_2\trunner\trunner\t-",
-      "b\tr_1\tsuite\tsuite\t-",
-      "b\tr_2\tteam\tteam\t-",
-      "c\tr_1\tbudget\tbudget\treader",
-      "c\tr_2\thour\thour\t-",
+      "a\tr_1\tcheck\tcheck item\treader",
+      "a\tr_2\trunner\trunner item\t-",
+      "b\tr_1\tsuite\tsuite item\t-",
+      "b\tr_2\tteam\tteam item\t-",
+      "c\tr_1\tbudget\tbudget item\treader",
+      "c\tr_2\thour\thour item\t-",
     ]),
   `(j) roles does not print each Role in the plan's order with reader on the two members: ${rl.status} ${rl.out}`,
 );
@@ -359,11 +374,15 @@ ok(
 shared(["share", "--plan", pPath, "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"]);
 const bAgain = rsFile("b", "suite", "team");
 bAgain.roles = bAgain.roles.map((r) => ({ ...r, id: r.id === "r_1" ? "r_3" : r.id }));
-bAgain.relations[0] = { ...bAgain.relations[0], holds: "The {r_3} meets the {r_2}.", between: ["r_3", "r_2"] };
+bAgain.relations[0] = {
+  ...bAgain.relations[0],
+  between: ["r_3", "r_2"],
+  abstraction: { name: "meets", holds: "The {r_3} meets the {r_2}." },
+};
 writeFileSync(join(rsDir, "b.yaml"), stringifyYaml(bAgain));
 const cr = run(["check"]);
 ok(
-  cr.status === 1 && cr.out.includes("refused: ") && cr.out.includes("reader") && cr.out.includes("b:r_1"),
+  cr.status === 1 && cr.out.includes("refused: ") && cr.out.includes("reader") && cr.out.includes("b:r_1 names a Role"),
   `(l) check does not refuse reader's member b:r_1 once b no longer holds it: ${cr.status} ${cr.out}`,
 );
 ok(
