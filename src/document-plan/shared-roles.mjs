@@ -3,7 +3,7 @@
 // rewritten and no model is called; which Roles are one is passed by the Session.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRs, SNAKE_WORD } from "../rs/file.mjs";
+import { nameOf, readRs, SNAKE_WORD } from "../rs/file.mjs";
 import { relFromRepo } from "../workflow/run-record.mjs";
 import { stringifyYaml } from "../yaml.mjs";
 import { documentPlanRefusal, readDocumentPlan, SHARED_ROLES } from "./file.mjs";
@@ -15,8 +15,9 @@ export const PLAN_HEADER =
 const MEMBER = /^([^:]+):([^:]+)$/;
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
-const wordsOf = (role) => role.in.map((e) => e.words).join("; ");
-const roleLine = (rs, role) => `${rs}\t${role.id}\t${role.name}\t${wordsOf(role)}`;
+// A Role's words in each source, as the engine's Target holds them (kogaki#1991).
+const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
+const roleLine = (rs, role) => `${rs}\t${role.id}\t${nameOf(role)}\t${wordsOf(role)}`;
 
 // One RS file of the plan: `{ record }` or `{ error }`.
 function rsRecord(rsDir, rs) {

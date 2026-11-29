@@ -1,13 +1,25 @@
 // rs — the command that reads served Lessons or Decisions, or a written statement, into one RelationalStructure and
 // keeps it under rs/ (kogaki#1970, kogaki#1973, kogaki#1975). `create` makes one reading and keeps it; each Relation no
 // other names is a candidate, written at once where it is the only one and otherwise by `--reading --apex` with no
-// call. `check` reads the files under rs/. The file's reader is src/rs/file.mjs; the reading is the SME's,
-// src/sme/read.mjs (kogaki#1984).
+// call. `check` reads the files under rs/. The file's reader is src/rs/file.mjs; the reading is the engine's `read`,
+// through src/rs/engine.mjs, whose three calls are the limit (kogaki#1991).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readRs, relationsUnder, rsRefusal, sentenceOf, depthOf, topsOf, RESTS_ON, SNAKE_WORD } from "./rs/file.mjs";
-import { smeReading, unjoinedOf, OVER_RELATIONS } from "./sme/read.mjs";
+import { engineMissing, engineRead } from "./rs/engine.mjs";
+import {
+  readRs,
+  refusalsOf,
+  relationsUnder,
+  sentenceOf,
+  depthOf,
+  topsOf,
+  holdsOf,
+  nameOf,
+  sourcesOf,
+  RESTS_ON,
+  SNAKE_WORD,
+} from "./rs/file.mjs";
 import { resolveJudgeBinary } from "./workflow/judge.mjs";
 import { REPO, gatewayQuery, relFromRepo } from "./workflow/run-record.mjs";
 import { CITED_ADDRESS, CITED_KINDS, READ_ADDRESS, READ_KINDS, formsOf, headlineOf } from "./unit-address.mjs";
@@ -17,6 +29,12 @@ import { stringifyYaml } from "./yaml.mjs";
 const runsRoot = () => process.env.KOGAKI_RS_RUNS || join(REPO, "runs", "rs");
 const rsDir = () => process.env.KOGAKI_RS_DIR || join(REPO, "rs");
 const JOURNEY = /^[^\s:/@]+::journey\//;
+const OVER_RELATIONS = "holds_over_relations";
+const BRACED = /\{([^{}]*)\}/g;
+// THE MODEL COMMAND the engine runs for each of its calls (kogaki#1991).
+const MODEL_CALL = fileURLToPath(new URL("./rs/model-call.mjs", import.meta.url));
+const shellWord = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+const modelCommand = () => `${shellWord(process.execPath)} ${shellWord(MODEL_CALL)}`;
 const HEADER =
   "A RelationalStructure read by `node src/rs.mjs create` from the served Units under `sources`: its Roles, with " +
   "each source's own words for them, and its Relations. Edited by hand; `node src/rs.mjs check` reads it.";
@@ -82,15 +100,16 @@ function nameRefusal(name) {
 const stop = (key, lines) => ({ status: 1, lines: [`stopped: ${key}`, ...lines] });
 
 // THE CANDIDATES OF A READING (kogaki#1973): each Relation no other names, with every Relation under it, the Roles their
-// `between` names and the sources their `from` names, ordered by sources adopted, most first, then by depth, deepest
-// first, then by the reading's order.
+// `between` names, the sources their `target` names and the `considered` rows naming only them (kogaki#1991), ordered
+// by sources adopted, most first, then by depth, deepest first, then by the reading's order.
 export function candidatesOf(record) {
   const order = new Map(record.relations.map((c, i) => [c.id, i]));
   return topsOf(record)
     .map((top, index) => {
       const relations = relationsUnder(record, top.id).sort((x, y) => order.get(x.id) - order.get(y.id));
       const named = new Set(relations.flatMap((c) => c.between || []));
-      const from = new Set(relations.flatMap((c) => c.from));
+      const from = new Set(relations.flatMap(sourcesOf));
+      const held = new Set(relations.map((c) => c.id));
       return {
         top,
         index,
@@ -98,43 +117,60 @@ export function candidatesOf(record) {
         relations,
         roles: record.roles.filter((r) => named.has(r.id)),
         sources: record.sources.filter((s) => from.has(s.id)),
+        considered: (record.considered || []).filter((row) => row.relations.every((id) => held.has(id))),
         restsOn: record[RESTS_ON] ?? null,
       };
     })
     .sort((x, y) => y.sources.length - x.sources.length || y.depth - x.depth || x.index - y.index);
 }
 
-// THE FILE OF ONE CANDIDATE: its sources, Roles and Relations alone, each renumbered in the reading's order.
+// THE FILE OF ONE CANDIDATE: its sources, Roles, Relations and `considered` rows alone, each renumbered in the
+// reading's order in the engine's id forms (kogaki#1991): `c_` for a Relation between Roles, `h_` between Relations.
 export function candidateRecord(candidate) {
   const sourceId = new Map(candidate.sources.map((s, i) => [s.id, `S${i + 1}`]));
   const roleId = new Map(candidate.roles.map((r, i) => [r.id, `r_${i + 1}`]));
-  const relationId = new Map(candidate.relations.map((c, i) => [c.id, `c_${i + 1}`]));
+  let pairs = 0;
+  let joins = 0;
+  const relationId = new Map(candidate.relations.map((c) => [c.id, c.between ? `c_${++pairs}` : `h_${++joins}`]));
+  const swap = (text, ids) => text.replace(BRACED, (m, id) => (ids.has(id) ? `{${ids.get(id)}}` : m));
+  const target = (list) => list.filter((e) => sourceId.has(e.text)).map((e) => ({ ...e, text: sourceId.get(e.text) }));
   const file = {
     sources: candidate.sources.map((s) => sourceEntry({ ...s, id: sourceId.get(s.id) })),
-    roles: candidate.roles.map((r) => ({
-      id: roleId.get(r.id),
-      name: r.name,
-      context: r.context,
-      in: r.in.filter((e) => sourceId.has(e.source)).map((e) => ({ ...e, source: sourceId.get(e.source) })),
-    })),
+    roles: candidate.roles.map((r) => ({ id: roleId.get(r.id), abstraction: r.abstraction, target: target(r.target) })),
     relations: candidate.relations.map((c) => {
-      const out = {
-        id: relationId.get(c.id),
-        name: c.name,
-        holds: c.holds.replace(/\{([^{}]*)\}/g, (m, id) => (roleId.has(id) ? `{${roleId.get(id)}}` : m)),
-        from: c.from.map((s) => sourceId.get(s)),
-      };
+      const out = { id: relationId.get(c.id) };
       if (c.between) out.between = c.between.map((id) => roleId.get(id));
-      if (c.relates) out.relates = c.relates.map((id) => relationId.get(id));
-      if (Object.hasOwn(c, OVER_RELATIONS))
-        out[OVER_RELATIONS] = c[OVER_RELATIONS].replace(/\{([^{}]*)\}/g, (m, id) =>
-          relationId.has(id) ? `{${relationId.get(id)}}` : m,
-        );
+      else out.relates = c.relates.map((id) => relationId.get(id));
+      out.abstraction = { ...c.abstraction, holds: swap(holdsOf(c), roleId) };
+      if (Object.hasOwn(c.abstraction, OVER_RELATIONS))
+        out.abstraction[OVER_RELATIONS] = swap(c.abstraction[OVER_RELATIONS], relationId);
+      out.target = target(c.target);
       return out;
     }),
+    considered: candidate.considered.map((row) => ({
+      ...row,
+      relations: row.relations.map((id) => relationId.get(id)),
+    })),
   };
   if (candidate.restsOn) file[RESTS_ON] = candidate.restsOn;
   return file;
+}
+
+// The `not_connected` rows of a reading, each as its Relations' names and its reason.
+export function unjoinedOf(record) {
+  const nameOfId = new Map(record.relations.map((c) => [c.id, nameOf(c)]));
+  return (record.considered || [])
+    .filter((row) => row.verdict === "not_connected")
+    .map((row) => ({ names: row.relations.map((id) => nameOfId.get(id) ?? id), why: row.why }));
+}
+
+// The line the last call kept where it died, if any.
+function diedLines(dir) {
+  const calls = readdirSync(dir)
+    .filter((f) => /^call-[0-9]+$/.test(f))
+    .sort((x, y) => Number(x.slice(5)) - Number(y.slice(5)));
+  const died = calls.length ? join(dir, calls.at(-1), "died.txt") : null;
+  return died && existsSync(died) ? [readFileSync(died, "utf8").trim()] : [];
 }
 
 const readingFile = (stamp) => join(runsRoot(), stamp, "reading.json");
@@ -143,20 +179,20 @@ const STAMP = /^[0-9TZ-]+$/;
 // The candidate written as a file under rs/: `{ status, lines }`.
 function writeCandidate(record, candidate, name) {
   const kept = new Set(candidate.roles.map((r) => r.id));
-  const roleName = new Map(record.roles.map((r) => [r.id, r.name]));
+  const roleName = new Map(record.roles.map((r) => [r.id, nameOf(r)]));
   for (const c of candidate.relations) {
-    const stray = [...c.holds.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]).find((id) => !kept.has(id));
+    const stray = [...holdsOf(c).matchAll(BRACED)].map((m) => m[1]).find((id) => !kept.has(id));
     if (stray !== undefined)
       return stop("form", [
-        `the Relation ${c.name} names the Role ${roleName.get(stray) ?? stray}, which no Relation of the candidate is between`,
+        `the Relation ${nameOf(c)} names the Role ${roleName.get(stray) ?? stray}, which no Relation of the candidate is between`,
       ]);
   }
   const file = candidateRecord(candidate);
-  const refusal = rsRefusal(file, "the candidate");
-  if (refusal) return stop("form", [refusal]);
+  const refusals = refusalsOf(file, "the candidate");
+  if (refusals.length) return stop("form", refusals);
   const [apex] = topsOf(file);
-  let base = name ?? apex.name;
-  for (let k = 2; name === null && existsSync(fileAt(base)); k++) base = `${apex.name}_${k}`;
+  let base = name ?? nameOf(apex);
+  for (let k = 2; name === null && existsSync(fileAt(base)); k++) base = `${nameOf(apex)}_${k}`;
   const path = fileAt(base);
   mkdirSync(rsDir(), { recursive: true });
   writeFileSync(path, stringifyYaml(file, { header: file[RESTS_ON] ? STATEMENT_HEADER : HEADER }));
@@ -181,11 +217,11 @@ function candidateLines(record, candidates, stamp) {
     `candidates: ${candidates.length}`,
     `reading: ${stamp}`,
     ...candidates.flatMap((k, i) => [
-      `${i + 1}: ${k.top.name}: ${sentenceOf(record, k.top)}`,
+      `${i + 1}: ${nameOf(k.top)}: ${sentenceOf(record, k.top)}`,
       `\tdepth: ${k.depth}`,
       ...k.sources.map((s) => `\tadopts: ${citeOf(s)}`),
       `\tleaves out: ${record.sources.length - k.sources.length}`,
-      ...k.relations.filter((c) => c !== k.top).map((c) => `\tunder: ${c.name}: ${sentenceOf(record, c)}`),
+      ...k.relations.filter((c) => c !== k.top).map((c) => `\tunder: ${nameOf(c)}: ${sentenceOf(record, c)}`),
     ]),
     ...unjoinedOf(record).map((u) => `not joined: ${u.names.join(", ")}: ${u.why}`),
   ];
@@ -206,6 +242,8 @@ function statementText(path) {
 // CREATE (kogaki#1970, kogaki#1973): `{ status, lines }`; nothing is written under rs/ unless a file line is printed.
 // With `statement`, the file's text is the one source and the addresses are the Units it rests on (kogaki#1975).
 export function create(addresses, { name = null, statement = null } = {}) {
+  const missing = engineMissing();
+  if (missing) return stop("engine", [missing]);
   const bad = statement === null ? argumentsRefusal(addresses, name) : statementRefusal(addresses, name);
   if (bad) return stop("arguments", [bad]);
   const said = statement === null ? null : statementText(statement);
@@ -227,9 +265,21 @@ export function create(addresses, { name = null, statement = null } = {}) {
   const restsOn = said ? lines.map((line) => line.cite) : null;
   const binary = resolveJudgeBinary(process.env.KOGAKI_JUDGE_CLI || "claude", process.env.PATH).path;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const read = smeReading(binary, sources, join(runsRoot(), stamp), restsOn);
-  if (read.stopped) return stop("form", [read.stopped]);
-  const { record } = read;
+  const dir = join(runsRoot(), stamp);
+  mkdirSync(dir, { recursive: true });
+  const texts = sources.map(({ id, text }) => ({ id, text }));
+  writeFileSync(join(dir, "input.json"), `${JSON.stringify({ texts }, null, 2)}\n`);
+  // The model command runs the binary resolved here and no other (kogaki#1991).
+  const read = engineRead(texts, modelCommand(), { ...process.env, KOGAKI_RS_JUDGE: binary, KOGAKI_RS_CALLS: dir });
+  if (read.refusals) return stop("form", read.refusals);
+  if (read.failed) return stop("call", [read.failed, ...diedLines(dir)]);
+  const record = {
+    sources: sources.map(sourceEntry),
+    roles: read.record.roles,
+    relations: read.record.relations,
+    considered: read.record.considered,
+  };
+  if (restsOn) record[RESTS_ON] = restsOn;
   writeFileSync(readingFile(stamp), `${JSON.stringify(record, null, 2)}\n`);
   const candidates = candidatesOf(record);
   if (candidates.length === 1) return writeCandidate(record, candidates[0], name);
@@ -238,6 +288,8 @@ export function create(addresses, { name = null, statement = null } = {}) {
 
 // CREATE FROM A KEPT READING (kogaki#1973): candidate `apex`, counted from 1 in the order printed, with no call.
 export function createFromReading(stamp, apex, { name = null } = {}) {
+  const missing = engineMissing();
+  if (missing) return stop("engine", [missing]);
   if (!STAMP.test(stamp) || !existsSync(readingFile(stamp)))
     return stop("arguments", [`no reading is kept under ${stamp}`]);
   const bad = nameRefusal(name);
@@ -252,6 +304,8 @@ export function createFromReading(stamp, apex, { name = null } = {}) {
 
 // CHECK (kogaki#1970): every file named, or every file under rs/; `{ status, lines }`.
 export function check(files) {
+  const missing = engineMissing();
+  if (missing) return stop("engine", [missing]);
   const dir = rsDir();
   const paths = files.length
     ? files.map((f) => resolve(f))
@@ -268,7 +322,7 @@ export function check(files) {
     const r = readRs(path, at);
     if (r.error) {
       status = 1;
-      lines.push(`refused: ${r.error}`);
+      lines.push(...r.errors.map((e) => `refused: ${e}`));
       continue;
     }
     const { record, apex, depth } = r;

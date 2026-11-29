@@ -83,16 +83,17 @@ export const basesOf = (record, ids) =>
     relations: Object.fromEntries(b.relations.map((e) => [e.relation, e.sentence.trim()])),
   }));
 
-function answerText(stdout) {
+// THE TEXT OF A CALL'S ANSWER, out of the binary's json output; throws where it carries none.
+export function answerText(stdout) {
   const env = JSON.parse(stdout);
   if (typeof env === "string") return env;
   if (env && typeof env.result === "string") return env.result;
   throw new Error("the call's json answer carries no string `result`");
 }
 
-// ONE MODEL CALL: `{ record }`, `{ refusal }` for an answer that is not one JSON record, or `{ died }`. src/satellite.mjs
-// makes its calls through it (kogaki#1963).
-export function oneCall(judge, prompt) {
+// ONE MODEL CALL'S OUTPUT: `{ raw }` or `{ raw, died }`. src/rs/model-call.mjs makes its calls through it
+// (kogaki#1991).
+export function callOutput(judge, prompt) {
   const argv = [
     "-p",
     "--model",
@@ -125,6 +126,15 @@ export function oneCall(judge, prompt) {
         .split("\n")[0] || "(no stderr)";
     return { raw, died: `the call exited ${r.status === null ? `on ${r.signal}` : r.status}: ${said}` };
   }
+  return { raw };
+}
+
+// ONE MODEL CALL: `{ record }`, `{ refusal }` for an answer that is not one JSON record, or `{ died }`. src/satellite.mjs
+// makes its calls through it (kogaki#1963).
+export function oneCall(judge, prompt) {
+  const out = callOutput(judge, prompt);
+  if (out.died) return out;
+  const { raw } = out;
   try {
     const text = answerText(raw)
       .trim()
