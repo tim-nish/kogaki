@@ -685,7 +685,9 @@ ok(
     readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
     );
-  const naming = walk("src").filter((f) => /sme\/read\.(mjs|prompt)|rs\/read\.prompt/.test(readFileSync(f, "utf8")));
+  const naming = walk("src").filter((f) =>
+    /structure-mapping\/read\.(mjs|prompt)|rs\/read\.prompt/.test(readFileSync(f, "utf8")),
+  );
   ok(!naming.length, `(k) a file under src/ names a removed reader: ${naming}`);
 }
 for (const [file, digest] of [
