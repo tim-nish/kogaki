@@ -32,7 +32,7 @@ import { audiencePathOf } from "../paragraph-plan/brief.mjs";
 import { readBriefLeg, legSentences, edgesMoveStructure, pairByFilling, inOrder } from "./move-structure.mjs";
 import { bindTargetsOf, fitOf, chooseMove, fittedSegments } from "../paragraph-plan/move-choice.mjs";
 import { legBase } from "../compose/analogy.mjs";
-import { senseNames, loadSenses } from "../sme/edges.mjs";
+import { senseNames, loadSenses } from "../structure-mapping/edges.mjs";
 import { LEG_SENSES_FLAG, readLegSensesFolder, edgeSegments, trialEdges } from "./leg-senses-section.mjs";
 import * as RB from "./readback.mjs";
 

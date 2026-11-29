@@ -10,7 +10,7 @@ const REPO = process.cwd();
 const imp = (p) => import(pathToFileURL(join(REPO, p)).href);
 const { legRecord, briefRecordText } = await imp("src/compose.mjs");
 const { readBriefText, renderPacket, sectionsOf, sectionOfLeg } = await imp("src/draft.mjs");
-const { legSentences } = await imp("src/sme/arguments.mjs");
+const { legSentences } = await imp("src/structure-mapping/arguments.mjs");
 const { stringifyYaml } = await imp("src/yaml.mjs");
 const fails = [];
 let cases = 0;
@@ -119,8 +119,8 @@ ok(
 const parts = plan.filter((l) => /^\d+\. /.test(l));
 const labelled = input.filter((l) => /^\d+\. (Argument |CentralClaim\.)/.test(l));
 // Inside (r) (kogaki#1950): part 4's Edge carries Hypophora of the kind `answer`, and its line holds that kind's text
-// from src/sme/senses.json and not the other kind's; the same Leg with the kind `question` there holds that kind's.
-const HYP = JSON.parse(readFileSync(join(REPO, "src/sme/senses.json"), "utf8")).hypophora;
+// from src/structure-mapping/senses.json and not the other kind's; the same Leg with the kind `question` there holds that kind's.
+const HYP = JSON.parse(readFileSync(join(REPO, "src/structure-mapping/senses.json"), "utf8")).hypophora;
 const asking = SEGMENTS.map((g, i) => (i === 3 ? { ...g, edges: [{ ...g.edges[0], hypophora: "question" }] } : g));
 const asked = renderPacket({
   brief,

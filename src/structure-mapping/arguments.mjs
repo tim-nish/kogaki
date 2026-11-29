@@ -1,4 +1,4 @@
-// sme/arguments — a Relation of a RelationalStructure as its Arguments and its CentralClaim (kogaki#1865). No model
+// structure-mapping/arguments — a Relation of a RelationalStructure as its Arguments and its CentralClaim (kogaki#1865). No model
 // call is made here.
 //
 // SPEC REFERENCES IN THIS FILE (kogaki#902). The rule these entries are written under lives in

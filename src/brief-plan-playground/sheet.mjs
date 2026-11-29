@@ -16,7 +16,7 @@ import { proofSheetCss } from "../structure-mapping-playground/sheet.mjs";
 import { elementLabel, readHolds } from "../compose/structure.mjs";
 import { readBriefFiles } from "../compose/brief-files.mjs";
 import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/satellites.mjs";
-import { relationsAmongRelations, relationsAmongRoles } from "../sme/structure.mjs";
+import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";

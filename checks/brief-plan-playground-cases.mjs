@@ -15,7 +15,9 @@ const ok = (cond, msg) => {
 const repo = resolve(".");
 const load = (p) => import(pathToFileURL(join(repo, p)).href);
 const { parseYaml, stringifyYaml } = await load("src/yaml.mjs");
-const { mintStructure, validateReadSet, asOneList, oneListIds, ID_PREFIX } = await load("src/sme/structure.mjs");
+const { mintStructure, validateReadSet, asOneList, oneListIds, ID_PREFIX } = await load(
+  "src/structure-mapping/structure.mjs",
+);
 const { withReach, structureLegs } = await load("src/compose/structure.mjs");
 const { writeBriefFiles } = await load("src/compose/brief-files.mjs");
 const root = mkdtempSync(join(tmpdir(), "brief-plan-playground-"));

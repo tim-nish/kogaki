@@ -31,14 +31,14 @@ import {
   nameRefusal,
   countPairs,
   candidatesOf,
-} from "../sme/edges.mjs";
+} from "../structure-mapping/edges.mjs";
 import { NAME_ROW, CANDIDATES_SETTING, compareMove as compareEdges } from "../paragraph-plan/move-choice.mjs";
-import { legSentences } from "../sme/arguments.mjs";
+import { legSentences } from "../structure-mapping/arguments.mjs";
 import { PARAGRAPH_PLAN_TABLE } from "../paragraph-plan/stage.mjs";
 import { renderLegSensesSheet } from "./leg-senses-sheet.mjs";
 import { RUN_FILE, COUNTS_FILE, LEG_SENSES_USAGE } from "./leg-senses-section.mjs";
 
-// The counting and the check of a reading are the Engine's, read from src/sme/edges.mjs; the comparison is
+// The counting and the check of a reading are the Engine's, read from src/structure-mapping/edges.mjs; the comparison is
 // production's (kogaki#1865), src/paragraph-plan/move-choice.mjs, as is the reading row `paragraph_plan_name_senses`.
 export { legSentences, pairsOf, nameRefusal, countPairs, NAME_ROW, CANDIDATES_SETTING };
 // The run's files and usage line are held where the short Trial reads them (kogaki#1875).

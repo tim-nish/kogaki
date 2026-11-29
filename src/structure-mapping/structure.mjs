@@ -1,4 +1,4 @@
-// sme/structure — the RelationalStructure a claim set is read into (kogaki#1764, kogaki#1768): the ids given to the
+// structure-mapping/structure — the RelationalStructure a claim set is read into (kogaki#1764, kogaki#1768): the ids given to the
 // answer of the one structure call and the check of that answer. `/brief` and the Leg-Planning Playground make the
 // call; no model call is made here.
 //

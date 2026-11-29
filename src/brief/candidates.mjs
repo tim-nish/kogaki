@@ -45,7 +45,7 @@ import {
   partitionComponents,
   withApex,
 } from "../compose/structure.mjs";
-import { relationsAmongRelations, relationsAmongRoles } from "../sme/structure.mjs";
+import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { argString, briefComposePathDefault, defaultRunState, fail, readRunState, strandClaims } from "./run-state.mjs";
 
 // The inputs the mint reads, and no others: an input it does not name is

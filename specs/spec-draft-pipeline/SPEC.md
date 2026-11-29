@@ -694,7 +694,7 @@ prompts a question that this Segment asks. An Edge written `hypophora: true`,
 as before kogaki#1950, is refused naming the two kinds. A `sense` is a name of the list of Senses (§4.20.3),
 written with its part, or one of Kogaki's own, `MetaDiscourse` and
 `FrameSetting`, whose meanings stand in the `own` of
-`src/sme/senses.json` (kogaki#1881). It is null only beside
+`src/structure-mapping/senses.json` (kogaki#1881). It is null only beside
 `hypophora`. The first Segment
 carries no Edge. A later Segment need carry none of its own where a later
 Segment's Edge points to it (kogaki#1946): the maintainer's rule is the one the
@@ -1764,7 +1764,7 @@ Writer. Points are for debugging."). The Packet's first block is headed "The
 plan of this paragraph". Where the Brief carries a `structure` and the Leg
 names a `relation`, it holds a table with one row for each Role, Relation and
 HigherOrderRelation the Leg's relation reaches, as `legRows` gives them
-(`src/sme/arguments.mjs`): its symbol in braces, its name, its kind, the
+(`src/structure-mapping/arguments.mjs`): its symbol in braces, its name, its kind, the
 symbols of its Arguments and its sentence with the braces kept. The kind of a
 HigherOrderRelation's row is `Relation`: the Writer's input names one kind of
 relation, and the Arguments column shows which rows each one joins. The
@@ -1781,7 +1781,7 @@ route, §4.20), it lists one part per Segment, each line beginning with
 the symbol of the row its part states or with `Neither`, and under a plan that
 Trial hands the Writer no claims block. After that opening, for each Edge, the
 line carries `To part <n>:`, or `To part <n> and part <m> together:` where the
-Edge points to several earlier parts, and the text `src/sme/senses.json` holds
+Edge points to several earlier parts, and the text `src/structure-mapping/senses.json` holds
 for the Edge's Sense, its part word's text after `Here`, then the `rationale`
 of that part or, where the part has none, of the Sense, which says what the two
 sentences do for the reader, and, where the Edge carries Hypophora, the text
@@ -2467,7 +2467,7 @@ the same Brief, handed that run, plans only the Legs it did not finish
 naming a relation of it; a Brief with no `structure`, or a Leg naming a
 relation it does not hold, is refused at `start` with nothing started. A Leg's
 sentences are its Arguments in the order its relation lists them, then its
-CentralClaim, as `legSentences` (`src/sme/arguments.mjs`) gives them. A
+CentralClaim, as `legSentences` (`src/structure-mapping/arguments.mjs`) gives them. A
 Move library in which every Move file's Segments carry `bind` and `edges`; a
 file without them is refused at `start`, naming it. The setting
 `paragraph_plan.leg_edge_candidates` of `kogaki.settings.json`. No program of
@@ -2532,8 +2532,8 @@ key it carries, and is made again by `/paragraph-plan`.
 
 The reading is the one the Structure-Mapping Playground made first (§4.20.4).
 Five calls of the row `paragraph_plan_name_senses`
-(`prompts/sme/name-senses.prompt`), each handed the Leg's numbered
-sentences and the list of Senses (`src/sme/senses.json`), name
+(`prompts/structure-mapping/name-senses.prompt`), each handed the Leg's numbered
+sentences and the list of Senses (`src/structure-mapping/senses.json`), name
 for each pair of sentences every Sense that holds. An answer is checked by
 `nameRefusal`; one refused is asked again once, and a reading refused twice
 stops the Leg. `countPairs` counts the five answers, and the first
@@ -3237,7 +3237,7 @@ Leg that record names is not the Trial's. `trial.json` records the folder under
 `Segments` table directly: one row per pair of the Leg's sentences in the order
 of `counts.json`, naming each sentence by its kind, number and id with its
 sentence; every answer in the stored order with its meaning from
-`src/sme/senses.json`, the sentence playing its part where it
+`src/structure-mapping/senses.json`, the sentence playing its part where it
 has one, `named N of 5`, and `not a candidate` where it is not kept; and each
 Edge of the Move, read from its Move file (kogaki#1880), that joins two
 Segments bound to that pair, with its Segment, its
@@ -3310,7 +3310,7 @@ one Segment, a paragraph whose sentence count is not the Move's Segment count,
 and an `--out` outside the Playground's runs or already holding a run.
 
 **The readings.** The 21 Senses, each with its meaning, its part words and its
-`rationale`, are the `senses` of `src/sme/senses.json`. Manner, the
+`rationale`, are the `senses` of `src/structure-mapping/senses.json`. Manner, the
 twenty-second of the manual's list, left the file at kogaki#1950. A `rationale` stands on
 the Sense, or on each of its parts where the two directions do different things
 for the reader, as on Level-of-detail's `Detail` and `General`. Five calls of the
@@ -3318,7 +3318,7 @@ Playground row `smp_rank_senses`, each handed the numbered sentences and that
 list, give per pair the three Senses that fit best, best first, each with
 `played_by` and `holds`; an answer is refused naming the place, and a reading
 refused twice stops the run with nothing counted. Code then counts: a part that
-`src/sme/senses.json` declares one of two opposites, played by the earlier
+`src/structure-mapping/senses.json` declares one of two opposites, played by the earlier
 sentence, is counted as its opposite played by the later one, and those are the
 two parts of `Asynchronous`, the reason and result parts of `Cause`,
 `Cause+Belief` and `Cause+SpeechAct`, `Cond` and `Consequent` of `Condition`,
@@ -3615,7 +3615,7 @@ higher-order relation the apex reaches, each Leg's text its relation's
    Strand's served rendering; it composes no Thesis and raises no gate.
 2. `read_structure` reads every settled Strand's claim into ONE
    RelationalStructure (`validateReadSet` with `thesis: false`,
-   `src/sme/structure.mjs`): Roles, relations each stated by one claim,
+   `src/structure-mapping/structure.mjs`): Roles, relations each stated by one claim,
    each naming exactly two Roles, and higher-order relations each relating
    exactly two relations or higher-order relations (kogaki#1874). A settled
    Strand carrying no served claim refuses the state by name.

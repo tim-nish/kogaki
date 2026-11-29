@@ -40,7 +40,7 @@ const imp = (p) => import(pathToFileURL(join(repo, p)).href);
 const { legRecord, writeBriefFiles } = await imp("src/compose.mjs");
 const { stringifyYaml, parseYaml } = await imp("src/yaml.mjs");
 const { legStructureOf, readBriefLeg } = await imp("src/structure-mapping-playground/move-structure.mjs");
-const { legRows } = await imp("src/sme/arguments.mjs");
+const { legRows } = await imp("src/structure-mapping/arguments.mjs");
 const { debugRecord } = await imp("src/structure-mapping-playground/readback.mjs");
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const root = mkdtempSync(join(tmpdir(), "structure-mapping-playground-move-"));
@@ -564,8 +564,8 @@ ok(
 // the Segments, one row per pair; with no reading the section holds the one sentence.
 const { NO_READING } = await imp("src/structure-mapping-playground/leg-senses-section.mjs");
 const { relFromRepo } = await imp("src/workflow/run-record.mjs");
-const { pairsOf } = await imp("src/sme/edges.mjs");
-const { legSentences } = await imp("src/sme/arguments.mjs");
+const { pairsOf } = await imp("src/structure-mapping/edges.mjs");
+const { legSentences } = await imp("src/structure-mapping/arguments.mjs");
 const tLegs = (html) => (html.match(/<section class="card" id="leg-senses">([\s\S]*?)<\/section>/) || [])[1] || "";
 ok(
   tLegs(tSheet).includes(NO_READING) && trec.leg_senses === null,

@@ -1,4 +1,4 @@
-// sme/edges — Edge detection (kogaki#1847, kogaki#1849): the list of Senses and its names, the check of one reading
+// structure-mapping/edges — Edge detection (kogaki#1847, kogaki#1849): the list of Senses and its names, the check of one reading
 // of a set of sentences, and the counting of the readings into Edge candidates. `/paragraph-plan` and the
 // Structure-Mapping Playground make the calls; no model call is made here.
 //
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO } from "../workflow/run-record.mjs";
 
-export const SENSES_FILE = "src/sme/senses.json";
+export const SENSES_FILE = "src/structure-mapping/senses.json";
 // The number of readings of a Leg is fixed and has no setting (kogaki#1847).
 export const READINGS = 5;
 

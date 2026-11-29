@@ -15,8 +15,8 @@ import { sha256, readerTargetCase } from "./brief-reader.mjs";
 import { renderPromptFile, promptFilePath } from "../prompt-file.mjs";
 import { resolveLegJourneys, packetPersonaPath, personaPriorKnowledge } from "./journeys.mjs";
 import { sectionPlacement, priorProseInSection } from "./packet.mjs";
-import { legSentences, legRows } from "../sme/arguments.mjs";
-import { SENSES_FILE, senseNames, loadSenses, loadOwnSenses, loadHypophora } from "../sme/edges.mjs";
+import { legSentences, legRows } from "../structure-mapping/arguments.mjs";
+import { SENSES_FILE, senseNames, loadSenses, loadOwnSenses, loadHypophora } from "../structure-mapping/edges.mjs";
 import { legBase } from "../compose/analogy.mjs";
 import {
   REALIZATION_LANGUAGES,
