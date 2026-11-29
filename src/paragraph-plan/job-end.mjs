@@ -3,8 +3,8 @@
 // block below names.
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): the rule lives in
 // `src/SPEC-REFERENCES.md`. This module names no spec content, so its names table is empty.
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
   paragraphPlanPathFor,
   paragraphPlanRecord,
@@ -12,6 +12,12 @@ import {
   readBriefFiles,
   sha256,
 } from "../compose.mjs";
+import {
+  paragraphPlanPathOfPlan,
+  planParagraphPlanRecord,
+  planParagraphPlanText,
+  readPlanLegs,
+} from "../document-plan/legs.mjs";
 import { REPO, relFromRepo } from "../workflow/run-record.mjs";
 import { readReaderPathJob, readerPathJobPath } from "../workflow/detached-job.mjs";
 import { DONE_FILE, START_FILE, writeJson } from "./stage.mjs";
@@ -67,11 +73,19 @@ function unitsByLeg(start, job) {
 // run directory, the Legs that ended refused or died with their last refusal, and that the
 // next run on the same Brief plans the unfinished Legs only.
 export function stopLines(start, job) {
+  const from = start.document_plan
+    ? { what: `the DocumentPlan at ${start.document_plan}`, same: "the same DocumentPlan", beside: "for it", tail: "" }
+    : {
+        what: `the Brief at ${start.brief}`,
+        same: "the same Brief",
+        beside: "beside it",
+        tail: "; the Reader Path is not composed again",
+      };
   const rows = unitsByLeg(start, job);
   const kept = rows.filter((r) => r.unit && r.unit.status === "done");
   const unfinished = rows.filter((r) => !r.unit || r.unit.status !== "done");
   const lines = [
-    `ParagraphPlan stopped: the job ended ${job.state}, and the Brief at ${start.brief} is unchanged — nothing was written beside it.`,
+    `ParagraphPlan stopped: the job ended ${job.state}, and ${from.what} is unchanged — nothing was written ${from.beside}.`,
   ];
   if (kept.length) {
     lines.push(
@@ -103,8 +117,8 @@ export function stopLines(start, job) {
   if (job.failure && job.failure.note && !unfinished.length) lines.push(`  ${job.failure.note}`);
   if (unfinished.length) {
     lines.push(
-      `  Next: run /paragraph-plan on the same Brief again; it plans Leg ${unfinished.map((r) => r.leg.leg_id).join(", ")} only` +
-        `${kept.length ? " and carries the kept Legs" : ""}; the Reader Path is not composed again.`,
+      `  Next: run /paragraph-plan on ${from.same} again; it plans Leg ${unfinished.map((r) => r.leg.leg_id).join(", ")} only` +
+        `${kept.length ? " and carries the kept Legs" : ""}${from.tail}.`,
     );
   }
   return lines;
@@ -120,6 +134,13 @@ export function finishParagraphPlan(dir) {
   if (job.state !== "done" || units.some((u) => !u || u.status !== "done" || !u.candidate)) {
     return { stopped: stopLines(start, job) };
   }
+  // THE LEG'S SEGMENTS RIDE INTO THE FILE, and nothing else of the job's record does (kogaki#1876).
+  const legs = start.legs.map((leg, i) => {
+    const c = units[i].candidate;
+    return { leg_id: leg.leg_id, ...(Array.isArray(c.segments) ? { segments: c.segments } : {}) };
+  });
+  const notes = units.flatMap((u) => legLines(u.candidate));
+  if (start.document_plan) return finishOfPlan(dir, start, legs, notes);
   const briefPath = resolve(REPO, start.brief);
   // THE BRIEF'S THREE FILES, read again and hashed as one (kogaki#1955).
   const read = readBriefFiles(briefPath);
@@ -133,14 +154,30 @@ export function finishParagraphPlan(dir) {
       ],
     };
   }
-  // THE LEG'S SEGMENTS RIDE INTO THE FILE, and nothing else of the job's record does (kogaki#1876).
-  const legs = start.legs.map((leg, i) => {
-    const c = units[i].candidate;
-    return { leg_id: leg.leg_id, ...(Array.isArray(c.segments) ? { segments: c.segments } : {}) };
-  });
   const planPath = paragraphPlanPathFor(briefPath);
   const record = paragraphPlanRecord({ briefPath, briefText, legs });
   writeFileSync(planPath, paragraphPlanRecordText(record));
   writeJson(join(dir, DONE_FILE), { written: relFromRepo(planPath), at: new Date().toISOString() });
-  return { written: planPath, notes: units.flatMap((u) => legLines(u.candidate)) };
+  return { written: planPath, notes };
+}
+
+// A JOB STARTED FROM A DOCUMENTPLAN: the plan and its RS files are read again and hashed as one, and the file is
+// written at `<root>/paragraph-plans/<name>.yaml`; a plan or an RS file changed since the start writes nothing.
+function finishOfPlan(dir, start, legs, notes) {
+  const read = readPlanLegs(resolve(REPO, start.document_plan));
+  if (read.error) return { stopped: [`ParagraphPlan stopped: ${read.error} — nothing was written.`] };
+  const now = sha256(read.text);
+  if (now !== start.document_plan_sha256) {
+    return {
+      stopped: [
+        `ParagraphPlan stopped: the DocumentPlan at ${start.document_plan} or an RS file it names changed while the job ran ` +
+          `(sha256 ${start.document_plan_sha256} at the start, ${now} now) — nothing was written; run /paragraph-plan on it again.`,
+      ],
+    };
+  }
+  const planPath = paragraphPlanPathOfPlan(read.path);
+  mkdirSync(dirname(planPath), { recursive: true });
+  writeFileSync(planPath, planParagraphPlanText(planParagraphPlanRecord({ at: read.at, text: read.text, legs })));
+  writeJson(join(dir, DONE_FILE), { written: relFromRepo(planPath), at: new Date().toISOString() });
+  return { written: planPath, notes };
 }

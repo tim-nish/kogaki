@@ -3,11 +3,12 @@
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): the rule lives in
 // `src/SPEC-REFERENCES.md`. This module names no spec content, so its names table is empty.
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseYaml } from "../yaml.mjs";
 import { paragraphPlanPathFor, readParagraphPlanBeside } from "../compose.mjs";
 import { REPO, relFromRepo } from "../workflow/run-record.mjs";
 import { readReaderPathJob } from "../workflow/detached-job.mjs";
+import { PARAGRAPH_PLANS_DIR, readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
 import { readAdoptedBrief } from "./brief.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { START_FILE } from "./stage.mjs";
@@ -26,18 +27,18 @@ const cell = (v) => oneLineText(v ?? "").replace(/\|/g, "\\|");
 const edgesText = (edges) =>
   (edges || []).map((e) => `${e.sense === null ? "(none)" : e.sense} to ${e.to.join(", ")}`).join("; ") || "(none)";
 
-function viewRun(runDir, briefSha) {
+function viewRun(runDir, briefSha, shaKey = "brief_sha256", from = "Brief") {
   let start;
   try {
     start = JSON.parse(readFileSync(join(runDir, START_FILE), "utf8"));
   } catch (e) {
     return { error: `the run at ${relFromRepo(runDir)} has no start record a reader can read (${e.message})` };
   }
-  if (start.brief_sha256 !== briefSha) {
+  if (start[shaKey] !== briefSha) {
     return {
       error:
-        `the run at ${relFromRepo(runDir)} was made from a different Brief: its start record names sha256 ` +
-        `${start.brief_sha256}, and the plan names sha256 ${briefSha}`,
+        `the run at ${relFromRepo(runDir)} was made from a different ${from}: its start record names sha256 ` +
+        `${start[shaKey]}, and the plan names sha256 ${briefSha}`,
     };
   }
   const job = readReaderPathJob(runDir);
@@ -76,6 +77,7 @@ export function paragraphPlanView(planPath, { runDir = null } = {}) {
   } catch (e) {
     return { error: `the ParagraphPlan file at ${planPath} cannot be read (${e.message})` };
   }
+  if (record && record.document_plan) return viewOfPlan(planPath, runDir);
   const named = record && record.brief && record.brief.path;
   if (typeof named !== "string" || named === "")
     return { error: `the ParagraphPlan file at ${planPath} names no Brief` };
@@ -95,12 +97,51 @@ export function paragraphPlanView(planPath, { runDir = null } = {}) {
     `Brief: \`${plan.record.brief.path}\` (sha256 \`${plan.record.brief.sha256}\`). ` +
       `Run: ${run ? `\`${relFromRepo(resolve(runDir))}\`` : "none given"}.`,
   ];
-  for (const [li, leg] of brief.legs.entries()) {
-    const entry = plan.record.legs[li];
+  lines.push(
+    ...legBlocks(
+      brief.legs,
+      plan.record.legs,
+      brief.legs.map((leg) => sentencesOf(brief, leg)),
+      run,
+    ),
+  );
+  return { lines };
+}
+
+// THE VIEW OF A PARAGRAPHPLAN MADE FROM A DOCUMENTPLAN: the file at `<root>/paragraph-plans/<name>.yaml`, read against
+// the plan at `<root>/document-plans/<name>.yaml` and its RS files as they stand.
+function viewOfPlan(planPath, runDir) {
+  const path = resolve(planPath);
+  const read = readPlanLegs(join(dirname(dirname(path)), "document-plans", basename(path)));
+  if (read.error) return { error: read.error };
+  const plan = readParagraphPlanOfPlan(read);
+  if (plan.absent || plan.error || plan.path !== path)
+    return {
+      error: plan.error || `${planPath} is not a ${PARAGRAPH_PLANS_DIR}/<name>.yaml beside its document-plans/`,
+    };
+  const run = runDir ? viewRun(runDir, plan.record.document_plan.sha256, "document_plan_sha256", "DocumentPlan") : null;
+  if (run && run.error) return { error: run.error };
+  return {
+    lines: [
+      `# ParagraphPlan view: ${PARAGRAPH_PLANS_DIR}/${read.name}.yaml`,
+      "",
+      `DocumentPlan: \`${plan.record.document_plan.path}\` (sha256 \`${plan.record.document_plan.sha256}\`). ` +
+        `Run: ${run ? `\`${relFromRepo(resolve(runDir))}\`` : "none given"}.`,
+      ...legBlocks(read.legs, plan.record.legs, read.sentences, run),
+    ],
+  };
+}
+
+// One block per Leg: its text, each Segment with the Leg's sentence bound to it and its Edges, and, with a run, the
+// refusals the Leg met.
+function legBlocks(legs, entries, sentencesByLeg, run) {
+  const lines = [];
+  for (const [li, leg] of legs.entries()) {
+    const entry = entries[li];
     lines.push("", `## Leg ${leg.leg_id}`, "", `- **Text:** ${oneLineText(leg.text)}`);
     if (!entry.segments) lines.push("- **Segments:** none");
     else {
-      const sentences = sentencesOf(brief, leg);
+      const sentences = sentencesByLeg[li];
       lines.push("", "| Segment | Bound | Edges |", "|---|---|---|");
       for (const [k, g] of entry.segments.entries()) {
         const s = g.bind === null ? null : sentences[g.bind - 1];
@@ -113,5 +154,5 @@ export function paragraphPlanView(planPath, { runDir = null } = {}) {
       lines.push("", `- **Refusals in this run:** ${met.length ? "" : "none"}`, ...met.map((r) => `  - ${r.text}`));
     }
   }
-  return { lines };
+  return lines;
 }

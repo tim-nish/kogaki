@@ -21,7 +21,8 @@ import { audiencePathOf, readAdoptedBrief } from "./brief.mjs";
 import { CANDIDATES_SETTING, NAME_ROW } from "./move-choice.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { DONE_FILE, PARAGRAPH_PLAN_TABLE, START_FILE, fail, writeJson } from "./stage.mjs";
-import { planLeg, planLegOptions, unitIdFor } from "./units.mjs";
+import { readPlanLegs } from "../document-plan/legs.mjs";
+import { legRoles, planLeg, planLegOptions, toldBefore, unitIdFor } from "./units.mjs";
 
 // ---------------------------------------------------------------------------
 // THE RUN DIRECTORY. In the Brief's lane, under the Brief's slug and the start instant,
@@ -72,8 +73,9 @@ function positiveSetting(row, key) {
 // is not planned again. Its candidate file is copied into the new run directory and its row
 // is written `done` with `carried_from` naming the earlier run; no call is made for it. A
 // prior run whose plan file was already written carries nothing, as does one over a
-// different Brief or library.
-function carriedUnits(source, dir, { briefSha, movesDir, legs }) {
+// different Brief or library. A job started from a DocumentPlan carries alike, by the one hash of the plan and its RS
+// files.
+function carriedUnits(source, dir, { shaKey, sha, movesDir, legs }) {
   if (!source || resolve(source) === resolve(dir)) return [];
   if (existsSync(join(source, DONE_FILE)) || !existsSync(join(source, START_FILE))) return [];
   const job = readReaderPathJob(source);
@@ -84,7 +86,7 @@ function carriedUnits(source, dir, { briefSha, movesDir, legs }) {
   } catch {
     return [];
   }
-  if (start.brief_sha256 !== briefSha || start.moves_dir !== movesDir) return [];
+  if (start[shaKey] !== sha || start.moves_dir !== movesDir) return [];
   const ids = new Set(legs.map((_, i) => unitIdFor(i)));
   return job.units
     .filter((u) => u.status === "done" && u.candidate && ids.has(u.id))
@@ -124,22 +126,80 @@ function sentencesOfLegs(brief) {
   });
 }
 
+// WHAT A JOB IS STARTED FROM: an adopted Brief, or a DocumentPlan with its RS files. Each gives the slug its run
+// directories are named by, the key its start record names it under, the one hash of what was read, and its Legs
+// with their sentences.
+function briefSource(briefPath) {
+  const brief = readAdoptedBrief(briefPath);
+  if (brief.error) fail(brief.error);
+  const rel = relFromRepo(resolve(briefPath));
+  return {
+    slug: slugOf(brief.record, briefPath),
+    named: { brief: rel },
+    shaKey: "brief_sha256",
+    sha: sha256(brief.text),
+    of: "this Brief",
+    flag: `--brief ${rel}`,
+    audience: audiencePathOf(brief.record),
+    legsFor: (priorKnowledge) => {
+      const sentences = sentencesOfLegs(brief);
+      const options = planLegOptions(brief.legs, brief.record.structure || null, priorKnowledge);
+      return { sentences, legs: brief.legs.map((leg, i) => planLeg(leg, options[i])) };
+    },
+  };
+}
+
+// A DOCUMENTPLAN'S LEGS: one for each RS in the plan's order, its sentences those of what the RS's top Relation
+// stands over, then the top Relation's own (`readPlanLegs`, src/document-plan/legs.mjs). The reader is the one
+// `brief.audience_file` names, a DocumentPlan naming none.
+function planSource(planPath) {
+  const read = readPlanLegs(planPath);
+  if (read.error) fail(`${read.error}. Nothing was started.`);
+  const rel = relFromRepo(read.path);
+  return {
+    slug: `plan-${read.name}`,
+    named: { document_plan: rel },
+    shaKey: "document_plan_sha256",
+    sha: sha256(read.text),
+    of: "this DocumentPlan",
+    flag: `--document-plan ${rel}`,
+    audience: audiencePathOf(null),
+    legsFor: (priorKnowledge) => ({
+      sentences: read.sentences,
+      legs: read.legs.map((leg, i) =>
+        planLeg(leg, {
+          told: toldBefore(read.legs, i),
+          roles: legRoles(read.structures[i], leg.relation),
+          priorKnowledge,
+        }),
+      ),
+    }),
+  };
+}
+
 // START: read the adopted Brief, the Move library and the Audience's persona, and hand one unit per Leg to the shared
 // supervisor, each unit's two steps run by `ParagraphPlanLegSteps` (src/paragraph-plan/steps.mjs, kogaki#1876).
 // Returns the run directory. `priorRun` names the run whose finished Legs are carried; it is the latest run of the
 // same Brief unless handed in (a fixture's run directories live outside the lane).
-export function startParagraphPlan(briefPath, { runDir = null, movesDir = "moves", priorRun = undefined } = {}) {
-  const brief = readAdoptedBrief(briefPath);
-  if (brief.error) fail(brief.error);
-  const slug = slugOf(brief.record, briefPath);
+export function startParagraphPlan(briefPath, opts = {}) {
+  return startJob(briefSource(briefPath), opts);
+}
+
+// START FROM A DOCUMENTPLAN: the same job over the Legs of `planSource`.
+export function startParagraphPlanOfPlan(planPath, opts = {}) {
+  return startJob(planSource(planPath), opts);
+}
+
+function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefined } = {}) {
+  const { slug } = source;
   const latest = priorRun !== undefined ? priorRun || null : latestRunDir(slug);
   const prior = runDir ? (existsSync(readerPathJobPath(runDir)) ? runDir : null) : latest;
   if (prior) {
     const job = readReaderPathJob(prior);
     if (job && job.state === "running" && supervisorAlive(job.supervisor_pid)) {
       fail(
-        `a ParagraphPlan job for this Brief is still running at ${relFromRepo(prior)} — run ` +
-          `\`node src/paragraph-plan.mjs await --brief ${relFromRepo(resolve(briefPath))}\` to poll it. Nothing was started.`,
+        `a ParagraphPlan job for ${source.of} is still running at ${relFromRepo(prior)} — run ` +
+          `\`node src/paragraph-plan.mjs await ${source.flag}\` to poll it. Nothing was started.`,
       );
     }
   }
@@ -154,9 +214,9 @@ export function startParagraphPlan(briefPath, { runDir = null, movesDir = "moves
     fail(
       `the Move ${unedged.id} in ${movesDir} carries no \`bind\` and \`edges\` on its Segments, and a Move is chosen by its Edges (kogaki#1865). Nothing was started.`,
     );
-  const persona = readerPersona(audiencePathOf(brief.record));
+  const persona = readerPersona(source.audience);
   if (persona.error) fail(persona.error);
-  const sentences = sentencesOfLegs(brief);
+  const { sentences, legs } = source.legsFor(personaPriorKnowledgeLine(persona));
   const keep = Number(settingValue({ setting: CANDIDATES_SETTING }));
   if (!Number.isInteger(keep) || keep <= 0)
     fail(`kogaki.settings.json's \`${CANDIDATES_SETTING}\` is not a positive integer. Nothing was started.`);
@@ -165,16 +225,13 @@ export function startParagraphPlan(briefPath, { runDir = null, movesDir = "moves
   const declared = process.env.KOGAKI_JUDGE_CLI || table.judge.command;
   const binary = resolveJudgeBinary(String(declared), process.env.PATH);
   const model = String(settingValue(table.judge.model));
-  const legOptions = planLegOptions(brief.legs, brief.record.structure || null, personaPriorKnowledgeLine(persona));
-  const legs = brief.legs.map((leg, i) => planLeg(leg, legOptions[i]));
   const dir = runDir || enterRun("brief", `${runPrefix(slug)}${new Date().toISOString().replace(/[:.]/g, "-")}`);
   mkdirSync(dir, { recursive: true });
-  const briefSha = sha256(brief.text);
-  const carried = carriedUnits(latest, dir, { briefSha, movesDir, legs });
+  const carried = carriedUnits(latest, dir, { shaKey: source.shaKey, sha: source.sha, movesDir, legs });
   const carriedIds = new Set(carried.map((u) => u.id));
   writeJson(join(dir, START_FILE), {
-    brief: relFromRepo(resolve(briefPath)),
-    brief_sha256: briefSha,
+    ...source.named,
+    [source.shaKey]: source.sha,
     started_at: new Date().toISOString(),
     moves_dir: movesDir,
     legs,

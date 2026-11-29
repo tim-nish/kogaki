@@ -150,19 +150,24 @@ export function paragraphPlanRecord({ briefPath, briefText, legs }) {
   return {
     version: "2",
     brief: { path: relFromRepo(resolve(briefPath)), sha256: sha256(briefText) },
-    legs: legs.map((l) => ({
-      leg_id: l.leg_id,
-      ...(Array.isArray(l.segments)
-        ? {
-            segments: l.segments.map((g) => ({
-              bind: g.bind,
-              ...(g.domain !== undefined ? { domain: g.domain } : {}),
-              edges: (g.edges || []).map((e) => ({ ...e, to: [...e.to] })),
-            })),
-          }
-        : {}),
-    })),
+    legs: planLegEntries(legs),
   };
+}
+
+// The Leg entries of a ParagraphPlan record, the same whether it was made from a Brief or from a DocumentPlan.
+export function planLegEntries(legs) {
+  return legs.map((l) => ({
+    leg_id: l.leg_id,
+    ...(Array.isArray(l.segments)
+      ? {
+          segments: l.segments.map((g) => ({
+            bind: g.bind,
+            ...(g.domain !== undefined ? { domain: g.domain } : {}),
+            edges: (g.edges || []).map((e) => ({ ...e, to: [...e.to] })),
+          })),
+        }
+      : {}),
+  }));
 }
 
 export function paragraphPlanRecordText(record) {
@@ -268,7 +273,7 @@ export function looseSegment(segments) {
 }
 
 // ONE LEG ENTRY: a string to refuse with, or null.
-function planLegRefusal(l, at) {
+export function planLegRefusal(l, at) {
   const left = LEFT_PLAN_KEYS.find((k) => Object.hasOwn(l, k));
   if (left)
     return `${at} carries \`${left}\`, which left the record when the stage came to choose a Move by its Edges (kogaki#1865) — ${AGAIN}`;

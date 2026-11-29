@@ -19,6 +19,7 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
+import { readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
@@ -38,6 +39,7 @@ export const BRIEF_HEADINGS = [
   "Higher-order relations",
   "Not connected",
   "Roles not shared",
+  "Segments",
 ];
 // THE LINE ABOVE THE LEGS TABLE (kogaki#1964).
 export const FIRST_USED_LINE = "A Role first used at a Leg is what a Background placed before that Leg would explain.";
@@ -66,7 +68,12 @@ export const BRIEF_COLUMNS = [
   "words",
   "over",
   "over relations",
+  "segment",
+  "bound",
+  "edges",
 ];
+// THE LINE OF AN RS NOTHING IN THE LIBRARY FITS, under its Segments heading.
+export const NO_SEGMENTS = "none — nothing in the library fits this RS's sentences";
 // THE WORDS THE BRIEFPLANPLAYGROUND NEVER PRINTS: the owner was never given their meaning (kogaki#1776).
 export const BRIEF_RETIRED_WORDS = ["Trial", "Move", "Round"];
 const ACCENT =
@@ -455,8 +462,30 @@ export function markedStatement(rs, record, text, shared) {
   return out + esc(text.slice(pos));
 }
 
-// ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations.
-function rsCard(rs, i, { record, apex }, join, shared) {
+// AN RS'S SEGMENTS, as the ParagraphPlan made from this DocumentPlan holds them: each Segment's number, the sentence of
+// the RS bound to it, and its Edges, each its Sense and the Segments it points to.
+const edgeText = (e) =>
+  `${e.sense === null ? "no Sense" : e.sense}${e.hypophora ? `, Hypophora ${e.hypophora}` : ""} → ${e.to.join(", ")}`;
+function segmentsOf(segments, sentences) {
+  if (!segments) return heading(4, "Segments") + none(NO_SEGMENTS);
+  return (
+    heading(4, "Segments") +
+    table(
+      ["segment", "bound", "edges"],
+      segments.map((g, k) =>
+        row([
+          esc(k + 1),
+          esc(g.bind === null ? "" : `${g.bind}. ${sentences[g.bind - 1] ? sentences[g.bind - 1].sentence : ""}`),
+          esc(g.edges.map(edgeText).join("; ")),
+        ]),
+      ),
+    )
+  );
+}
+
+// ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations, and, where
+// a ParagraphPlan was made from this DocumentPlan, its Segments (`planned`: `{ segments, sentences }`).
+function rsCard(rs, i, { record, apex }, join, shared, planned) {
   const statement = Object.hasOwn(record, RESTS_ON);
   const readFrom = statement
     ? `<p class="line">${markedStatement(rs, record, record.sources[0].text, shared)}</p>` +
@@ -500,6 +529,7 @@ function rsCard(rs, i, { record, apex }, join, shared) {
         ]),
       ),
     ) +
+    (planned ? segmentsOf(planned.segments, planned.sentences) : "") +
     "</article>"
   );
 }
@@ -526,8 +556,14 @@ function sharedRolesPart(plan, records, shared) {
   );
 }
 
-// `records` maps each RS of the plan to what readRs returned for it.
-export function renderPlanPage({ name, plan, top, records }) {
+// `records` maps each RS of the plan to what readRs returned for it. `paragraphPlan` is absent where no ParagraphPlan
+// was made from the plan; else `{ segments, sentences }`, each a Map by RS, or `{ error }` where the file was made from
+// another state of the plan or its RS files, which is printed above the cards in place of any Segments.
+export function renderPlanPage({ name, plan, top, records, paragraphPlan = null }) {
+  const plannedOf = (rs) =>
+    paragraphPlan && !paragraphPlan.error
+      ? { segments: paragraphPlan.segments.get(rs), sentences: paragraphPlan.sentences.get(rs) }
+      : null;
   const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
   const shared = sharedOfPlan(plan);
   const readFromCell = ({ record }) =>
@@ -553,7 +589,8 @@ export function renderPlanPage({ name, plan, top, records }) {
     part("Shared Roles", sharedRolesPart(plan, records, shared)),
     part(
       "RS files",
-      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared)).join("")}</div>`,
+      (paragraphPlan && paragraphPlan.error ? line(paragraphPlan.error, "refusal") : "") +
+        `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared, plannedOf(rs))).join("")}</div>`,
     ),
   ];
   return (
@@ -597,7 +634,15 @@ function showPlanMain(planPath) {
     process.stderr.write(`sheet: ${unheld}\n`);
     process.exit(1);
   }
-  const html = renderPlanPage({ name, plan: read.plan, top: read.top, records });
+  // THE PARAGRAPHPLAN MADE FROM THIS PLAN, where `<root>/paragraph-plans/<name>.yaml` stands.
+  const legs = readPlanLegs(abs);
+  const made = legs.error ? { absent: true } : readParagraphPlanOfPlan(legs);
+  const paragraphPlan = made.absent
+    ? null
+    : made.error
+      ? { error: made.error }
+      : { segments: made.segments, sentences: new Map(legs.legs.map((l, i) => [l.leg_id, legs.sentences[i]])) };
+  const html = renderPlanPage({ name, plan: read.plan, top: read.top, records, paragraphPlan });
   const home = join(root, "runs", "brief-plan-playground", `plan-${name}`);
   mkdirSync(home, { recursive: true });
   const out = join(home, "sheet.html");
