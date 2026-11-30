@@ -37,9 +37,9 @@ import {
 import { oneCall } from "./analogy.mjs";
 import { renderPromptFile } from "./prompt-file.mjs";
 import { resolveJudgeBinary } from "./workflow/judge.mjs";
-import { REPO, gatewayQuery, relFromRepo } from "./workflow/run-record.mjs";
+import { REPO, relFromRepo } from "./workflow/run-record.mjs";
 import { printBriefPlanPlayground } from "./workflow/playground-file.mjs";
-import { READ_ADDRESS, READ_KINDS, formsOf, headlineOf } from "./unit-address.mjs";
+import { READ_ADDRESS, READ_KINDS, formsOf, headlineOf, servedUnit as readServedUnit } from "./unit-address.mjs";
 
 export const STRUCTURE_PROMPT = "structure-mapping/read-structure";
 export const APEX_PROMPT = "brief/apex";
@@ -73,8 +73,7 @@ function servedUnit(address, pkg) {
     const units = JSON.parse(readFileSync(file, "utf8"));
     return Object.hasOwn(units, address) ? units[address] : null;
   }
-  const resp = gatewayQuery("policy_lookup", { question: address, package: pkg });
-  return (resp.lines || []).find((l) => typeof l.cite === "string" && l.cite.startsWith(`${address}@`)) || null;
+  return readServedUnit(address, pkg);
 }
 
 // A READING REFUSED, or null: what `mintStructure` and `validateReadSet` refuse, and a source stating no relation.

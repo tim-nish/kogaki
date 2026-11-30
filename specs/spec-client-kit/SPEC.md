@@ -125,9 +125,8 @@ The digest carries, for the declared consumer:
 
 1. tier-1 gloss headlines whose lessons carry that consumer in `projects:`;
 2. glossary state lines for terms in scope;
-3. the consumer's **role-assigned obligations**;
-4. one line per `policy/consultation-map.md` boundary;
-5. its **pin** and the date it was generated.
+3. one line per `policy/consultation-map.md` boundary;
+4. its **pin** and the date it was generated.
 
 **Every element that can render a zero renders its DENOMINATOR beside it
 (kogaki#334).** "None" alone cannot be told from "the read did not complete" or
@@ -138,41 +137,15 @@ the digest already is, so stating it suffices and no mechanism is owed. Concrete
 it binds the **per-term** case §3.2's composer previously dropped in silence — a
 term whose own read could not be parsed is counted and named, never skipped.
 
-Item 3 is the load-bearing one and the reason the whole layer is worth its
-cost. An obligation assigned to a role rather than to a named carrier dies
-silently with whoever happened to implement it (kogaki#268 is the specimen: hub
-decision D7's gate obligation, assigned to "the consumer", lost at succession
-because nothing a successor loads at founding carried it). A successor's
-**first shape read serves it**, which is the fix.
-
 ### 3.2 Layer 1 is composed KIT-SIDE, and the gateway is unchanged
 
 The digest is assembled by the kit over reads the gateway **already serves** —
-`gloss_index`, `surface_names`, `glossary_entry`, and for element 3
-`policy_lookup` (`policy/CAPABILITIES.md::one bounded question → matched served lines (the default consultation path)`)
-— through the existing transport
-`policy/kit/bin/gateway-query.mjs`. **No gateway tool is added and no gateway
-invariant is touched**; the server stays read-only and stays a server.
+`gloss_index`, `surface_names` and `glossary_entry` — through the existing
+transport `policy/kit/bin/gateway-query.mjs`. **No gateway tool is added and no
+gateway invariant is touched**; the server stays read-only and stays a server.
 
-**`policy_lookup` is named here deliberately, because it is the default
-CONSULTATION path and this clause is where a reader would otherwise have to
-reconcile the tool list with the code.** Element 3 — the consumer's
-role-assigned obligations — is the one element no enumeration tool answers: it is
-a question about what the surface *says* concerning a role, not a listing of
-identifiers. Using the consultation path to compose it **does not make the digest
-a consultation**; §3.5 settles that independently of which tool was called, and
-the property that matters is that the digest emits no receipt and substitutes for
-no consult. What would make it a consultation is a *gate leaning on its answer*,
-which §3.5 forbids in terms.
-
-**The consequence is stated rather than left implicit:** every install and every
-refresh calls the consultation path once. That is a read the gateway already
-serves to this consumer and it adds no path inward — but a kit tool calling the
-default consultation path by default, in every consumer, is a fact worth being
-able to find. Surfaced by PR #332's round-1 review, which reported the
-consultation-map's entry-2 boundary as touched and uncovered; whether that use
-needs a consultation occasion of its own is left to the map's own admission act
-and is not decided here.
+A session consults through two reads of the gateway's `recall_query`: the list
+of one Kind, and the read of named Units by their addresses (kogaki#1999).
 
 The declined alternative is recorded so it is not re-proposed blind: a
 `shape <consumer>` **gateway endpoint**. It is the better shape for N
