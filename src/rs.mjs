@@ -21,8 +21,16 @@ import {
   SNAKE_WORD,
 } from "./rs/file.mjs";
 import { resolveJudgeBinary } from "./workflow/judge.mjs";
-import { REPO, gatewayQuery, relFromRepo } from "./workflow/run-record.mjs";
-import { CITED_ADDRESS, CITED_KINDS, READ_ADDRESS, READ_KINDS, formsOf, headlineOf } from "./unit-address.mjs";
+import { REPO, relFromRepo } from "./workflow/run-record.mjs";
+import {
+  CITED_ADDRESS,
+  CITED_KINDS,
+  READ_ADDRESS,
+  READ_KINDS,
+  formsOf,
+  headlineOf,
+  servedUnit as readServedUnit,
+} from "./unit-address.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
 // `KOGAKI_RS_RUNS` replaces runs/rs/ and `KOGAKI_RS_UNITS` the gateway; `KOGAKI_RS_DIR` replaces rs/ FOR FIXTURES ONLY.
@@ -63,8 +71,7 @@ function servedUnit(address, pkg) {
     const units = JSON.parse(readFileSync(file, "utf8"));
     return Object.hasOwn(units, address) ? units[address] : null;
   }
-  const resp = gatewayQuery("policy_lookup", { question: address, package: pkg });
-  return (resp.lines || []).find((l) => typeof l.cite === "string" && l.cite.startsWith(`${address}@`)) || null;
+  return readServedUnit(address, pkg);
 }
 
 const fileAt = (name) => join(rsDir(), `${name}.yaml`);
