@@ -162,7 +162,7 @@ right instrument.
 ## 3. Inputs — served renderings only
 
 Terrain reads through the seam, consumer `kogaki`: `element_survey`,
-`gloss_index`, `glossary_entry`, `topic_thread`. The repository-invisible
+`recall_query`, `glossary_entry`. The repository-invisible
 boundary (`specs/SPEC.md` §2) and the substrate-internals boundary
 (`specs/SPEC.md` §4, `policy/consultation-map.md` entry 2) apply in full: Terrain
 reads **served renderings**, never the state the gateway keeps to serve them.

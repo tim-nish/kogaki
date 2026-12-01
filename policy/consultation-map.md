@@ -304,10 +304,12 @@ frozen: gukan@e96ea8aaffc4ebabadc0951af6c28b2a6686ce5d package/views/lessons/tag
 
 **Frozen rather than repointed, and the reason is structural** (kogaki#1142):
 the quoted text is a served CELL HEADER, and a cell is not a unit — it carries
-no `unit_id` and no content hash, so there is no address form for it. The rule
-itself is live and re-readable at the cell `lessons/tag=agents,date=2026-08`
-through `gloss_index`; what is frozen is this POSITION into its rendering, which
-is the positional-and-live combination kogaki#603 names as the dangerous one.
+no `unit_id` and no content hash, so there is no address form for it. The
+prepared file that held it is no longer served; the Lessons of the tag are read
+through `recall_query` with the Kind `lesson` and the pairs
+`tag=agents,date=2026-08`. What is frozen is this POSITION into the old
+rendering, which is the positional-and-live combination kogaki#603 names as the
+dangerous one.
 
 **THE `<kind>/<tag>` FORM THIS SECTION CARRIED IS SUPERSEDED, AND ITS RECEIPT IS
 KEPT AS HISTORY RATHER THAN DELETED** (kogaki#1106). The earlier rule read "a
@@ -321,40 +323,20 @@ the one-axis reading became a miss when the surface added a `window` axis, and
 because a miss is a well-formed answer — exit 0, a real pin, valid shape — the
 drift surfaced downstream as absent *material* and went six days unnamed.
 
-**So a prescription names the TAG, never a rendered path.** The served cell
-shapes are not uniform — `tag`, `tag,window`, `tag,window,date`, `thread`,
-`thread,window` and `thread,window,date` are all served side by side today — and
-the axis order is the Kind's to declare, so a prescription carrying a rendered
-address would be this file depending on a fact about how the substrate stores
-its renderings, which it may not. **The addresses are resolved at the moment of
-reading, from `surface_names(kind: "gloss")`**, which is the served enumeration
-of every shard name: the addresses for a tag are the names whose namespace
-matches and whose cell carries it, and there is usually more than one. The
-namespaces are `lessons`, `journeys` and `decisions` — the last sharded by
-`thread` rather than by `tag`, so no tag addresses it.
-
-**AND THE READ IS COMPOSED FROM THAT NAME, never from an argument key a session
-types** (kogaki#1141). Resolving the address and SENDING it are two steps, and
-until this rule the second was prose: the map said which names to enumerate and
-said nothing about how to pass one, so the key was composed from memory. On
-2026-09-17 a run enumerated correctly and then read its cell under a key the
-tool does not declare; the gateway answered with the uniform miss, and the run
-concluded — at exit 0, holding a real pin and a real `request_id` — that the
-surface was empty. It held 325 lines. So a gloss read goes through the kit:
+**So a prescription names the TAG, never a rendered path.** The Units of a tag
+are read at the moment of reading through the gateway's `recall_query`, with
+the Kind and the pair `tag=<tag>`:
 
 ```
-policy/kit/bin/consult.mjs --consumer <name> \
-  --claim '<the question this read is for>' --cell '<the name surface_names returned>' \
-  --outcome <token>
+policy/kit/bin/consult-query.mjs --consumer kogaki --kind lesson --axes tag=<tag>
 ```
 
-`--cell` takes the served name VERBATIM and builds the call from the gateway's
-own tool schema, read at call time. **This file names no argument key and
-neither does the skill** — that fact is the hub's, it has moved once already,
-and a copy of it here would be a second carrier with no way to notice the next
-move. A key typed anyway, through `--args`, is refused before the wire with the
-declared set beside it; `policy/kit/checks/check-addressability.sh` proves the
-whole path against the live gateway on every suite run.
+Each line of the list names a Unit's address; a Unit is read whole by adding
+`--full <address>`, and `--count` gives the tags a Kind carries with the number
+of Units under each. The Kinds are `lesson`, `journey` and `decision`. The
+prepared files and the overview read that named a tag's cells
+(`surface_names(kind: "gloss")`, `gloss_index` and the kit's `--cell`) are no
+longer served.
 
 **A `Served line (pinned)` pin must RESOLVE ON THE SERVED SURFACE** (kogaki#176).
 The pin's own enumeration is `surface_names`, and it returns
@@ -737,13 +719,11 @@ a human wrote — and the map's own choice is the one that line prescribes:
 - **Read prescription:**
   - *act class:* admitting, modifying, or retiring a check, hook, or CI
     surface.
-  - *survey before acting:* the `lessons` shards carrying the tags
-    **`claude-code-ops`** and **`testing`** — headline-first, every served cell
-    of both, before the check is written rather than at review. Resolve the
-    addresses through `surface_names(kind: "gloss")` per the addressing rule
-    above; both tags are served as a single windowless cell at
-    `product-lab@7e109c8c`, and that is an observation at a pin rather than a
-    guarantee about the next one.
+  - *survey before acting:* the Lessons carrying the tags
+    **`claude-code-ops`** and **`testing`** — headline-first, every one of
+    both, before the check is written rather than at review. List each tag's
+    Lessons with `consult-query.mjs --kind lesson --axes tag=<tag>` per the
+    addressing rule above.
 - **Served line (pinned):** the position spans **two** served lines, and each
   is quoted whole at its own pin rather than joined into one sentence — the
   governing kernel, and the admission rule that is the operative half for this
@@ -784,15 +764,14 @@ a human wrote — and the map's own choice is the one that line prescribes:
 - **Read prescription:**
   - *act class:* writing an acceptance criterion, check, or report that
     claims evidence about a consultation.
-  - *survey before acting:* the `lessons` shards carrying the tags
+  - *survey before acting:* the Lessons carrying the tags
     **`knowledge-architecture`** and **`architecture`** — headline-first, every
-    served cell of each, before the criterion is written, because the defect
+    one of each, before the criterion is written, because the defect
     this entry catches is a criterion that is **unimplementable** rather than
     one that is wrong, and that is invisible at review of the criterion's own
-    wording. Resolve the addresses through `surface_names(kind: "gloss")` per
-    the addressing rule above; each tag is served across four windowed cells at
-    `product-lab@7e109c8c`, so reading one of them is reading a quarter of the
-    prescription.
+    wording. List each tag's Lessons with
+    `consult-query.mjs --kind lesson --axes tag=<tag>` per the addressing rule
+    above.
 - **Served line (pinned):** "served mode = server-side access log is the
   canonical record (caller, realm, files, pin), consumer `consulted:` lines
   remain as their own receipts; logging lives with whichever component
@@ -844,10 +823,11 @@ frozen: product-lab@dec0d568dd8fc0b2df1185eac10dc1a10600f299 topics/archive/know
     found both sides, which is after the cost has been paid; the case this
     entry is for is the one where the disagreement is latent because the
     other record has not been swept.
-  - *survey before acting:* the `lessons` shards carrying the tag
-    **`knowledge-architecture`** — headline-first, every served cell of it,
-    before the reading is written down, with the addresses resolved through
-    `surface_names(kind: "gloss")` per the addressing rule above — **and the carrier
+  - *survey before acting:* the Lessons carrying the tag
+    **`knowledge-architecture`** — headline-first, every one of them,
+    before the reading is written down, listed with
+    `consult-query.mjs --kind lesson --axes tag=knowledge-architecture` per the
+    addressing rule above — **and the carrier
     itself read WHOLE** (`gh issue view <n> --comments`, untruncated), because
     a rule that names a source is satisfied by a partial view of it: "When you
     write a rule that names a source, also name what a complete read of that

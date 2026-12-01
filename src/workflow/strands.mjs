@@ -1,4 +1,4 @@
-// The workflow engine — served shard addresses, headlines and Gloss, and the Brief's Strand set.
+// The workflow engine — served tags, headlines and Gloss, and the Brief's Strand set.
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
@@ -6,110 +6,68 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gatewayQuery } from "./run-record.mjs";
 
-// ---- VIEW -----------------------------------------------------------------
-// view — navigation. Narrows nothing; the record is never rewritten.
-// A tier-2 gloss shard, parsed into slug → { headline, cite }. The headline is
-// the SERVED rendering's first sentence, quoted at the cite the seam returned —
-// never re-parsed from a file and never composed here (SPEC.md, the served-renderings input rule, the rendering rule).
-function parseGlossShard(resp) {
+// ---- TAGS AND LISTS (kogaki#2005) ------------------------------------------
+// A namespace names a Kind, and a tag is read as a Query of that Kind through
+// `recall_query` (gukan#791): the Kind's count names its tags, and one list per
+// tag names its Units. No prepared file is read (gukan-gateway#191).
+const NAMESPACE_KIND = { lessons: "lesson", journeys: "journey", decisions: "decision" };
+function kindOf(namespace) {
+  return NAMESPACE_KIND[namespace] || null;
+}
+
+// The Values of `tag=` in the Kind's count, read once per Kind per process. A
+// count row is the Kind, the pair, the number of Units and the estimated tokens,
+// separated by two or more spaces. `[]` is a miss; `null` is no answer.
+const SERVED_TAGS = new Map();
+export function servedTags(kind, { soft = false } = {}) {
+  if (SERVED_TAGS.has(kind)) return SERVED_TAGS.get(kind);
+  const resp = gatewayQuery("recall_query", { kind, count: true }, { soft });
+  let tags = null;
+  if (resp) {
+    tags = [];
+    for (const line of resp.miss ? [] : resp.lines || []) {
+      const [first, pair] = String(line.text ?? "")
+        .trim()
+        .split(/\s{2,}/);
+      if (first === kind && typeof pair === "string" && pair.startsWith("tag=")) tags.push(pair.slice(4));
+    }
+  }
+  SERVED_TAGS.set(kind, tags);
+  return tags;
+}
+
+// One list line holding `::` is one entry: the local name, the fourth column as
+// the headline (the local name where the line has none), and the address as cite.
+function listEntries(resp, kind) {
   const out = new Map();
-  const lines = resp.lines || [];
-  let slug = null;
-  for (const line of lines) {
-    const t = line.text;
-    if (t.startsWith("## ")) {
-      slug = t.slice(3).trim();
-      continue;
-    }
-    if (!slug) continue;
-    if (t.trim() === "" || t.startsWith("Source:") || t.startsWith("---")) continue;
-    const sentence = t.match(/^.*?[.!?](?=\s|$)/);
-    out.set(slug, { headline: (sentence ? sentence[0] : t).trim(), cite: line.cite });
-    slug = null;
+  for (const line of (resp && !resp.miss && resp.lines) || []) {
+    const t = String(line.text ?? "");
+    if (!t.includes("::")) continue;
+    const cols = t.trim().split(/\s{2,}/);
+    const address = cols[0];
+    const at = address.indexOf(`${kind}/`);
+    const key = at === -1 ? address : address.slice(at + kind.length + 1);
+    if (!out.has(key)) out.set(key, { headline: cols[3] || key, cite: address });
   }
   return out;
 }
 
-// ---- SHARD ADDRESSES ------------------------------------------------------
-// Shard ADDRESSES are selected from the served enumeration, never composed here (kogaki#1106).
-// An address is a cell of `axis=value` pairs in the Kind's declared order, and cell shapes vary
-// (gukan@e96ea8aa package/views/lessons/tag=agents,date=2026-08.md:3-5); never render a path.
-// `surface_names(kind: "gloss")` names every shard; a (namespace, tag) request resolves to the
-// served names whose namespace matches and whose cell carries that tag.
-// Establishes the ADDRESS conjunct from the DISCLOSURE one (product-lab@7e109c8c LESSONS.md:168);
-// a shard `surface_names` stops enumerating reports as an address fault.
-// A served name parsed into its namespace and its cell; null for a name that is not an address,
-// which the selector's caller reports rather than skips.
-function parseShardName(name) {
-  if (typeof name !== "string") return null;
-  const slash = name.indexOf("/");
-  if (slash <= 0 || slash === name.length - 1) return null;
-  const namespace = name.slice(0, slash);
-  const cell = new Map();
-  for (const pair of name.slice(slash + 1).split(",")) {
-    const eq = pair.indexOf("=");
-    // A SEGMENT WITH NO `=` IS NOT AN AXIS PAIR, and is kept under the empty
-    // axis name rather than dropped: a name shaped `lessons/agents` — the form
-    // this module used to compose — must not parse as a cell carrying
-    // `tag=agents`, or the selector would match the very address the surface
-    // stopped serving and the fault would be invisible again.
-    if (eq <= 0) {
-      cell.set("", pair);
-      continue;
-    }
-    cell.set(pair.slice(0, eq), pair.slice(eq + 1));
-  }
-  return { name, namespace, cell };
-}
-
-// The served names addressing (namespace, tag), in the order the surface served
-// them. PURE, and separate from the read above it, because the property this
-// change asserts is about ADDRESS SELECTION and a case that had to reach a
-// gateway to drive it would be asserting the seam instead.
-export function selectShardNames(names, namespace, tag) {
-  const out = [];
-  for (const n of names || []) {
-    const p = parseShardName(n);
-    if (!p || p.namespace !== namespace) continue;
-    if (p.cell.get("tag") !== tag) continue;
-    out.push(p.name);
-  }
-  return out;
-}
-
-// THE ENUMERATION IS READ ONCE PER PROCESS. It is one call for the whole run
-// and it is what every address in this module is now derived from, so a
-// per-caller read would spend the same request repeatedly to learn the same
-// thing. `null` means the read did not happen — which is a seam state and not
-// an empty corpus, and the two are kept apart by the caller.
-let SERVED_SHARD_NAMES;
-export function servedShardNames({ soft = false } = {}) {
-  if (SERVED_SHARD_NAMES !== undefined) return SERVED_SHARD_NAMES;
-  const resp = gatewayQuery("surface_names", { kind: "gloss" }, { soft });
-  // A TRANSPORT FAILURE AND AN EMPTY ENUMERATION ARE DIFFERENT ANSWERS. The
-  // first establishes nothing; the second is the surface saying it serves no
-  // Gloss shard, which is a read and is the empty corpus.
-  SERVED_SHARD_NAMES = resp ? (resp.miss ? [] : (resp.lines || []).map((l) => l.text.trim()).filter(Boolean)) : null;
-  return SERVED_SHARD_NAMES;
-}
-
-// Tag-scoped and bounded: the shards the served enumeration names for the viewed tags, and
-// nothing else (SPEC.md, the rendering rule). A tag may span several cells; read them all, since
-// a cell not read is material silently absent.
+// Tag-scoped and bounded: one list per viewed tag the Kind's count names, and
+// nothing else (SPEC.md, the rendering rule).
 // `stats` is an out-parameter; `resolveHeadlines` is its only injecting caller.
 // `answered` counts seam responses, misses included, so "no rendering" and "no read" differ
-// (kogaki#689); `unaddressable` counts tags the enumeration names no shard for (kogaki#1106).
-function fetchHeadlines(kind, tags, { soft = false, stats = null } = {}) {
+// (kogaki#689); `unaddressable` counts tags the count names no list for (kogaki#1106).
+function fetchHeadlines(namespace, tags, { soft = false, stats = null } = {}) {
   const out = new Map();
-  const names = servedShardNames({ soft });
+  const kind = kindOf(namespace);
+  const held = kind ? servedTags(kind, { soft }) : [];
   if (stats) {
-    stats.namesRead = names !== null;
-    stats.namesServed = names ? names.length : 0;
+    stats.namesRead = held !== null;
+    stats.namesServed = held ? held.length : 0;
   }
   for (const t of tags) {
     if (stats) stats.tagsAsked += 1;
-    const addresses = names ? selectShardNames(names, kind, t) : [];
-    if (!addresses.length) {
+    if (!held || !held.includes(t)) {
       // NAMED AS UNADDRESSABLE RATHER THAN COUNTED AS A MISS. No request was
       // made for this tag, so reporting it as one would say the surface was
       // asked and answered nothing.
@@ -117,14 +75,12 @@ function fetchHeadlines(kind, tags, { soft = false, stats = null } = {}) {
       continue;
     }
     if (stats) stats.tagsAddressed += 1;
-    for (const address of addresses) {
-      const resp = gatewayQuery("gloss_index", { tag: address }, { soft });
-      if (stats) stats.calls += 1;
-      if (!resp) continue;
-      if (stats) stats.answered += 1;
-      if (resp.miss) continue;
-      for (const [slug, entry] of parseGlossShard(resp)) if (!out.has(slug)) out.set(slug, entry);
-    }
+    const resp = gatewayQuery("recall_query", { kind, axes: `tag=${t}` }, { soft });
+    if (stats) stats.calls += 1;
+    if (!resp) continue;
+    if (stats) stats.answered += 1;
+    if (resp.miss) continue;
+    for (const [slug, entry] of listEntries(resp, kind)) if (!out.has(slug)) out.set(slug, entry);
   }
   return out;
 }
@@ -484,8 +440,8 @@ export function resolveStrandAddresses(entered) {
 }
 
 // ---- REPORT ---------------------------------------------------------------
-// report — the Full Report (SPEC.md): untruncated Claims and Glosses, so it parses the
-// served shard whole rather than through `parseGlossShard`.
+// report — the Full Report (SPEC.md): untruncated Claims and Glosses, so it reads each
+// Unit whole rather than its list line.
 // A REPORT ranks, narrows and hides nothing; a RENDERING, so no report id is an address
 // (topics/articles.md:64,71@f918c515).
 export const NO_GLOSS_BODY = "⟨no served Gloss rendering — ABNORMAL, a fault to clear, never substituted⟩";

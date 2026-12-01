@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JUDGE_INVOCATIONS } from "../workflow/judge.mjs";
 import { fail, gatewayQuery } from "../workflow/run-record.mjs";
-import { selectShardNames, servedShardNames } from "../workflow/strands.mjs";
+import { servedTags } from "../workflow/strands.mjs";
+import { servedUnit } from "../unit-address.mjs";
 
 export const NO_JUDGE = "none";
 
@@ -309,65 +310,24 @@ export function judgedEmptyNoticeLines(prov) {
   ];
 }
 
-// The shard, parsed WHOLE. `parseGlossShard` above returns the first sentence
-// because a display row is a headline; the Full Report forbids truncation anywhere, so the
-// report cannot reuse it — the same shard read for two purposes needs two
-// readers, not one reader with a flag.
-function parseGlossFull(resp) {
+// A NAMESPACE IS READ AS ITS KIND (kogaki#2005): the tag's list, then each Unit
+// whole by its address. A tag the Kind's count does not name returns an empty
+// map without a list read.
+const NAMESPACE_KIND = { lessons: "lesson", journeys: "journey", decisions: "decision" };
+export function fetchGlossBodies(namespace, tag) {
+  const kind = NAMESPACE_KIND[namespace] || namespace;
+  const tags = servedTags(kind);
   const out = new Map();
-  let slug = null;
-  let body = [];
-  let cite = null;
-  const flush = () => {
-    if (slug && body.length) out.set(slug, { body: body.join("\n").trim(), cite });
-    slug = null;
-    body = [];
-    cite = null;
-  };
-  for (const line of resp.lines || []) {
-    const t = line.text;
-    if (t.startsWith("## ")) {
-      flush();
-      slug = t.slice(3).trim();
-      continue;
-    }
-    if (!slug) continue;
-    // `Source:` closes an entry; `---` separates them. Everything between the
-    // heading and those is the entry's body, kept WHOLE — no sentence match,
-    // no cap, no ellipsis, because the Full Report forbids truncation anywhere.
-    if (t.startsWith("Source:") || t.startsWith("---")) {
-      flush();
-      continue;
-    }
-    if (t.trim() === "") {
-      if (body.length) body.push("");
-      continue;
-    }
-    if (!body.length) cite = line.cite;
-    body.push(t);
-  }
-  flush();
-  return out;
-}
-
-// THE ADDRESS IS SELECTED HERE TOO (kogaki#1106) — see `fetchHeadlines` above
-// for why no address in this module is composed any more. A tag resolves to
-// every served cell carrying it, merged first-wins across cells in the order
-// the surface served them, which is the same rule `fetchHeadlines` applies.
-//
-// AN UNADDRESSABLE TAG RETURNS AN EMPTY MAP, as a tag with no served rendering
-// always did — and unlike the headline path this one has no marker vocabulary
-// to report the difference through, because its callers render BODIES and a
-// body's absence is disclosed by the surface that wanted it. What this path
-// does not do is pretend a request was made: the empty map is reached without
-// spending one.
-export function fetchGlossBodies(kind, tag) {
-  const names = servedShardNames();
-  const out = new Map();
-  for (const address of names ? selectShardNames(names, kind, tag) : []) {
-    const resp = gatewayQuery("gloss_index", { tag: address });
-    if (resp.miss) continue;
-    for (const [slug, entry] of parseGlossFull(resp)) if (!out.has(slug)) out.set(slug, entry);
+  if (!tags || !tags.includes(tag)) return out;
+  const resp = gatewayQuery("recall_query", { kind, axes: `tag=${tag}` });
+  for (const line of resp.miss ? [] : resp.lines || []) {
+    const t = String(line.text ?? "");
+    if (!t.includes("::")) continue;
+    const address = t.trim().split(/\s{2,}/)[0];
+    const key = address.slice(address.indexOf("/") + 1);
+    if (out.has(key)) continue;
+    const unit = servedUnit(address);
+    if (unit && unit.text.trim() !== "") out.set(key, { body: unit.text.trim(), cite: unit.cite });
   }
   return out;
 }

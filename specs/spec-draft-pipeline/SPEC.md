@@ -4919,8 +4919,9 @@ than asserted:
 **The strength of an absence is the strength of the look**, so the look is
 stated: the served response was `partial` and truncated, 20 lines rendered out
 of 290 topic candidates. That is a well-aimed look that found nothing, **not an
-exhaustive enumeration**. A reader who needs exhaustiveness runs
-`topic_thread("articles")` and `topic_thread("knowledge-architecture")`.
+exhaustive enumeration**. A reader who needs exhaustiveness lists the
+Decisions through `recall_query` with the Kind `decision` and `tag=articles`,
+and again with `tag=knowledge-architecture`.
 
 **The nearest plausible-and-wrong instrument, named so nobody reaches for it
 later: this spec's own §6 Candidates gate.** The trigger is a **cross-run**

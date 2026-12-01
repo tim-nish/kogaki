@@ -42,12 +42,7 @@ import {
   readerTargetCase,
   foreignStrandRefusal,
 } from "./draft/brief-reader.mjs";
-import {
-  journeyIdentityKey,
-  journeyTextFromSurvey,
-  journeyResolutionRefusal,
-  journeyProseFromShardLines,
-} from "./draft/journeys.mjs";
+import { journeyIdentityKey, journeyTextFromSurvey, journeyResolutionRefusal } from "./draft/journeys.mjs";
 import { figureFormFor, renderFigureInput, figureRecordRefusal } from "./draft/packet.mjs";
 import { planValues, renderPacket, renderAndStorePacket } from "./draft/render-packet.mjs";
 import {
@@ -77,7 +72,6 @@ export {
   journeyIdentityKey,
   journeyTextFromSurvey,
   journeyResolutionRefusal,
-  journeyProseFromShardLines,
   planValues,
   renderPacket,
 };

@@ -58,18 +58,11 @@ const { FIX_GW, fixSurvey, FIX_SUBDIVISIONS, STUB_JUDGE, SHIPPED_TABLE } = fixFi
   const grammar = loadGrammar(REPORT_FORMAT);
   const admits = (surface, text) =>
     validateSurface(surface, text, grammar).every((v) => !/line_class_allowlist/.test(v));
-  const GLOSS_ADDRESS = "lessons/tag=agents,date=2026-08";
   const NB_ANSWERS = {
-    surface_names: { lines: [{ text: GLOSS_ADDRESS }, { text: "lessons/tag=testing,date=2026-08" }] },
-    gloss_index: {
-      [GLOSS_ADDRESS]: {
-        lines: [
-          { text: "## a/b", cite: "gloss/x.md:11@aaaaaaa" },
-          {
-            text: "Binding claims at the refusing layer. More prose after the headline.",
-            cite: "product-lab@aaaaaaa gloss/ELEMENTS.jsonl:12",
-          },
-        ],
+    recall_query: {
+      "lesson --count": { lines: [{ text: "lesson  tag=agents  1  120" }, { text: "lesson  tag=testing  1  120" }] },
+      "lesson tag=agents": {
+        lines: [{ text: "coding::lesson/a/b  2026-08-08  agents  Binding claims at the refusing layer." }],
       },
       "*": { lines: [] },
     },
@@ -294,7 +287,7 @@ const { FIX_GW, fixSurvey, FIX_SUBDIVISIONS, STUB_JUDGE, SHIPPED_TABLE } = fixFi
     const glossLine = (r) => r.section[r.section.findIndex((x) => /^- N3 /.test(x)) + 2];
     ok(
       "the Gloss line still renders quoted at its cite, and each of the three typed absence markers still renders in its place",
-      /^  “Binding claims at the refusing layer\.”  product-lab@aaaaaaa/.test(glossLine(pulled) || "") &&
+      /^  “Binding claims at the refusing layer\.”  coding::lesson\/a\/b$/.test(glossLine(pulled) || "") &&
         [
           [unaddressed, NO_SHARD_ADDRESSED],
           [seamless, NO_SEAM],
