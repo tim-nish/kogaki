@@ -541,7 +541,7 @@ function cmdEmit(args) {
     : lang === "en"
       ? join(dirname(brief.path), "draft.md")
       : join(dirname(brief.path), `draft.${lang}.md`);
-  mkdirSync(dirname(outPath), { recursive: true });
+  if (brief.documentPlan) mkdirSync(dirname(outPath), { recursive: true });
   // `generated_by` is an immutable birth record: an overwrite keeps the
   // artifact's original one, and this run's identity goes to the workspace.
   let generatedBy = {
