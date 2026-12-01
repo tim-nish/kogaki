@@ -58,9 +58,9 @@ const { FIX_GW, fixSurvey, FIX_SUBDIVISIONS, STUB_JUDGE, SHIPPED_TABLE } = fixFi
   const grammar = loadGrammar(REPORT_FORMAT);
   const admits = (surface, text) =>
     validateSurface(surface, text, grammar).every((v) => !/line_class_allowlist/.test(v));
-  const GLOSS_ADDRESS = "lessons/tag=agents,window=2026-08";
+  const GLOSS_ADDRESS = "lessons/tag=agents,date=2026-08";
   const NB_ANSWERS = {
-    surface_names: { lines: [{ text: GLOSS_ADDRESS }, { text: "lessons/tag=testing,window=2026-08" }] },
+    surface_names: { lines: [{ text: GLOSS_ADDRESS }, { text: "lessons/tag=testing,date=2026-08" }] },
     gloss_index: {
       [GLOSS_ADDRESS]: {
         lines: [

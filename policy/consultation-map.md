@@ -300,12 +300,12 @@ served surface's own addressing rule, quoted at its pin:
 > `axis=value` pairs in its address; the path is only their rendering in the
 > Kind's declared order (`PACKAGE-MANIFEST.json` `kinds.lesson.shard_axes`)."
 
-frozen: product-lab@7e109c8c36b47df2c665b21149844639e4a418e7 views/lessons/tag=agents,window=2026-08.md:3-5
+frozen: gukan@e96ea8aaffc4ebabadc0951af6c28b2a6686ce5d package/views/lessons/tag=agents,date=2026-08.md:3-5
 
 **Frozen rather than repointed, and the reason is structural** (kogaki#1142):
 the quoted text is a served CELL HEADER, and a cell is not a unit — it carries
 no `unit_id` and no content hash, so there is no address form for it. The rule
-itself is live and re-readable at the cell `lessons/tag=agents,window=2026-08`
+itself is live and re-readable at the cell `lessons/tag=agents,date=2026-08`
 through `gloss_index`; what is frozen is this POSITION into its rendering, which
 is the positional-and-live combination kogaki#603 names as the dangerous one.
 

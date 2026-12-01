@@ -175,7 +175,7 @@ export const LONE_ANSWERS = {
     lines: [servedLine({ kind: "lesson", slug: "alpha", tags: ["testing"] })],
     pin: "product-lab@aaaaaaa",
   },
-  surface_names: { lines: [{ text: "lessons/tag=testing,window=2026-08" }] },
+  surface_names: { lines: [{ text: "lessons/tag=testing,date=2026-08" }] },
   gloss_index: { "*": { lines: [] } },
 };
 export const LONE_SUBDIVISIONS = join(SCRATCH, "lone-subdivisions.json");
@@ -380,7 +380,7 @@ export const fixFixture = once(() => {
     ];
     return {
       element_survey: { lines: recs.map(servedLine), pin: "product-lab@aaaaaaa" },
-      surface_names: { lines: [{ text: "lessons/tag=fix,window=2026-08" }] },
+      surface_names: { lines: [{ text: "lessons/tag=fix,date=2026-08" }] },
       gloss_index: { "*": { lines: [] } },
     };
   })();
