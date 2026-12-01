@@ -155,8 +155,7 @@ console.log(JSON.stringify(out));`,
   );
   ok(
     "a tag selects EVERY served cell carrying it, in the order the surface served them",
-    askedAt(1) ===
-      "lessons/tag=agents,date=2026-07|lessons/tag=agents,date=2026-08|lessons/tag=agents,date=undated",
+    askedAt(1) === "lessons/tag=agents,date=2026-07|lessons/tag=agents,date=2026-08|lessons/tag=agents,date=undated",
   );
   ok(
     "selection is namespace-scoped, and a cell with no date is selected like any other",
