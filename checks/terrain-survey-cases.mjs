@@ -88,15 +88,15 @@ const pinnedOnce = once(() => surveyOver("pinned", "product-lab@aaaaaaa", alpha)
   //
   // THE SERVED NAMES BELOW ARE A TRANSCRIPT, not an invention:
   // `surface_names(kind: "gloss")` at product-lab@7e109c8c serves 132 names
-  // in these six cell shapes.
+  // in these six cell shapes, written as gukan#783 renames them.
   const SERVED = [
-    "lessons/tag=agents,window=2026-07",
-    "lessons/tag=agents,window=2026-08",
-    "lessons/tag=agents,window=undated",
-    "lessons/tag=method,window=2026-08,date=2026-08-16",
+    "lessons/tag=agents,date=2026-07",
+    "lessons/tag=agents,date=2026-08",
+    "lessons/tag=agents,date=undated",
+    "lessons/tag=method,date=2026-08-16",
     "lessons/tag=product-design",
-    "journeys/tag=agents,window=2026-08",
-    "decisions/thread=articles,window=2026-08",
+    "journeys/tag=agents,date=2026-08",
+    "decisions/tag=articles,date=2026-08",
   ];
   // Each entry of `calls` is one `resolveHeadlines` call; the answer is, per
   // call, the `gloss_index` addresses it requested, its seam state and the
@@ -140,9 +140,9 @@ console.log(JSON.stringify(out));`,
     Array.isArray(sel) && sel[i] ? sel[i].asked.join("|") : `(no answer: ${JSON.stringify(sel).slice(0, 160)})`;
   ok(
     "a served name parses into its namespace and the axis=value pairs of its cell",
-    // The tag axis is read out of a three-pair cell, beside `window` and
-    // `date`, and only within its own namespace.
-    askedAt(0) === "lessons/tag=method,window=2026-08,date=2026-08-16",
+    // The tag axis is read out of a two-pair cell, beside `date`, and only
+    // within its own namespace.
+    askedAt(0) === "lessons/tag=method,date=2026-08-16",
   );
   // THE CONTROL THAT KEEPS THE FAULT VISIBLE. If the retired one-axis form
   // parsed as a cell carrying `tag=agents`, the selector would match the very
@@ -155,18 +155,14 @@ console.log(JSON.stringify(out));`,
   );
   ok(
     "a tag selects EVERY served cell carrying it, in the order the surface served them",
-    askedAt(1) ===
-      "lessons/tag=agents,window=2026-07|lessons/tag=agents,window=2026-08|lessons/tag=agents,window=undated",
+    askedAt(1) === "lessons/tag=agents,date=2026-07|lessons/tag=agents,date=2026-08|lessons/tag=agents,date=undated",
   );
   ok(
-    "selection is namespace-scoped, and a cell with no window is selected like any other",
-    askedAt(2) === "journeys/tag=agents,window=2026-08" &&
+    "selection is namespace-scoped, and a cell with no date is selected like any other",
+    askedAt(2) === "journeys/tag=agents,date=2026-08" &&
       askedAt(3) === "lessons/tag=product-design" &&
-      // The `decisions` namespace shards by `thread`, so no `tag` addresses it
-      // — the discriminator that selection reads the CELL rather than the path.
-      Array.isArray(sel) &&
-      sel[4].asked.length === 0 &&
-      sel[4].unaddressable.includes("articles"),
+      // The `decisions` namespace shards by `tag` since gukan#783.
+      askedAt(4) === "decisions/tag=articles,date=2026-08",
   );
   ok(
     "a tag the enumeration names no shard for selects nothing rather than composing an address for it",
@@ -208,7 +204,7 @@ console.log(JSON.stringify(out));`,
   ok(
     "a tag unaddressable in ONE namespace but named in another is not unaddressable for the pull",
     (() => {
-      const lessonsOnly = ["lessons/tag=agents,window=2026-08", "lessons/tag=testing,window=2026-08"];
+      const lessonsOnly = ["lessons/tag=agents,date=2026-08", "lessons/tag=testing,date=2026-08"];
       const three = row(["knowledge-architecture", "agents", "testing"]);
       const both = asked("intersection", lessonsOnly, [{ members: three, namespaces: ["lessons", "journeys"] }]);
       const one = asked("one-namespace", lessonsOnly, [{ members: three, namespaces: ["journeys"] }]);

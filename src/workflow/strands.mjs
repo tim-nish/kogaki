@@ -33,7 +33,7 @@ function parseGlossShard(resp) {
 // ---- SHARD ADDRESSES ------------------------------------------------------
 // Shard ADDRESSES are selected from the served enumeration, never composed here (kogaki#1106).
 // An address is a cell of `axis=value` pairs in the Kind's declared order, and cell shapes vary
-// (product-lab@7e109c8c views/lessons/tag=agents,window=2026-08.md:3-5); never render a path.
+// (gukan@e96ea8aa package/views/lessons/tag=agents,date=2026-08.md:3-5); never render a path.
 // `surface_names(kind: "gloss")` names every shard; a (namespace, tag) request resolves to the
 // served names whose namespace matches and whose cell carries that tag.
 // Establishes the ADDRESS conjunct from the DISCLOSURE one (product-lab@7e109c8c LESSONS.md:168);
