@@ -176,13 +176,16 @@ export function renderPacket({
   // that skipped resolution gets the same `need()` refusal as any absent block.
   // THE BASE THE LEG TAKES (kogaki#1959), read from analogy.yaml beside the Brief only for a Leg whose Segments hold
   // one of domain `apart` or `both`; a caller that resolved it already hands it as `base`.
-  const structure = brief.record?.structure ?? null;
+  // A Leg of a DocumentPlan carries its RS's structure, and no Base is read for it.
+  const structure = leg.structure ?? brief.record?.structure ?? null;
   const taken =
     base !== undefined
       ? { base }
-      : structure && typeof leg.relation === "string"
-        ? legBase(brief.path ?? "", structure, leg)
-        : { base: null };
+      : brief.documentPlan
+        ? { base: null }
+        : structure && typeof leg.relation === "string"
+          ? legBase(brief.path ?? "", structure, leg)
+          : { base: null };
   if (taken.error) {
     return {
       error: `the Packet for ${leg.leg_id} cannot be rendered: ${taken.error}. Nothing stands in for a missing Base`,

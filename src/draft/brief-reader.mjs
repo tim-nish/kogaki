@@ -37,7 +37,7 @@ export function argString(args, key, usage) {
 // content hash. The absence is STATED in the Draft's frontmatter rather than
 // rendered as an empty value: a blank `survey_pin:` would read as a pin the
 // Draft failed to carry, which is the one thing that is not true of it.
-const NO_SURVEY_PIN =
+export const NO_SURVEY_PIN =
   "none — the commit pin is deprecated (kogaki#1116); each Strand's cite carries its own content hash";
 
 export const sha256 = (s) => createHash("sha256").update(s).digest("hex");

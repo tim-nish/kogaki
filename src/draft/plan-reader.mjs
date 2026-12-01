@@ -1,0 +1,61 @@
+// draft/plan-reader — a DocumentPlan and the ParagraphPlan made from it, read as the record /draft reads a Brief as:
+// one Leg for each RS in the plan's order, the article's title what the top Nucleus was read from. No Base is read.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { readParagraphPlanOfPlan, readPlanLegs, structureOfRs } from "../document-plan/legs.mjs";
+import { nameOf } from "../rs/file.mjs";
+import { NO_SURVEY_PIN, sha256 } from "./brief-reader.mjs";
+
+export const DRAFTS_DIR = "drafts";
+
+const oneLine = (s) => String(s).replace(/\s+/g, " ").trim();
+const wordsOf = (role) => role.target.flatMap((e) => e.words).join(", ");
+
+// THE STRUCTURE A LEG'S PACKET IS RENDERED FROM: the RS file's, as /paragraph-plan read it, each Role's sentence opening
+// with the words its sources have for the Role, and each Relation under its name.
+export function draftStructureOfRs(record) {
+  const structure = structureOfRs(record);
+  return {
+    ...structure,
+    roles: structure.roles.map((r, i) => ({ ...r, context: `${wordsOf(record.roles[i])}: ${r.context}` })),
+    relations: structure.relations.map((c, i) => ({ ...c, name: nameOf(record.relations[i]) })),
+  };
+}
+
+// `{ error }` naming what cannot be read, or, with `error` null, the record: a Leg carries the text of each source of its RS as a claim, the structure its Packet is
+// rendered from, and the Segments the ParagraphPlan file gives it. `draftPath(lang)` is `<root>/drafts/<name>.md`.
+export function readPlanAsBrief(planPath) {
+  const read = readPlanLegs(planPath);
+  if (read.error) return { error: read.error };
+  const made = readParagraphPlanOfPlan(read);
+  if (made.absent)
+    return {
+      error: `${read.at} has no ParagraphPlan file ${made.absent} — run /paragraph-plan on this DocumentPlan first`,
+    };
+  if (made.error) return { error: made.error };
+  const texts = (i) => read.records[i].sources.map((x) => oneLine(x.text));
+  const legs = read.legs.map((leg, i) => {
+    const segments = made.segments.get(leg.leg_id);
+    return {
+      ...leg,
+      claims: texts(i).map((proposition) => ({ proposition })),
+      structure: draftStructureOfRs(read.records[i]),
+      ...(segments ? { segments } : {}),
+    };
+  });
+  return {
+    error: null,
+    slug: `plan-${read.name}`,
+    documentPlan: { name: read.name, at: read.at },
+    path: read.path,
+    text: read.text,
+    thesis: texts(read.plan.order.indexOf(read.top)).join(" "),
+    surveyPin: NO_SURVEY_PIN,
+    strands: [],
+    legs,
+    refusals: [],
+    record: {},
+    paragraphPlan: { path: made.path, sha256: sha256(readFileSync(made.path, "utf8")) },
+    draftPath: (lang) => join(read.root, DRAFTS_DIR, lang === "en" ? `${read.name}.md` : `${read.name}.${lang}.md`),
+  };
+}

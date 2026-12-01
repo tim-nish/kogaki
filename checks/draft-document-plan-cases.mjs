@@ -1,0 +1,266 @@
+// The cases of check-draft-document-plan.sh: `node src/draft.mjs resolve|section|emit --document-plan` over a
+// DocumentPlan of two RS files, the ParagraphPlan made from it and a stand-in Writer. No model call is made.
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
+const load = (p) => import(pathToFileURL(join(repo, p)).href);
+const { stringifyYaml } = await load("src/yaml.mjs");
+const { readPlanLegs, planParagraphPlanRecord, planParagraphPlanText, paragraphPlanPathOfPlan } =
+  await load("src/document-plan/legs.mjs");
+const { sha256 } = await load("src/compose/record.mjs");
+
+const fails = [];
+let cases = 0;
+const ok = (cond, msg) => {
+  cases += 1;
+  if (!cond) fails.push(msg);
+};
+
+const root = mkdtempSync(join(tmpdir(), "draft-document-plan-"));
+for (const d of ["rs", "document-plans", "paragraph-plans"]) mkdirSync(join(root, d));
+const cite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
+const role = (id, name, words, text = "S1") => ({
+  id,
+  abstraction: { name, context: `A kind of ${name}.` },
+  target: [{ text, words: [words], attributes: [] }],
+});
+const pair = (id, name, between, holds, text, words) => ({
+  id,
+  between,
+  abstraction: { name, holds },
+  target: [{ text, words: [words] }],
+});
+const joined = (why) => [{ relations: ["c_1", "c_2"], verdict: "connected", why }];
+// `a` was read from two Lessons, `b` from one statement.
+const A = {
+  sources: [
+    { id: "S1", cite: cite("walker_skips"), text: "A walker skips a file." },
+    { id: "S2", cite: cite("team_reads_green"), text: "A team reads green as whole." },
+  ],
+  roles: [role("r_1", "traverser", "walker"), role("r_2", "document", "file"), role("r_3", "crew", "team", "S2")],
+  relations: [
+    pair("c_1", "skips", ["r_1", "r_2"], "The {r_1} skips a {r_2}.", "S1", "skips"),
+    pair("c_2", "reads", ["r_3", "r_1"], "The {r_3} reads the {r_1}.", "S2", "reads green"),
+    {
+      id: "h_1",
+      relates: ["c_1", "c_2"],
+      abstraction: {
+        name: "misread",
+        holds: "The {r_3} trusts a {r_2} no one read.",
+        holds_over_relations: "The {c_2} trusts what the {c_1} left unread.",
+      },
+      target: [
+        { text: "S1", words: [] },
+        { text: "S2", words: [] },
+      ],
+    },
+  ],
+  considered: joined("The two Lessons state one misreading."),
+};
+const STATEMENT = "A check runs only where it is told to look, so a skipped file stays green.";
+const B = {
+  sources: [{ id: "S1", text: STATEMENT }],
+  roles: [
+    role("r_1", "inspector", "A check"),
+    role("r_2", "place", "where it is told to look"),
+    role("r_3", "skipped", "a skipped file"),
+  ],
+  relations: [
+    pair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "S1", "runs only"),
+    pair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "S1", "stays green"),
+    {
+      id: "h_1",
+      relates: ["c_1", "c_2"],
+      abstraction: {
+        name: "so",
+        holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
+        holds_over_relations: "The {c_1} is why the {c_2}.",
+      },
+      target: [{ text: "S1", words: ["so"] }],
+    },
+  ],
+  considered: joined("The statement joins the two by so."),
+  rests_on: [cite("scope_lesson")],
+};
+const rsFile = (n) => join(root, "rs", `${n}.yaml`);
+writeFileSync(rsFile("a"), stringifyYaml(A));
+writeFileSync(rsFile("b"), stringifyYaml(B));
+const plan = join(root, "document-plans", "p.yaml");
+writeFileSync(
+  plan,
+  stringifyYaml({ order: ["b", "a"], connections: [{ satellite: "b", relation: "evidence", nucleus: "a" }] }),
+);
+
+// The ParagraphPlan made from the plan: the first Segment of `b` carries the domain `apart`, which a Brief's Leg is
+// given a Base for.
+const read = readPlanLegs(plan);
+const planFile = paragraphPlanPathOfPlan(plan);
+const writePlanFile = () =>
+  writeFileSync(
+    planFile,
+    planParagraphPlanText(
+      planParagraphPlanRecord({
+        at: read.at,
+        text: read.text,
+        legs: [
+          {
+            leg_id: "b",
+            segments: [
+              { bind: 1, domain: "apart", edges: [] },
+              { bind: 3, domain: "own", edges: [{ sense: "Conjunction", to: [1] }] },
+            ],
+          },
+          { leg_id: "a", segments: [{ bind: 3, domain: "own", edges: [] }] },
+        ],
+      }),
+    ),
+  );
+
+// THE STAND-IN WRITER answers with one paragraph naming the first claim of the Packet it was handed.
+const writer = join(root, "writer.mjs");
+writeFileSync(
+  writer,
+  `#!/usr/bin/env node
+const c = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => {
+  const packet = Buffer.concat(c).toString("utf8");
+  const claims = packet.slice(packet.indexOf("## The claims this Leg asserts"));
+  const first = (claims.split("\\n").find((l) => l.startsWith("- ")) || "- none").slice(2);
+  process.stdout.write("A paragraph written for the claim that " + first.toLowerCase() + "\\n");
+});
+`,
+);
+chmodSync(writer, 0o755);
+const wsRoot = join(root, "ws");
+const ws = join(wsRoot, "plan-p");
+const draft = (...a) =>
+  spawnSync(process.execPath, [join(repo, "src", "draft.mjs"), ...a, "--workspace", wsRoot], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_JUDGE_CLI: writer },
+    timeout: 120000,
+  });
+const onPlan = (...a) => draft(...a, "--document-plan", plan);
+const said = (r) => `${r.stdout || ""}${r.stderr || ""}`.slice(0, 700);
+const packet = (id) => readFileSync(join(ws, "packets", `${id}.md`), "utf8");
+const claimsOf = (text) => {
+  const from = text.slice(text.indexOf("## The claims this Leg asserts"));
+  return from
+    .slice(0, from.indexOf("\n## ", 3))
+    .split("\n")
+    .filter((l) => l.startsWith("- "));
+};
+
+// (a) NO PARAGRAPHPLAN: `resolve` is refused naming the file and the command that makes it, and no workspace is made.
+const none = onPlan("resolve");
+ok(
+  none.status === 1 &&
+    none.stderr.includes("paragraph-plans/p.yaml") &&
+    none.stderr.includes("/paragraph-plan") &&
+    !existsSync(ws),
+  `(a) resolve with no ParagraphPlan file was not refused naming the file and /paragraph-plan: ${none.status} ${said(none)}`,
+);
+
+// (b) RESOLVE: the Legs are the RS files in the plan's order, and the first Leg's Packet is rendered.
+writePlanFile();
+const resolved = onPlan("resolve");
+ok(
+  resolved.status === 0 &&
+    resolved.stdout.includes(`document plan: ${plan}\n`) &&
+    resolved.stdout.includes("reader path: b → a ") &&
+    existsSync(join(ws, "packets", "b.md")) &&
+    !existsSync(join(ws, "packets", "a.md")),
+  `(b) resolve did not name the plan, the path b → a and render b's Packet alone: ${resolved.status} ${said(resolved)}`,
+);
+const pb = existsSync(join(ws, "packets", "b.md")) ? packet("b") : "";
+ok(
+  pb.includes("| {r_1} | inspector | Role |  | A check: A kind of inspector. |") &&
+    pb.includes("| {c_1} | looks | Relation | {r_1}, {r_2} | The {r_1} looks only at a {r_2}. |") &&
+    pb.includes("The CentralClaim of this paragraph is {h_1}."),
+  `(b) b's Packet does not hold its RS's Roles, each sentence opening with the statement's words, and its Relations by name: ${pb.slice(0, 900)}`,
+);
+ok(
+  JSON.stringify(claimsOf(pb)) === JSON.stringify([`- ${STATEMENT}`]),
+  `(b) the claims of b's Packet are not its statement alone: ${JSON.stringify(claimsOf(pb))}`,
+);
+// (c) NO BASE IS READ: the Segment of domain `apart` is a part like any other, and the Packet holds no situation.
+ok(
+  pb.includes("\n1. {c_1}. Pointed to by part 2.\n") &&
+    !pb.includes("in the situation") &&
+    !pb.includes("a situation the reader knows"),
+  `(c) b's Packet marks a part for a Base or holds a situation: ${pb.slice(pb.indexOf("\n1. "), pb.indexOf("\n1. ") + 300)}`,
+);
+
+// (d) SECTION: the Writer's paragraph is recorded and the next Leg's Packet is rendered, holding the article so far
+// and one claim for each source of an RS read from Lessons.
+const sb = onPlan("section", "--leg", "b");
+ok(
+  sb.status === 0 && sb.stdout.includes("section b recorded (1 of 2 legs)") && existsSync(join(ws, "packets", "a.md")),
+  `(d) section --leg b did not record the Leg and render a's Packet: ${sb.status} ${said(sb)}`,
+);
+const pa = existsSync(join(ws, "packets", "a.md")) ? packet("a") : "";
+ok(
+  JSON.stringify(claimsOf(pa)) === JSON.stringify(["- A walker skips a file.", "- A team reads green as whole."]) &&
+    pa.includes("## The article so far, up to this Leg:") &&
+    pa.includes(`A paragraph written for the claim that ${STATEMENT.toLowerCase()}`),
+  `(d) a's Packet does not hold one claim for each of its sources and b's paragraph as the article so far: ${JSON.stringify(claimsOf(pa))}`,
+);
+
+// (e) EMIT: one article under drafts/, titled by what the top Nucleus was read from, both paragraphs in the plan's
+// order, its head naming the DocumentPlan and the two hashes, and nothing written under theses/.
+const early = onPlan("emit");
+ok(
+  early.status === 1 && early.stderr.includes("leg(s) a") && !existsSync(join(root, "drafts")),
+  `(e) emit before a's section was not refused naming a: ${early.status} ${said(early)}`,
+);
+const sa = onPlan("section", "--leg", "a");
+const emitted = onPlan("emit");
+const out = join(root, "drafts", "p.md");
+const article = existsSync(out) ? readFileSync(out, "utf8") : "";
+const body = article.slice(article.indexOf("\n---\n", 4) + 5);
+ok(
+  sa.status === 0 && emitted.status === 0 && emitted.stdout.includes(`CanonicalDraft: ${out} (one per DocumentPlan,`),
+  `(e) section --leg a or emit did not exit 0 naming drafts/p.md: ${said(sa)} ${said(emitted)}`,
+);
+ok(
+  body.trim().split(/\n\n+/).length === 3 &&
+    body.trim().startsWith("# A walker skips a file. A team reads green as whole.\n") &&
+    body.indexOf(STATEMENT.toLowerCase()) > 0 &&
+    body.indexOf(STATEMENT.toLowerCase()) < body.indexOf("a walker skips a file."),
+  `(e) the article is not the title and the two paragraphs, b's before a's: ${body}`,
+);
+ok(
+  article.includes("\ndocument_plan: ../document-plans/p.yaml\n") &&
+    article.includes(`\ndocument_plan_pin: sha256:${sha256(read.text)}\n`) &&
+    article.includes(`\nplan_pin: sha256:${sha256(readFileSync(planFile, "utf8"))}\n`) &&
+    !/^brief(_pin)?:/m.test(article) &&
+    !existsSync(join(root, "theses")),
+  `(e) the article's head does not name the DocumentPlan and the two hashes, or names a Brief: ${article.slice(0, 500)}`,
+);
+
+// (f) A CHANGED RS FILE: the ParagraphPlan was made from another state, and `resolve` says so.
+const aText = readFileSync(rsFile("a"), "utf8");
+writeFileSync(rsFile("a"), `${aText}# a later note\n`);
+const stale = onPlan("resolve");
+ok(
+  stale.status === 1 && stale.stderr.includes("paragraph-plans/p.yaml was made from another state"),
+  `(f) resolve after an RS file changed was not refused naming the ParagraphPlan file: ${stale.status} ${said(stale)}`,
+);
+writeFileSync(rsFile("a"), aText);
+
+// (g) A BRIEF AND A DOCUMENTPLAN TOGETHER are refused.
+const both = draft("resolve", "--brief", join(root, "theses", "x", "brief.yaml"), "--document-plan", plan);
+ok(
+  both.status === 1 && both.stderr.includes("--brief or --document-plan, not both"),
+  `(g) resolve with both a Brief and a DocumentPlan was not refused: ${both.status} ${said(both)}`,
+);
+
+rmSync(root, { recursive: true, force: true });
+if (fails.length) {
+  for (const f of fails) console.log(`FAIL: ${f}`);
+  process.exit(1);
+}
+console.log(`draft-document-plan: ${cases} case(s) pass`);
