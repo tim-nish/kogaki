@@ -1106,6 +1106,13 @@ const oTables = (html) =>
 const oHeadOf = (t) => [...t.matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
 const oPathTable = oTables(oPart("ReaderPath"))[0] || "";
 const oRows = oRowsOf(oPathTable);
+const oUnmarked = (cell) => cell.replace(/<sub>[^<]*<\/sub>/g, "").replace(/<\/?mark[^>]*>/g, "");
+const oMarksOf = (html) =>
+  [...html.matchAll(/<mark( style="background:([^"]*)"| class="plain") title="([^"]*)">([^<]*)<sub>/g)].map((m) => ({
+    colour: m[2] || null,
+    id: m[3],
+    words: m[4],
+  }));
 const oByRs = (n) => oRows.find((r) => r.cells[1].replace(/ <span[\s\S]*$/, "") === n) || { cls: "", cells: [] };
 ok(
   isDeepStrictEqual(oHeadOf(oPathTable), ["position", "rs", "read from", "relation", "nucleus"]) &&
@@ -1114,7 +1121,7 @@ ok(
 );
 ok(
   oRows.length === 3 &&
-    oByRs("b").cells[2] === oStatement &&
+    oUnmarked(oByRs("b").cells[2]) === oStatement &&
     oByRs("b").cells[3] === "evidence" &&
     oByRs("b").cells[4] === "a" &&
     oByRs("a").cells[2] === oA.sources.map((s) => s.cite).join("<br>") &&
@@ -1152,9 +1159,7 @@ const oCard = (page, n) => {
   return at < 0 ? "" : files.slice(at, end);
 };
 const oCardB = oCard(oPage, "b");
-const oMarks = [
-  ...oCardB.matchAll(/<mark( style="background:([^"]*)"| class="plain") title="([^"]*)">([^<]*)<sub>/g),
-].map((m) => ({ colour: m[2] || null, id: m[3], words: m[4] }));
+const oMarks = oMarksOf(oCardB);
 ok(
   isDeepStrictEqual(
     oMarks.map((m) => `${m.id}=${m.words}`),
@@ -1239,20 +1244,33 @@ ok(
   `(o) a plan naming an RS with no file did not exit 1 naming it with no page: ${oMissing.status} ${oMissing.stderr}`,
 );
 
-// (p) THE SEGMENTS OF A PARAGRAPHPLAN MADE FROM THE PLAN (kogaki#1996): with no file under paragraph-plans/ a card carries no
-// Segments; with one, each card carries its RS's Segments, the sentence bound to each and its Edges; an RS no Segments
-// were fitted to says so; and a file made before an RS file changed is named above the cards, no card carrying Segments.
+// (p) THE STATEMENTS OF THE READERPATH TABLE CARRY THE SHARED ROLES' COLOURS, AND THE PAGE READS NO PARAGRAPHPLAN: the
+// read from cell of b marks each Role's words as its card does, a line above the table names each shared Role beside
+// its colour, a plan with no shared Role carries no such line, and a file under paragraph-plans/ changes nothing.
 {
+  const pMarks = oMarksOf(oByRs("b").cells[2]);
+  ok(
+    isDeepStrictEqual(
+      pMarks.map((m) => `${m.id}=${m.words}`),
+      ["r_1=A check", "r_2=where it is told to look", "r_3=a skipped file"],
+    ) &&
+      pMarks.find((m) => m.id === "r_1").colour === oColour &&
+      pMarks.filter((m) => m.colour).length === 1,
+    `(p) the read from cell of b does not mark each Role's words with its id, r_1 in reader's colour: ${JSON.stringify(pMarks)}`,
+  );
+  const pLegend = (page) => (oPartOf(page, "ReaderPath").match(/<p class="line legend">([\s\S]*?)<\/p>/) || [])[1];
+  ok(
+    pLegend(oPage) === `<span><span class="swatch" style="background:${oColour}"></span>reader</span>` &&
+      pLegend(oNonePage) === undefined,
+    `(p) the line above the ReaderPath table does not name reader beside its colour, or a plan with no shared Role carries one: ${pLegend(oPage)} / ${pLegend(oNonePage)}`,
+  );
   const { readPlanLegs, planParagraphPlanRecord, planParagraphPlanText, paragraphPlanPathOfPlan } =
     await load("src/document-plan/legs.mjs");
-  const { NO_SEGMENTS } = await load("src/brief-plan-playground/sheet.mjs");
-  ok(!oPage.includes("<h4>Segments</h4>"), "(p) with no ParagraphPlan file a card carries a Segments heading");
-  writeFileSync(oPlan, oPlanOf(["a", "b", "c"]));
+  const { page: pBefore } = oShow([oReader]);
   const pRead = readPlanLegs(oPlan);
   const pSegments = [
     { bind: 1, domain: "own", edges: [] },
     { bind: 3, domain: "own", edges: [{ sense: "Cause", to: [1] }] },
-    { bind: null, domain: "neither", edges: [{ sense: null, to: [2], hypophora: "answer" }] },
   ];
   const pFile = paragraphPlanPathOfPlan(oPlan);
   mkdirSync(join(oRoot, "paragraph-plans"), { recursive: true });
@@ -1266,42 +1284,11 @@ ok(
       }),
     ),
   );
-  const pShow = () => {
-    rmSync(oHome, { recursive: true, force: true });
-    const r = oRun(["show", "--plan", oPlan]);
-    return { r, page: existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "" };
-  };
-  const { r: p, page: pPage } = pShow();
-  const pCard = (page, n) => (page.split('<article class="rs-card">')[n] || "").split("</article>")[0];
-  const pTable = oTables(pCard(pPage, 2)).find((t) => oHeadOf(t).includes("bound")) || "";
+  const { r: p, page: pPage } = oShow([oReader]);
   ok(
-    p.status === 0 &&
-      isDeepStrictEqual(oHeadOf(pTable), ["segment", "bound", "edges"]) &&
-      isDeepStrictEqual(
-        oRowsOf(pTable).map((r) => r.cells),
-        [
-          ["1", "1. The inspector looks only at a place.", ""],
-          ["2", "3. The inspector looking only at a place is why it misses the skipped.", "Cause → 1"],
-          ["3", "", "no Sense, Hypophora answer → 2"],
-        ],
-      ),
-    `(p) the card of b does not carry its three Segments, each with its bound sentence and its Edges: ${p.stderr} ${pTable}`,
+    p.status === 0 && pPage === pBefore && !pPage.includes("Segments"),
+    `(p) with a file under paragraph-plans/ the page is not the page drawn with none, or it carries Segments: ${p.stderr}`,
   );
-  ok(
-    pCard(pPage, 3).includes("<h4>Segments</h4>") && pCard(pPage, 3).includes(NO_SEGMENTS),
-    `(p) the card of c, which no Segments were fitted to, does not say so: ${pCard(pPage, 3).slice(-300)}`,
-  );
-  const pA = join(oRoot, "rs", "a.yaml");
-  const pAText = readFileSync(pA, "utf8");
-  writeFileSync(pA, `${pAText}# a later note\n`);
-  const { r: pOld, page: pOldPage } = pShow();
-  ok(
-    pOld.status === 0 &&
-      !pOldPage.includes("<h4>Segments</h4>") &&
-      pOldPage.includes("paragraph-plans/p.yaml was made from another state"),
-    `(p) a ParagraphPlan made before an RS file changed is not named above the cards, or a card carries Segments: ${pOld.stderr}`,
-  );
-  writeFileSync(pA, pAText);
   rmSync(pFile);
 }
 
