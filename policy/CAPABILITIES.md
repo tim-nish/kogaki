@@ -16,11 +16,14 @@ cites what it serves as a UnitID at its content hash,
 | `gloss_index` | plain-register overview index (tier-1; tag-scoped tier-2 hop) |
 | `surface_names` | bounded enumeration of served surfaces |
 | `element_survey` | structured element manifest selection |
+| `recall_query` | Gukan's own `query` act: one Kind's Units by condition — a count, then one line per Unit — and named Units whole under their address at a content hash; run through `consult-query.mjs` |
+| `recall_census` | Gukan's own `census` act: every Shard name with its Unit count and size, complete |
 | `rules_lookup` | the Rule read: `rules_lookup(situation)` → every Rule in scope for a situation over four axes (`artifact`, `act`, `actor`, `where`); with no situation it returns the axis vocabulary |
 | `boundary_values` | the hub's declared value sets, to compare a local copy against |
 | `terms` | every term headword a Package serves |
 | `packages` | every mounted Package the caller may see |
 | `stage_item` | stages one item in the hub's intake |
+| `staged_items` | the staged items, which have no Verdict: listed by date, tag and source repository, and named ones whole |
 | `mondo_start` | a Mondo act: opens one Batch and answers it |
 | `mondo_prepare` | a Mondo act: reports or creates Batches |
 | `mondo_answer` | a Mondo act: enters the answer text, and the checklist, into a Batch |
@@ -61,6 +64,18 @@ call and refuse a name `policy/source.yaml` does not declare. A question goes to
 the first declared Package unless it names another, by its `package` name or
 the title its manifest `purpose` gives; the hooks read the first declared
 Package only.
+
+**The Lessons are found from their complete list** (gukan-client#67).
+`consult-query.mjs --consumer <name> --kind lesson` prints one line per
+standing Lesson, its address, date, tags and title, under a first line stating
+how many the Package holds. The session reads the list, chooses the Lessons
+whose line bears on the situation, and reads them whole with `--full <address>
+[<address> ...]`; a Lesson read whole is followed by the Journey stating its
+facts and by the Decisions of its Batch. `--axes <axis>=<value>[,...]` narrows
+the list on the axes the Kind declares, and a list over Gukan's read bound is
+refused with its count. The same program reads the Decisions and the Statutes
+(`--kind decision --axes thread=<thread>,window=<YYYY-MM>`). It writes one
+receipt for each call.
 
 **The receipt is emitted by the transport, not transcribed.** Every response
 above carries the `request_id` and the served `consulted:` line the receipt
