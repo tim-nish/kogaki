@@ -1171,6 +1171,29 @@
       }
     },
     {
+      "id": "draft-document-plan",
+      "file": "checks/check-draft-document-plan.sh",
+      "covers": [
+        "src/draft/plan-reader.mjs",
+        "src/draft/workspace.mjs",
+        "src/draft/render-packet.mjs",
+        "src/draft.mjs",
+        "src/document-plan/legs.mjs"
+      ],
+      "admission": {
+        "contract": "/draft over a DocumentPlan in place of a Brief, built on 2026-12-02 before its Issue had a number. Driven through `node src/draft.mjs resolve|section|emit --document-plan` over a plan of two RS files in the order `b`, `a`, `b` read from one statement and `a` from two Lessons, `a` the top Nucleus, the ParagraphPlan made from the plan, whose first Segment of `b` carries the domain `apart`, and a stand-in Writer (`KOGAKI_JUDGE_CLI`), with no model call: (a) with no file under paragraph-plans/ `resolve` exits 1 naming the file and /paragraph-plan and makes no workspace; (b) `resolve` exits 0 naming the plan and the path b then a and renders the Packet of `b` alone, whose table holds the RS's Roles, each sentence opening with the statement's words for the Role, and its Relations by name, and whose claims are the statement alone; (c) no Base is read, so that Packet's part made from the `apart` Segment carries no mark and the Packet holds no situation; (d) `section --leg b` records the Writer's paragraph and renders the Packet of `a`, which holds one claim for each of its two sources and the paragraph of `b` as the article so far; (e) `emit` before the section of `a` exits 1 naming `a` and writes nothing, and after it exits 0 writing drafts/p.md under the plan's root, the title what the top Nucleus was read from, the two paragraphs in the plan's order, the head naming `document_plan`, `document_plan_pin` and `plan_pin` and no Brief, with nothing under theses/; (f) after a line is added to an RS file `resolve` exits 1 saying the ParagraphPlan file was made from another state; (g) `--brief` beside `--document-plan` exits 1.",
+        "license": "the Issue that gives /draft a DocumentPlan in place of a Brief, built on 2026-12-02 before it had a number; kogaki#1996, the Legs of a DocumentPlan and its ParagraphPlan file",
+        "tier": "pre-push",
+        "case_floor": 13,
+        "runtime_ms": 2200,
+        "runtime_ms_note": "MEASURED 2026-12-02 in a scratch clone: three plain serial runs of the member, 1.52, 1.48 and 1.79 s; 2200 is 23% above the slowest. No model call.",
+        "efficacy": "case: checks/draft-document-plan-cases.mjs::(b) resolve did not name the plan, the path b → a and render b's Packet alone",
+        "efficacy_note": "MUTATION EVIDENCE (2026-12-02, in the scratch clone the change was built in, applied once and restored): with `renderPacket` reading a Base for a Leg of a DocumentPlan as it does for a Brief's, the Packet of `b` was refused for its `apart` Segment and that case failed; restored, all 13 cases pass.",
+        "removal_signal": "/draft no longer takes a DocumentPlan -- `src/draft/plan-reader.mjs` is gone",
+        "removal_instrument": "probe: ! test -f src/draft/plan-reader.mjs"
+      }
+    },
+    {
       "id": "spec-headings",
       "file": "checks/check-spec-headings.sh",
       "covers": ["specs/"],

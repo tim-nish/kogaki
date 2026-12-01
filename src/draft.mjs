@@ -144,7 +144,7 @@ function cmdResolve(args) {
       2,
     ) + "\n",
   );
-  process.stdout.write(`brief: ${brief.path}\n`);
+  process.stdout.write(`${brief.documentPlan ? "document plan" : "brief"}: ${brief.path}\n`);
   process.stdout.write(`survey pin: ${brief.surveyPin}\n`);
   if (planMoved) {
     process.stdout.write(
@@ -153,7 +153,9 @@ function cmdResolve(args) {
   }
   driveNextPacket(brief, args, ws);
   process.stdout.write(
-    `closed set: ${brief.strands.map((s) => s.id).join(", ")} — the Brief's own text plus these Strands' served renderings at the pin; nothing else is reachable\n`,
+    brief.documentPlan
+      ? `closed set: the RS files of ${brief.documentPlan.at}, each with what it was read from; nothing else is reachable\n`
+      : `closed set: ${brief.strands.map((s) => s.id).join(", ")} — the Brief's own text plus these Strands' served renderings at the pin; nothing else is reachable\n`,
   );
   process.stdout.write(
     `reader path: ${brief.legs.map((s) => s.leg_id).join(" → ")} (recorded order; realized in this order and no other)\n`,
@@ -534,7 +536,12 @@ function cmdEmit(args) {
   // non-English realization writes `draft.<lang>.md`, sibling to the reserved
   // `draft.md` and never colliding with it — `draft.md` is reserved for the
   // English CanonicalDraft alone, unchanged.
-  const outPath = lang === "en" ? join(dirname(brief.path), "draft.md") : join(dirname(brief.path), `draft.${lang}.md`);
+  const outPath = brief.draftPath
+    ? brief.draftPath(lang)
+    : lang === "en"
+      ? join(dirname(brief.path), "draft.md")
+      : join(dirname(brief.path), `draft.${lang}.md`);
+  if (brief.documentPlan) mkdirSync(dirname(outPath), { recursive: true });
   // `generated_by` is an immutable birth record: an overwrite keeps the
   // artifact's original one, and this run's identity goes to the workspace.
   let generatedBy = {
@@ -601,8 +608,8 @@ function cmdEmit(args) {
   }
   const head = [
     "---",
-    `brief: ${relative(dirname(outPath), brief.path)}`,
-    `brief_pin: sha256:${sha256(brief.text)}`,
+    `${brief.documentPlan ? "document_plan" : "brief"}: ${relative(dirname(outPath), brief.path)}`,
+    `${brief.documentPlan ? "document_plan_pin" : "brief_pin"}: sha256:${sha256(brief.text)}`,
     `plan_pin: sha256:${brief.paragraphPlan.sha256}`,
     `survey_pin: ${brief.surveyPin}`,
     `generated_by: ${JSON.stringify(generatedBy)}`,
@@ -668,7 +675,9 @@ function cmdEmit(args) {
       2,
     ) + "\n",
   );
-  process.stdout.write(`CanonicalDraft: ${outPath} (one per Brief, fixed human name, overwritten on re-run)\n`);
+  process.stdout.write(
+    `CanonicalDraft: ${outPath} (one per ${brief.documentPlan ? "DocumentPlan" : "Brief"}, fixed human name, overwritten on re-run)\n`,
+  );
 }
 
 // THIS FILE IS BOTH A COMMAND AND A LIBRARY, AND THE GUARD IS WHAT MAKES THE
@@ -702,7 +711,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       break;
     default:
       fail(
-        "usage: draft.mjs resolve|material|packet|section|figure|emit --brief <path> [--workspace <dir>] [--strand <L-id>] [--leg <id>]",
+        "usage: draft.mjs resolve|material|packet|section|figure|emit --brief <path> | --document-plan <path> [--workspace <dir>] [--strand <L-id>] [--leg <id>]",
       );
   }
 }

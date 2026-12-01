@@ -14,6 +14,7 @@ import { readParagraphPlanBeside } from "../compose.mjs";
 import { renderFigure } from "../render-figure.mjs";
 import { enterRun, laneDir } from "../runs.mjs";
 import { fail, argString, readBrief, sha256 } from "./brief-reader.mjs";
+import { readPlanAsBrief } from "./plan-reader.mjs";
 
 // ---------------------------------------------------------------------------
 // Workspace — machine identity lives here and only here (the three-layer boundary): run record,
@@ -90,7 +91,22 @@ export function snapshotDraft(ws, phase, seq, content) {
 }
 
 export function loadBrief(args) {
-  const path = argString(args, "brief", "this command needs --brief <path to theses/<slug>/brief.yaml>");
+  // A DOCUMENTPLAN IN PLACE OF A BRIEF: `--document-plan` names it, and its Legs are its RS files.
+  if (args["document-plan"] !== undefined) {
+    if (args.brief !== undefined) fail("this command takes --brief or --document-plan, not both");
+    if (args["moves-dir"] !== undefined)
+      fail("--moves-dir is no longer taken: /draft opens no Move file (kogaki#1311)");
+    const plan = readPlanAsBrief(
+      argString(args, "document-plan", "--document-plan needs <path to document-plans/<name>.yaml>"),
+    );
+    if (plan.error === null) return plan;
+    fail(plan.error);
+  }
+  const path = argString(
+    args,
+    "brief",
+    "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <path to document-plans/<name>.yaml>",
+  );
   const brief = readBrief(path);
   if (brief.refusals.length) fail(brief.refusals[0]);
   // NO MOVE ID IS RESOLVED HERE ANY MORE (kogaki#747 is retired, kogaki#1311).
@@ -116,6 +132,8 @@ export function loadBrief(args) {
     legs,
     path: resolve(path),
     paragraphPlan: { path: plan.path, sha256: planSha },
+    documentPlan: null,
+    draftPath: null,
   };
 }
 

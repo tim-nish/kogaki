@@ -30,9 +30,10 @@ export const structureOfRs = (record) => ({
 });
 
 // READ A DOCUMENTPLAN AS LEGS, the plan at `<root>/document-plans/<name>.yaml` and its RS files at `<root>/rs/`:
-// `{ name, root, path, at, text, plan, legs, sentences, structures }` or `{ error }`. A Leg is one RS: its id the RS's
-// name, its relation the RS's top Relation, its text that Relation's sentence. `text` is the plan file's text and each
-// RS file's, in the plan's order, the one text the ParagraphPlan's hash is taken over.
+// `{ name, root, path, at, text, plan, top, legs, sentences, structures, records }` or `{ error }`. A Leg is one RS:
+// its id the RS's name, its relation the RS's top Relation, its text that Relation's sentence. `text` is the plan
+// file's text and each RS file's, in the plan's order, the one text the ParagraphPlan's hash is taken over. `records`
+// holds each RS file's record, and `top` names the top Nucleus.
 export function readPlanLegs(planPath) {
   const path = resolve(planPath);
   if (!path.endsWith(".yaml") || basename(dirname(path)) !== "document-plans")
@@ -46,6 +47,7 @@ export function readPlanLegs(planPath) {
   const legs = [];
   const sentences = [];
   const structures = [];
+  const records = [];
   for (const rs of read.plan.order) {
     const file = join(root, "rs", `${rs}.yaml`);
     if (!existsSync(file)) return { error: `the RS ${rs} has no file ${at(file)}` };
@@ -56,6 +58,7 @@ export function readPlanLegs(planPath) {
     legs.push({ leg_id: rs, relation: r.apex.id, text: sentenceOf(r.record, r.apex), claims: [] });
     sentences.push(legSentences(structure, r.apex.id));
     structures.push(structure);
+    records.push(r.record);
   }
   return {
     name: basename(path, ".yaml"),
@@ -64,9 +67,11 @@ export function readPlanLegs(planPath) {
     at: at(path),
     text: texts.join("\n"),
     plan: read.plan,
+    top: read.top,
     legs,
     sentences,
     structures,
+    records,
   };
 }
 
