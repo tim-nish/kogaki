@@ -168,15 +168,14 @@ export const servedLine = (rec, i = 0) => ({
 // A scratch root for every case below, removed at the end of the pass.
 export const SCRATCH = mkdtempSync(join(tmpdir(), "terrain-cases-"));
 // THE LONE-TAG FIXTURE'S SEAM AND SUBDIVISIONS. Every group of the fixture
-// survey judged empty, keyed by group name as the record is; the seam serves
-// one shard address and no Gloss line, so every row renders its marker.
+// survey judged empty, keyed by group name as the record is; the seam's count
+// names one tag and its list no Unit, so every row renders its marker.
 export const LONE_ANSWERS = {
   element_survey: {
     lines: [servedLine({ kind: "lesson", slug: "alpha", tags: ["testing"] })],
     pin: "product-lab@aaaaaaa",
   },
-  surface_names: { lines: [{ text: "lessons/tag=testing,date=2026-08" }] },
-  gloss_index: { "*": { lines: [] } },
+  recall_query: { "lesson --count": { lines: [{ text: "lesson  tag=testing  1  120" }] }, "*": { lines: [] } },
 };
 export const LONE_SUBDIVISIONS = join(SCRATCH, "lone-subdivisions.json");
 writeFileSync(
@@ -380,8 +379,7 @@ export const fixFixture = once(() => {
     ];
     return {
       element_survey: { lines: recs.map(servedLine), pin: "product-lab@aaaaaaa" },
-      surface_names: { lines: [{ text: "lessons/tag=fix,date=2026-08" }] },
-      gloss_index: { "*": { lines: [] } },
+      recall_query: { "lesson --count": { lines: [{ text: "lesson  tag=fix  8  960" }] }, "*": { lines: [] } },
     };
   })();
   const FIX_GW = gateway(join(SCRATCH, "fix-gw"), FIX_ANSWERS);

@@ -9,13 +9,16 @@
 // gateway through `policy/kit/bin/gateway-query.mjs`. That transport resolves
 // the gateway from `$TSUREZURE_GATEWAY_JS`, so a case points it here.
 //
-// WHAT IT SERVES. The three tools the runtime calls -- `element_survey`,
-// `surface_names` and `gloss_index` -- answered from the JSON file named by
-// `KOGAKI_FAKE_GATEWAY`:
+// WHAT IT SERVES. The two tools the runtime calls -- `element_survey` and
+// `recall_query` -- answered from the JSON file named by `KOGAKI_FAKE_GATEWAY`:
 //
 //   { "element_survey": <structured response>,
-//     "surface_names":  <structured response>,
-//     "gloss_index":    { "<address>": <structured response>, "*": <fallback> } }
+//     "recall_query":   { "<query>": <structured response>, "*": <fallback> } }
+//
+// where <query> is the call written as a Query: the Kind, the pairs, then
+// `--count`, `--whole` or `--full` with its addresses, each only where the call
+// carries it -- `lesson --count`, `lesson tag=agents`,
+// `journey --full coding::journey/first-journey`.
 //
 // A tool the file carries no answer for is answered with the transport's miss
 // shape, `{ "miss": true, "lines": [] }`, which is what the substrate says for
@@ -33,8 +36,14 @@ import { createInterface } from "node:readline";
 
 const TOOLS = [
   { name: "element_survey", inputSchema: { type: "object", properties: { kind: {}, tag: {} } }, outputSchema: {} },
-  { name: "surface_names", inputSchema: { type: "object", properties: { kind: {} } }, outputSchema: {} },
-  { name: "gloss_index", inputSchema: { type: "object", properties: { tag: {} } }, outputSchema: {} },
+  {
+    name: "recall_query",
+    inputSchema: {
+      type: "object",
+      properties: { kind: {}, axes: {}, count: {}, whole: {}, fields: {}, full: {}, include_exited: {}, package: {} },
+    },
+    outputSchema: {},
+  },
 ];
 const MISS = { miss: true, lines: [] };
 
@@ -44,13 +53,18 @@ function answers() {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
+const queryOf = (a) =>
+  [a.kind, a.axes, a.count && "--count", a.whole && "--whole", ...(Array.isArray(a.full) ? ["--full", ...a.full] : [])]
+    .filter(Boolean)
+    .join(" ");
+
 function answerFor(tool, args) {
   const all = answers();
-  if (tool === "gloss_index") {
-    const byAddress = all.gloss_index || {};
-    const address = String((args || {}).tag);
-    if (Object.prototype.hasOwnProperty.call(byAddress, address)) return byAddress[address];
-    return byAddress["*"] || MISS;
+  if (tool === "recall_query") {
+    const byQuery = all.recall_query || {};
+    const query = queryOf(args || {});
+    if (Object.prototype.hasOwnProperty.call(byQuery, query)) return byQuery[query];
+    return byQuery["*"] || MISS;
   }
   return all[tool] || MISS;
 }

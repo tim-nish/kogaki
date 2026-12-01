@@ -84,27 +84,6 @@ export function journeyResolutionRefusal(legId, journey, cite, result) {
   );
 }
 
-// THE SHARD READ, pure. `element_survey` serves MANIFESTS only — slug, kind,
-// tags, `renderings`, `content_hash` — never prose: a Journey's text lives in
-// the Gloss shards its record's `renderings` name, each served by
-// `gloss_index` as `{cite, text}` lines, one record after another. A record's
-// lines are its `## <slug>` heading, its prose, and a closing `Source:` line;
-// the prose is what lies between. Kept pure so a fixture drives it with
-// shard-shaped lines and spawns nothing.
-export function journeyProseFromShardLines(lines, slug, kind) {
-  const own = (lines || [])
-    .filter((l) => {
-      const ref = parseJourneyCiteRef(typeof l?.cite === "string" ? l.cite : "");
-      return ref && ref.slug === slug && ref.kind === kind;
-    })
-    .map((l) => (typeof l.text === "string" ? l.text : ""));
-  if (own.length && own[0].trim() === `## ${slug}`) own.shift();
-  while (own.length && own[own.length - 1].trim() === "") own.pop();
-  if (own.length && /^Source: /.test(own[own.length - 1])) own.pop();
-  const prose = own.join("\n").trim();
-  return prose === "" ? null : prose;
-}
-
 // THE TRANSPORT — the only function in this section that spawns, following
 // the same capture-through-a-file-descriptor discipline src/terrain.mjs's own
 // `gatewayQuery` uses (kogaki#23/kogaki#597): a pipe would work under the
@@ -158,8 +137,7 @@ function gatewayCall(tool, args) {
 // `kind: "journey"` is the one filter declared — the manifest of every
 // Journey, bounded to the one family this Packet ever renders, never the
 // whole ELEMENTS manifest. Each record a Leg needs then has its prose read
-// from the shards its `renderings` name, first one carrying it wins, each
-// shard fetched at most once per build.
+// by its address.
 function fetchJourneySurvey() {
   const r = gatewayCall("element_survey", { kind: "journey" });
   if (!r.ok) return r;
@@ -177,19 +155,26 @@ function fetchJourneySurvey() {
   return { ok: true, served };
 }
 
-function withServedProse(served, cite, shardCache) {
+// A JOURNEY'S PROSE IS READ BY ITS ADDRESS (kogaki#2005). `element_survey`
+// serves manifests only, so the record's `unit_id` is read whole through
+// `recall_query`; the prose is the lines after the one that begins
+// `<unit_id>@`, trimmed. A failed read or an empty text leaves the record
+// without prose, and `journeyTextFromSurvey` refuses it by name.
+function withServedProse(served, cite) {
   const ref = parseJourneyCiteRef(cite);
   const rec = ref && served.get(journeyIdentityKey(ref.slug, ref.kind));
   if (!rec || (typeof rec.body === "string" && rec.body.trim() !== "")) return;
-  for (const shard of Array.isArray(rec.renderings) ? rec.renderings : []) {
-    if (!shardCache.has(shard)) shardCache.set(shard, gatewayCall("gloss_index", { tag: shard }));
-    const got = shardCache.get(shard);
-    const prose = got.ok ? journeyProseFromShardLines(got.lines, ref.slug, ref.kind) : null;
-    if (prose) {
-      rec.body = prose;
-      return;
-    }
-  }
+  if (typeof rec.unit_id !== "string" || rec.unit_id === "") return;
+  const got = gatewayCall("recall_query", { kind: "journey", full: [rec.unit_id], include_exited: true });
+  if (!got.ok) return;
+  const texts = got.lines.map((l) => (typeof l?.text === "string" ? l.text : ""));
+  const at = texts.findIndex((t) => t.startsWith(`${rec.unit_id}@`));
+  if (at === -1) return;
+  const prose = texts
+    .slice(at + 1)
+    .join("\n")
+    .trim();
+  if (prose !== "") rec.body = prose;
 }
 
 // THE DRIVEN CALL: a Leg's declared Journeys × the Brief's own cite lines →
@@ -217,10 +202,9 @@ export function resolveLegJourneys(leg, brief) {
   const reactivated = reactivatedJourneyEntries(leg, brief);
   if (!(leg.journeys || []).length && !reactivated.length) return { leg };
   const survey = fetchJourneySurvey();
-  const shardCache = new Map();
   const resolveOne = (j) => {
     const cite = (brief.strands.find((st) => st.id === j.strand)?.cites || []).find((c) => c.kind === "journey cite");
-    if (survey.ok) withServedProse(survey.served, cite?.cite, shardCache);
+    if (survey.ok) withServedProse(survey.served, cite?.cite);
     const result = survey.ok
       ? journeyTextFromSurvey(cite?.cite, survey.served)
       : { error: `the gateway could not be read — ${survey.reason}` };

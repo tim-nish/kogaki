@@ -78,33 +78,23 @@ const pinnedOnce = once(() => surveyOver("pinned", "product-lab@aaaaaaa", alpha)
   );
 }
 {
-  // ---- THE SHARD ADDRESS IS SELECTED FROM THE SERVED ENUMERATION, NEVER
-  // COMPOSED (kogaki#1106). The property is about ADDRESS SELECTION, so each
-  // case reads the addresses the runtime actually REQUESTED: `resolveHeadlines`
-  // (the export the Brief lane calls) runs against the fixture gateway, which
-  // serves the enumeration below and logs every `gloss_index` call. What
-  // stayed green through the whole drift was a seam that answered; what these
-  // assert is which names were asked for, which is what drifted.
-  //
-  // THE SERVED NAMES BELOW ARE A TRANSCRIPT, not an invention:
-  // `surface_names(kind: "gloss")` at product-lab@7e109c8c serves 132 names
-  // in these six cell shapes, written as gukan#783 renames them.
-  const SERVED = [
-    "lessons/tag=agents,date=2026-07",
-    "lessons/tag=agents,date=2026-08",
-    "lessons/tag=agents,date=undated",
-    "lessons/tag=method,date=2026-08-16",
-    "lessons/tag=product-design",
-    "journeys/tag=agents,date=2026-08",
-    "decisions/tag=articles,date=2026-08",
-  ];
+  // ---- A TAG IS READ AS A QUERY OF ITS KIND, NEVER AS A PREPARED FILE'S NAME.
+  // The property is about WHAT IS READ, so each case reads the Queries the
+  // runtime actually sent: `resolveHeadlines` (the export the Brief lane calls)
+  // runs against the fixture gateway, which answers each Kind's count from the
+  // tags below and logs every `recall_query` call.
+  const TAGS = { lesson: ["agents", "method", "product-design"], journey: ["agents"], decision: ["articles"] };
   // Each entry of `calls` is one `resolveHeadlines` call; the answer is, per
-  // call, the `gloss_index` addresses it requested, its seam state and the
-  // tags it found unaddressable. ONE PROCESS PER ENUMERATION, because the
-  // runtime reads the enumeration once per process.
-  const asked = (name, served, calls) => {
+  // call, the lists it read as `<kind> <pairs>`, the counts it read, its seam
+  // state and the tags it found unaddressable. ONE PROCESS PER SET OF TAGS,
+  // because the runtime reads each Kind's count once per process.
+  const asked = (name, tagsOf, calls) => {
     const d = join(SCRATCH, `shards-${name}`);
-    const env = gateway(d, { surface_names: { lines: served.map((t) => ({ text: t })) } });
+    const counts = Object.entries(tagsOf).map(([k, tags]) => [
+      `${k} --count`,
+      { lines: tags.map((t) => ({ text: `${k}  tag=${t}  1  120` })) },
+    ]);
+    const env = gateway(d, { recall_query: { ...Object.fromEntries(counts), "*": { lines: [] } } });
     return drive(
       `
 import { existsSync, readFileSync } from "node:fs";
@@ -115,7 +105,8 @@ for (const c of ${JSON.stringify(calls)}) {
   const before = seen().length;
   const r = rt.resolveHeadlines(c.members, { namespaces: c.namespaces });
   out.push({
-    asked: seen().slice(before).filter((x) => x.tool === "gloss_index").map((x) => x.args.tag),
+    asked: seen().slice(before).filter((x) => x.tool === "recall_query" && !x.args.count).map((x) => x.args.kind + " " + x.args.axes),
+    counts: seen().slice(before).filter((x) => x.tool === "recall_query" && x.args.count).length,
     seam: r.seam, unaddressable: [...r.unaddressable].sort(),
   });
 }
@@ -124,48 +115,35 @@ console.log(JSON.stringify(out));`,
     );
   };
   const row = (tags, family = "lesson") => [{ slug: "m1", family, tags }];
-  const sel = asked(
-    "served",
-    ["lessons/agents", ...SERVED],
-    [
-      { members: row(["method"]), namespaces: ["lessons"] },
-      { members: row(["agents"]), namespaces: ["lessons"] },
-      { members: row(["agents"], "journey"), namespaces: ["journeys"] },
-      { members: row(["product-design"]), namespaces: ["lessons"] },
-      { members: row(["articles"]), namespaces: ["decisions"] },
-      { members: row(["knowledge-architecture"]), namespaces: ["lessons"] },
-    ],
-  );
+  const sel = asked("served", TAGS, [
+    { members: row(["method"]), namespaces: ["lessons"] },
+    { members: row(["agents"]), namespaces: ["lessons"] },
+    { members: row(["agents"], "journey"), namespaces: ["journeys"] },
+    { members: row(["product-design"]), namespaces: ["lessons"] },
+    { members: row(["articles"]), namespaces: ["decisions"] },
+    { members: row(["knowledge-architecture"]), namespaces: ["lessons"] },
+  ]);
   const askedAt = (i) =>
     Array.isArray(sel) && sel[i] ? sel[i].asked.join("|") : `(no answer: ${JSON.stringify(sel).slice(0, 160)})`;
   ok(
-    "a served name parses into its namespace and the axis=value pairs of its cell",
-    // The tag axis is read out of a two-pair cell, beside `date`, and only
-    // within its own namespace.
-    askedAt(0) === "lessons/tag=method,date=2026-08-16",
+    "a tag the count names is read with one list of its Kind and the pair tag=<tag>",
+    askedAt(0) === "lesson tag=method",
   );
-  // THE CONTROL THAT KEEPS THE FAULT VISIBLE. If the retired one-axis form
-  // parsed as a cell carrying `tag=agents`, the selector would match the very
-  // address the surface stopped serving, the fetch would form it again, and
-  // the miss would be invisible exactly as it was for six days. The retired
-  // name is served FIRST here, so a parse that admitted it would ask for it.
+  // THE CONTROL THAT KEEPS THE READ BOUNDED. A Kind's tags are read once per
+  // process, so six calls over three Kinds read three counts, not six.
   ok(
-    "the retired one-axis form does not parse as a cell carrying that tag",
-    Array.isArray(sel) && !sel[1].asked.includes("lessons/agents"),
+    "a Kind's count is read once per process, however many calls ask for its tags",
+    Array.isArray(sel) && sel.reduce((n, c) => n + c.counts, 0) === 3,
   );
+  ok("a tag spanning several months is read with one list, not one read per month", askedAt(1) === "lesson tag=agents");
   ok(
-    "a tag selects EVERY served cell carrying it, in the order the surface served them",
-    askedAt(1) === "lessons/tag=agents,date=2026-07|lessons/tag=agents,date=2026-08|lessons/tag=agents,date=undated",
+    "the list is read in the Kind of the namespace, and every Kind is read the same way",
+    askedAt(2) === "journey tag=agents" &&
+      askedAt(3) === "lesson tag=product-design" &&
+      askedAt(4) === "decision tag=articles",
   );
   ok(
-    "selection is namespace-scoped, and a cell with no date is selected like any other",
-    askedAt(2) === "journeys/tag=agents,date=2026-08" &&
-      askedAt(3) === "lessons/tag=product-design" &&
-      // The `decisions` namespace shards by `tag` since gukan#783.
-      askedAt(4) === "decisions/tag=articles,date=2026-08",
-  );
-  ok(
-    "a tag the enumeration names no shard for selects nothing rather than composing an address for it",
+    "a tag the count does not name is read with no list rather than with an empty one",
     Array.isArray(sel) &&
       sel[5].asked.length === 0 &&
       sel[5].seam === "address-fault" &&
@@ -204,7 +182,7 @@ console.log(JSON.stringify(out));`,
   ok(
     "a tag unaddressable in ONE namespace but named in another is not unaddressable for the pull",
     (() => {
-      const lessonsOnly = ["lessons/tag=agents,date=2026-08", "lessons/tag=testing,date=2026-08"];
+      const lessonsOnly = { lesson: ["agents", "testing"] };
       const three = row(["knowledge-architecture", "agents", "testing"]);
       const both = asked("intersection", lessonsOnly, [{ members: three, namespaces: ["lessons", "journeys"] }]);
       const one = asked("one-namespace", lessonsOnly, [{ members: three, namespaces: ["journeys"] }]);

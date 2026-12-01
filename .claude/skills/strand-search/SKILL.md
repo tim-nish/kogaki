@@ -25,20 +25,21 @@ Theory. The search serves that plan in two ways, and the two are kept apart.
 A search by words returns both kinds mixed together. Say which kind each
 Unit you bring up is.
 
-## Search inside one Shard
+## Search inside one tag
 
-- Take the Shard names from the list of names, and read one Shard at a time.
-  A Shard answers a few dozen rows, each with the Unit's address, its Batch
-  and its text.
-- Do not guess a Shard name. An answer of no data means the name is wrong:
-  look the name up.
-- Do not read the whole list of Lessons or of glosses with no Shard named.
-  It answers every Unit of the Package.
+- Take the tags from the count of a Kind, and read the Units of one tag and
+  one Kind at a time. A list answers one line per Unit, with its address, its
+  date, its tags and its title; a Unit is read whole by its address.
+- Do not guess a tag. A tag the Kind does not carry is refused, and the
+  refusal names the tags it carries.
+- Do not read the whole list of a Kind with no tag named. It answers every
+  Unit of that Kind, and a list over the read bound is refused with the count.
 
-The two reads, through the kit:
+The three reads, through the kit:
 
-    node policy/kit/bin/gateway-query.mjs --consumer kogaki --package coding --tool surface_names --args '{"kind":"topics"}'
-    node policy/kit/bin/gateway-query.mjs --consumer kogaki --package coding --tool topic_thread --args '{"topic":"<a Shard name>"}'
+    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --count
+    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --axes tag=<a tag>
+    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --full <address>
 
 ## Start from one Unit
 
@@ -63,7 +64,7 @@ The two reads, through the kit:
 
 ## Say what was searched
 
-When telling the maintainer what a search found, say which Shards were read,
+When telling the maintainer what a search found, say which Queries were read,
 how many Units of each kind they held, and what was looked for and not found.
 
 ## After the search

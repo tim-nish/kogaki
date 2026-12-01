@@ -4,7 +4,7 @@
 # introduces entry's shape and the Obligation record's retirement (kogaki#1699).
 #   (n)-(o)   re-activate retired at the Leg; no Packet carries a block on
 #             what crosses into a Leg (kogaki#1237, #1282, #1768, #1911).
-#   (p)-(s)   Journey text resolution, writerRefusal, shard prose (kogaki#1250).
+#   (p)-(r)   Journey text resolution and writerRefusal (kogaki#1250).
 #   (t)-(aa)  kogaki#1263's widenings and kogaki#1260's compose refusals, now
 #             refusals of the retired fields by name; (v) the record retired
 #             (kogaki#1699); (y) an introduces entry as the ParagraphPlan carries it.
@@ -19,8 +19,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readBriefText, renderPacket, sectionsOf, sectionOfLeg,
-  journeyTextFromSurvey, journeyResolutionRefusal, journeyIdentityKey, writerRefusal,
-  journeyProseFromShardLines } from "./src/draft.mjs";
+  journeyTextFromSurvey, journeyResolutionRefusal, journeyIdentityKey, writerRefusal } from "./src/draft.mjs";
 // The stated absence prompts/draft/_packet.prompt renders for a Persona with no prior knowledge (kogaki#1855).
 const READER_OWN_WORLD = /The reader's own world|declares no prior knowledge/;
 import * as compose from "./src/compose.mjs";
@@ -193,24 +192,6 @@ const planned = (leg) => leg; // the Packet takes the Leg as the Brief reads it
   if (empty !== null) fails.push(`(r) a refusal line with no reason was read as a declared refusal: ${JSON.stringify(empty)}`);
   const nonString = writerRefusal({ error: "the writer's json response does not parse" });
   if (nonString !== null) fails.push(`(r) a non-string response (the json-envelope error shape) was read as a refusal: ${JSON.stringify(nonString)}`);
-}
-
-// (s) a Journey's prose is read from its Gloss shard lines, never from the
-// survey manifest, which carries none (kogaki#1250).
-{
-  const a = "coding::journey/first-journey@72aefc6dea327a46";
-  const b = "coding::journey/other-journey@4d95b3f1c2b2950c";
-  const lines = [
-    { cite: a, text: "## first-journey" }, { cite: a, text: "" },
-    { cite: a, text: "On 2026-09-02 the owner ruled on it." }, { cite: a, text: "" },
-    { cite: a, text: "Source: `coding::journey/first-journey` · origin: x · tags: y" },
-    { cite: b, text: "## other-journey" }, { cite: b, text: "Someone else's prose." },
-    { cite: b, text: "Source: `coding::journey/other-journey`" },
-  ];
-  const got = journeyProseFromShardLines(lines, "first-journey", "journey");
-  if (got !== "On 2026-09-02 the owner ruled on it.") fails.push(`(s) the shard prose was not read as the record's own lines between heading and Source: ${JSON.stringify(got)}`);
-  if (journeyProseFromShardLines(lines, "missing-journey", "journey") !== null) fails.push("(s) a slug no shard line names returned prose");
-  if (journeyProseFromShardLines(lines, "first-journey", "lesson") !== null) fails.push("(s) a lesson-kind read returned a journey's prose");
 }
 
 // (t)-(u) kogaki#1263's `re-activate` journey form and typed `introduces_item`, RETIRED FROM THE
@@ -513,5 +494,5 @@ if (fails.length > 0) {
   for (const f of fails) console.log(`  - ${f}`);
   process.exit(1);
 }
-console.log("ok: check-brief-packet — re-activate, introduces, journeys, names and budget retired from the Leg and refused by name, no Packet of a Brief carrying the crossing block (kogaki#1237, kogaki#1282, kogaki#1768); a Journey's resolved text under the Journey block and an unresolved one refused by name (kogaki#1250); journeyTextFromSurvey/journeyResolutionRefusal, writerRefusal's first-line form, and journeyProseFromShardLines; kogaki#1263's schema widenings retired from the Leg schema and an introduces entry's shape as the ParagraphPlan carries it; and kogaki#1261's Packet rendering, a Brief carrying an Obligation record refused naming the key, the record retired from both schemas and the ledger refusal no longer exported (kogaki#1699), with a Persona lacking prior_knowledge rendering no line and the article so far scoped to the current Section and absent where it is empty.");
+console.log("ok: check-brief-packet — re-activate, introduces, journeys, names and budget retired from the Leg and refused by name, no Packet of a Brief carrying the crossing block (kogaki#1237, kogaki#1282, kogaki#1768); a Journey's resolved text under the Journey block and an unresolved one refused by name (kogaki#1250); journeyTextFromSurvey/journeyResolutionRefusal and writerRefusal's first-line form; kogaki#1263's schema widenings retired from the Leg schema and an introduces entry's shape as the ParagraphPlan carries it; and kogaki#1261's Packet rendering, a Brief carrying an Obligation record refused naming the key, the record retired from both schemas and the ledger refusal no longer exported (kogaki#1699), with a Persona lacking prior_knowledge rendering no line and the article so far scoped to the current Section and absent where it is empty.");
 JS
