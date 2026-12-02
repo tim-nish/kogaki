@@ -1336,6 +1336,30 @@
         "efficacy": "case: checks/check-tier-readers.py::(t1) the runner refuses a `ci` tier, naming the entry",
         "efficacy_note": "MUTATION EVIDENCE (run 2026-11-11 in the kogaki#1794 worktree). Making the hook skip `fast` members FAILED (t2); adding `ci` to the runner's admitted tiers FAILED (t1). Both mutants were reverted and the member passed."
       }
+    },
+    {
+      "id": "unit-reads",
+      "file": "checks/check-unit-reads.sh",
+      "covers": [
+        "src/unit-address.mjs",
+        "src/workflow/strands.mjs",
+        "src/workflow/run-record.mjs",
+        "src/cite-check.mjs",
+        "src/draft/journeys.mjs",
+        "src/brief/candidates.mjs"
+      ],
+      "admission": {
+        "contract": "A Unit is read by its address through the kit's named command `policy/kit/bin/consult-query.mjs` (kogaki#2013), never found in the Gateway's whole element_survey answer. Its cases in `checks/unit-reads-cases.mjs`, pure calls over recorded consult-query output in the form a whole read takes after gukan#809, with no gateway call: (a) `wholeReads` in `src/unit-address.mjs` gives one entry per address at its hash, and the denominator line belongs to no Unit; (b) a link line after a Unit's text is a link `{ type, address }` and not text, and a Lesson's text ends before its `in plain words:` line, its link lines, its `journey` line and the block `decided in the same Batch`; (c) `journeyOf` gives the address on a Lesson's `journey` line, and null for a Lesson with none; (d) `servedLine` gives a Lesson's plain-words line and a Decision's paragraph under its cite without its links; (e) `strandsFromReads` in `src/workflow/strands.mjs` resolves a Lesson address and a bare local name to two Strands at their hashes, carries a Strand's Journey at the Journey's hash, refuses an address of another Kind as not a Lesson address and refuses an address no read answered naming it; (f) `citedAddress` in `src/cite-check.mjs` reads the identity form at the coding Package, and `judgeCites` over `servedByAddress` verifies a cite at the served hash, verifies a cite at another hash at the current content, resolves nowhere a cite no read answered naming its address, and verifies an identity cite at the current content naming that no pin is served; (g) `journeyTextFromSurvey` over `journeysServed` in `src/draft/journeys.mjs` gives a Journey's facts, without its `annotates` lines and the block `decided in the same Batch`; (h) none of `src/workflow/strands.mjs`, `src/cite-check.mjs`, `src/draft/journeys.mjs` and `src/unit-address.mjs` names element_survey or gateway-query.mjs, and `consultQuery` in `src/workflow/run-record.mjs` runs `policy/kit/bin/consult-query.mjs`.",
+        "license": "kogaki#2013",
+        "tier": "pre-push",
+        "case_floor": 23,
+        "runtime_ms": 200,
+        "runtime_ms_note": "MEASURED 2026-12-02 in the kogaki#2013 worktree: three plain serial runs of the member took 0.15 s, 0.15 s and 0.16 s; runtime_ms is set 25% above the slowest. No model call and no gateway call; one node process importing four src files.",
+        "efficacy": "case: checks/unit-reads-cases.mjs::(f) an address cite at the served hash is not verified",
+        "efficacy_note": "MUTATION EVIDENCE (run 2026-12-02 in the kogaki#2013 worktree). Making `servedByAddress` in src/cite-check.mjs store no content hash FAILED that (f) case; making `wholeReads` in src/unit-address.mjs keep the lines after a Unit's text in its text FAILED both (b) cases and the (g) case. Each mutant was reverted and the member passed.",
+        "removal_signal": "Kogaki reads no Unit by its address through the kit's consult-query",
+        "removal_instrument": "probe: ! grep -q 'export function wholeReads' src/unit-address.mjs"
+      }
     }
   ]
 }

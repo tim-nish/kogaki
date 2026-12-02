@@ -105,7 +105,7 @@ for (const c of ${JSON.stringify(calls)}) {
   const before = seen().length;
   const r = rt.resolveHeadlines(c.members, { namespaces: c.namespaces });
   out.push({
-    asked: seen().slice(before).filter((x) => x.tool === "recall_query" && !x.args.count).map((x) => x.args.kind + " " + x.args.axes),
+    asked: seen().slice(before).filter((x) => x.tool === "recall_query" && !x.args.count).map((x) => x.args.kind + " " + x.args.filter),
     counts: seen().slice(before).filter((x) => x.tool === "recall_query" && x.args.count).length,
     seam: r.seam, unaddressable: [...r.unaddressable].sort(),
   });

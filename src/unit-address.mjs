@@ -1,8 +1,8 @@
 // unit-address — the Kinds of a served Unit's address that `node src/rs.mjs`, `node src/satellite.mjs` and an RS
-// file read (kogaki#1989), the headline read from a Unit's text, and the read of one Unit by its address (kogaki#1999).
-// A further Kind is one edit here.
+// file read (kogaki#1989), the headline read from a Unit's text, and the read of Units by their address through the
+// kit's consult-query (kogaki#1999, kogaki#2013). A further Kind is one edit here.
 
-import { gatewayQuery } from "./workflow/run-record.mjs";
+import { consultQuery } from "./workflow/run-record.mjs";
 
 // The Kinds whose text is read.
 export const READ_KINDS = Object.freeze(["lesson", "decision", "statute"]);
@@ -35,18 +35,98 @@ export function headlineOf(kind, text) {
 // The words a Lesson's whole read gives in plain words, on one line.
 const PLAIN = "in plain words: ";
 
-// THE SERVED LINE OF ONE ADDRESS (kogaki#1999): `{ cite, text }` or null, from the gateway's `recall_query` read of the
-// Unit named by the address, standing or not. A Lesson's text is its plain-words line; another Kind's is the paragraph
-// under its cite.
+// The form a whole read prints (gukan#809): a Unit opens at its address at its hash, and the lines after its text are
+// its plain words, its links, the Units annotating it and the Batch block.
+const ADDRESS = "[^\\s:/@]+::[^\\s:/@]+\\/[^\\s/@]+";
+const UNIT_LINE = new RegExp(`^(${ADDRESS})@([0-9a-f]+)$`);
+const LINK_TYPES = ["supersedes", "rests-on", "defines", "confers", "regulates", "annotates", "composed-from"];
+const LINK_LINE = new RegExp(`^(${LINK_TYPES.join("|")})  (${ADDRESS})(?:  .*)?$`);
+// The Kinds the Package declares, the one word an annotating line opens with.
+const PACKAGE_KINDS = ["lesson", "journey", "decision", "statute", "commentary", "rule", "term"];
+const ANNOTATION_LINE = new RegExp(`^(${PACKAGE_KINDS.join("|")}) (${ADDRESS})(?:  .*)?$`);
+const BATCH_LINE = /^decided in the same Batch \(.*\):$/;
+const DENOMINATOR = "denominator: ";
+
+// The Units a whole read printed, by address: `{ cite, hash, text, gloss, links, annotations }`.
+export function wholeReads(lines) {
+  const units = new Map();
+  let unit = null;
+  let inText = false;
+  for (const raw of lines || []) {
+    const line = String(raw ?? "");
+    const opened = UNIT_LINE.exec(line);
+    if (opened) {
+      unit = { cite: line, hash: opened[2], text: [], gloss: null, links: [], annotations: [] };
+      units.set(opened[1], unit);
+      inText = true;
+      continue;
+    }
+    if (line.startsWith(DENOMINATOR)) {
+      unit = null;
+      continue;
+    }
+    if (!unit) continue;
+    const link = LINK_LINE.exec(line);
+    const annotation = link ? null : ANNOTATION_LINE.exec(line);
+    if (line.startsWith(PLAIN)) unit.gloss = line.slice(PLAIN.length);
+    else if (link) unit.links.push({ type: link[1], address: link[2] });
+    else if (annotation) unit.annotations.push({ kind: annotation[1], address: annotation[2] });
+    else if (!BATCH_LINE.test(line)) {
+      if (inText) unit.text.push(line);
+      continue;
+    }
+    inText = false;
+  }
+  for (const u of units.values()) {
+    while (u.text.length && u.text[0] === "") u.text.shift();
+    while (u.text.length && u.text.at(-1) === "") u.text.pop();
+  }
+  return units;
+}
+
+// The Kind an address names, or null.
+function kindOfAddress(address) {
+  const m = /^[^\s:/@]+::([^\s:/@]+)\/[^\s/@]+$/.exec(String(address));
+  return m ? m[1] : null;
+}
+
+// One whole read per Kind named in the addresses: `{ ok: true, units }`, or with `soft` `{ ok: false, reason }`.
+/** @param {string[]} addresses @param {{ soft?: boolean, pkg?: string }} [opts] */
+export function readUnits(addresses, { soft = false, pkg } = {}) {
+  const byKind = new Map();
+  for (const a of addresses || []) {
+    const kind = kindOfAddress(a);
+    if (kind === null) continue;
+    if (!byKind.has(kind)) byKind.set(kind, []);
+    if (!byKind.get(kind).includes(a)) byKind.get(kind).push(a);
+  }
+  const lines = [];
+  for (const [kind, named] of byKind) {
+    const args = ["--kind", kind, "--full", ...named, "--include-exited"];
+    if (pkg) args.push("--package", pkg);
+    const r = consultQuery(args, { soft });
+    if (!r.ok) return { ok: false, reason: r.reason };
+    lines.push(...r.lines);
+  }
+  return { ok: true, units: wholeReads(lines) };
+}
+
+// The address of the Journey annotating a Unit, or null.
+export function journeyOf(unit) {
+  const j = (unit?.annotations || []).find((a) => a.kind === "journey");
+  return j ? j.address : null;
+}
+
+// A Unit's served line `{ cite, text }`: a Lesson's plain words, otherwise its text up to the first empty line.
+export function servedLine(kind, unit) {
+  if (kind === "lesson" && unit.gloss !== null) return { cite: unit.cite, text: unit.gloss };
+  const end = unit.text.indexOf("");
+  return { cite: unit.cite, text: unit.text.slice(0, end === -1 ? undefined : end).join("\n") };
+}
+
+// THE SERVED LINE OF ONE ADDRESS (kogaki#1999): `{ cite, text }` or null, standing or not.
 export function servedUnit(address, pkg) {
-  const kind = address.slice(address.indexOf("::") + 2, address.indexOf("/"));
-  const resp = gatewayQuery("recall_query", { kind, full: [address], include_exited: true, package: pkg });
-  const cite = (resp.cites || []).find((c) => typeof c === "string" && c.startsWith(`${address}@`));
-  if (cite === undefined) return null;
-  const lines = (resp.lines || []).map((l) => String(l.text ?? ""));
-  const plain = lines.find((t) => t.startsWith(PLAIN));
-  if (kind === "lesson" && plain !== undefined) return { cite, text: plain.slice(PLAIN.length) };
-  const at = lines.indexOf(cite);
-  const end = lines.indexOf("", at + 1);
-  return { cite, text: lines.slice(at + 1, end === -1 ? undefined : end).join("\n") };
+  const r = readUnits([address], { pkg });
+  const unit = r.units.get(address);
+  return unit ? servedLine(kindOfAddress(address), unit) : null;
 }

@@ -30,8 +30,8 @@
 // attributed as such, and the policy system's facts are its own.
 //
 // WHAT IT RESOLVES. A CanonicalDraft's frontmatter carries cites in TWO live
-// forms, and the join key is the same in both: `(kind, slug)`, resolved against
-// the served survey at its current HEAD.
+// forms, and the join key is the same in both: `(kind, slug)`, each cited Unit
+// read by its address through the kit's consult-query (kogaki#2013).
 //
 //   the ADDRESS form, `<package>::<kind>/<local-name>@<content_hash>`
 //   (kogaki#1116) — what a Brief minted since that issue cites. The hash is the
@@ -58,11 +58,10 @@
 //                        ADDRESS form named as the migration (kogaki#1116):
 //                        naming the identity form would send an author to a
 //                        spelling this repository no longer produces;
-//   resolves nowhere   — the served survey holds no record with the
-//                        declared (slug, kind) identity;
-//   pin drift          — the served surface is at a different sha than the
-//                        cite names; the trial ran at the current pin and
-//                        says so, because the seam serves no history.
+//   resolves nowhere   — a read of the cite's address answered no Unit;
+//   pin drift          — the served content is not the one the cite names;
+//                        the trial ran against the current content and says
+//                        so, because a read by address serves no history.
 // The old resolves-elsewhere class (a line resolving to other content,
 // kogaki#266 / PR #580) is unreachable under identity addressing: no
 // line-based lookup exists to resolve to the wrong record.
@@ -70,16 +69,12 @@
 // THE SEAM IS AN ENHANCER, NEVER A DEPENDENCY (CLAUDE.md, Policy seam): an
 // unreachable gateway degrades to CANNOT-DETERMINE — the trial did not run,
 // stated as such — and never fails the tree. The judge below is a PURE
-// function of (cites, served lines), so the fixture pass constructs every
-// verdict seam-free; only the live pass touches the transport, the same
-// split issue-pins.mjs and gateway-query.mjs declare.
+// function of (cites, served Units), so the fixture pass constructs every
+// verdict seam-free; only the live pass reads.
 import { readFileSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = join(HERE, "..");
+import { readUnits } from "./unit-address.mjs";
 
 // The guarantee split, quoted in the output per AC2. This is a COPY of the
 // content this check was implemented against, not a live read: it stays true
@@ -164,12 +159,28 @@ export function identityKey(slug, kind) {
   return `${kind} ${slug}`;
 }
 
+// The address a cite is read at: the address form's own, the identity form's at the `coding` Package whose file it
+// named, or null.
+export function citedAddress(cite) {
+  const ref = parseCiteRef(cite);
+  if (!ref) return null;
+  return `${ref.form === "address" ? ref.pkg : "coding"}::${ref.kind}/${ref.slug}`;
+}
+
+// The served map the judge reads, from the Units a read by address answered.
+export function servedByAddress(units) {
+  const served = new Map();
+  for (const [address, unit] of units) {
+    const m = /^[^\s:/@]+::([^\s:/@]+)\/([^\s/@]+)$/.exec(address);
+    if (m) served.set(identityKey(m[2], m[1]), { content_hash: unit.hash });
+  }
+  return served;
+}
+
 // The pure judge: cites × served records → verdicts. `served` is
-// Map<identityKey(slug, kind), record>; `servedPin` is the pin the fetch
-// ran at.
-export function judgeCites(cites, served, servedPin) {
+// Map<identityKey(slug, kind), { content_hash }>.
+export function judgeCites(cites, served) {
   const results = [];
-  const servedSha = (servedPin ?? "").split("@").pop();
   for (const c of cites) {
     if (c.unparseable) {
       results.push({
@@ -198,18 +209,13 @@ export function judgeCites(cites, served, servedPin) {
     // address cite carries the record's OWN content hash, so the question is
     // whether THIS Strand's material has moved — which is what the cite was
     // changed to make askable, and reading it as a pin would throw that away.
-    const pinMatch =
-      ref.form === "address"
-        ? Boolean(el) && el.content_hash === ref.hash
-        : servedSha
-          ? servedSha.startsWith(ref.sha) || ref.sha.startsWith(servedSha)
-          : false;
+    const pinMatch = ref.form === "address" && Boolean(el) && el.content_hash === ref.hash;
     if (!el) {
       results.push({
         ...c,
         verdict: "resolves-nowhere",
         pinMatch,
-        detail: `resolves nowhere — the served survey (${served.size} record(s) at ${servedPin}) holds no record slug=${ref.slug} kind=${ref.kind}`,
+        detail: `resolves nowhere — a read of ${citedAddress(c.cite)} by its address answered no Unit`,
       });
       continue;
     }
@@ -221,7 +227,7 @@ export function judgeCites(cites, served, servedPin) {
         ? ""
         : ref.form === "address"
           ? `the cite names content hash ${ref.hash} and the seam serves ${el.content_hash ?? "a record carrying none"} — this Strand's material has changed since the Draft cited it, and no history is served, so the trial ran against the current content`
-          : `the cite names ${ref.sha} and the seam serves ${servedPin} — no history is served, so the trial ran at the current pin`,
+          : `the cite names ${ref.sha}, and a read by address serves no pin, so the trial ran against the current content`,
     });
   }
   return results;
@@ -234,82 +240,7 @@ export function tally(results) {
 }
 
 // ---------------------------------------------------------------------------
-// Transport — the live half, and the only code that touches the seam.
-//
-// THE CAPTURE IS A PIPE, AND THE FORK IS RECORDED (kogaki#597, from PR #591
-// round 2): src/terrain.mjs captures the same ~500KB element_survey
-// through a file descriptor and says why — a file write is synchronous
-// whatever the other side does. This file takes the pipe deliberately: the
-// kit drains stdout before exiting (kogaki#23), terrain's own comment states
-// the pipe would work under that drain, and this caller runs one bounded
-// fetch per invocation rather than a survey loop. If the drain guarantee
-// ever moves, this is the line to revisit.
-function fetchSurvey() {
-  const bin = join(REPO, "policy/kit/bin/gateway-query.mjs");
-  const res = spawnSync(process.execPath, [bin, "--consumer", "kogaki", "--tool", "element_survey", "--args", "{}"], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (res.status !== 0)
-    return { ok: false, reason: (res.stdout + res.stderr).trim().split("\n")[0] || `gateway exit ${res.status}` };
-  return parseSurveyPayload(res.stdout);
-}
-
-// The adapter between the seam and the judge, pure over the transport's text
-// so the fixture pass can exercise it with a RECORDED payload (round 1
-// finding 2: a-verification-artifact-bound-by-belief-verifies-nothing — a
-// made-up Map handed straight to the judge left this parse untried).
-export function parseSurveyPayload(stdoutText) {
-  // A payload with no lines ARRAY is the gateway's miss shape (or noise), not
-  // a survey of zero elements — reading it as ok would render every cite
-  // resolves-nowhere, the loud wrong answer kogaki#597 names and terrain met
-  // at the same seam tool (src/terrain.mjs, kogaki#368). Refuse at the
-  // shape, so the caller degrades to CANNOT-DETERMINE.
-  const start = stdoutText.indexOf("{");
-  if (start < 0) {
-    return {
-      ok: false,
-      reason: `no payload in the transport's output: ${stdoutText.trim().slice(0, 80) || "(empty)"}`,
-    };
-  }
-  try {
-    const payload = JSON.parse(stdoutText.slice(start));
-    if (!Array.isArray(payload.lines)) {
-      return { ok: false, reason: "miss-shaped payload — no lines array; the trial did not run" };
-    }
-    // Keyed by (slug, kind) read from each served record's OWN fields —
-    // identity, never position (SPEC-draft-command v2, kogaki#600). A record
-    // that anchors as an ELEMENTS line but yields no string slug/kind is
-    // SURFACED, never silently dropped (kogaki#613): a cite naming it would
-    // otherwise report resolves-nowhere and point the author at the wrong
-    // repair — the cite, when the defect is the served record. Same rule as
-    // terrain's composition cover ("nothing is silently dropped")
-    // [see: SPEC-terrain "Completeness is a cover counted in placements"].
-    const served = new Map();
-    const malformed = [];
-    for (const l of payload.lines) {
-      if (!/^gloss\/ELEMENTS\.jsonl:/.test(l.cite ?? "")) continue;
-      try {
-        const el = JSON.parse(l.text);
-        if (typeof el?.slug === "string" && typeof el?.kind === "string") {
-          served.set(identityKey(el.slug, el.kind), el);
-        } else {
-          malformed.push({
-            cite: l.cite ?? "?",
-            reason:
-              "the served record lacks string slug/kind — the repair belongs on the served record, not on any cite that names it",
-          });
-        }
-      } catch {
-        malformed.push({ cite: l.cite ?? "?", reason: "the served record's text is not readable JSON" });
-      }
-    }
-    return { ok: true, served, pin: payload.pin ?? null, malformed };
-  } catch (e) {
-    return { ok: false, reason: `survey payload unreadable: ${e.message}` };
-  }
-}
-
+// The live half, and the only code that reads.
 function runLive(draftPath) {
   const text = readFileSync(draftPath, "utf8");
   const cites = parseDraftCites(text);
@@ -317,17 +248,14 @@ function runLive(draftPath) {
     console.log(`${draftPath}: 0 cites in frontmatter — an explicit zero, not a pass over nothing`);
     return 0;
   }
-  const f = fetchSurvey();
+  const f = readUnits(cites.map((c) => citedAddress(c.cite)).filter(Boolean), { soft: true });
   if (!f.ok) {
     console.log(
       `CANNOT-DETERMINE: ${draftPath} carries ${cites.length} cite(s) and the served seam is unavailable (${f.reason}) — the trial did not run, which is neither a pass nor a failure (absence-verification-counts-exercised-trials)`,
     );
     return 0;
   }
-  for (const m of f.malformed ?? []) {
-    console.log(`note: served-record ${m.cite}: ${m.reason}`);
-  }
-  const results = judgeCites(cites, f.served, f.pin);
+  const results = judgeCites(cites, servedByAddress(f.units));
   let failed = false;
   for (const r of results) {
     if (r.verdict === "verified") continue;
@@ -338,7 +266,7 @@ function runLive(draftPath) {
       console.log(`FAIL: ${line}`);
     }
   }
-  console.log(`${draftPath}: ${JSON.stringify(tally(results))} over ${cites.length} cite(s) at ${f.pin}`);
+  console.log(`${draftPath}: ${JSON.stringify(tally(results))} over ${cites.length} cite(s), each read by its address`);
   return failed ? 1 : 0;
 }
 

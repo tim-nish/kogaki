@@ -141,11 +141,6 @@
       "count": 1
     }
   },
-  "src/workflow/strands.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/yaml.mjs": {
     "no-control-regex": {
       "count": 2
