@@ -1,6 +1,6 @@
 // The cases of checks/check-brief-plan-playground.sh but (m): the check of the structure a Brief is read into, the Legs
 // derived from it and the BriefPlanPlayground, each with no model call. Run from the repository root.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -1061,7 +1061,7 @@ const oRun = (args, env = {}) =>
     },
     timeout: 60000,
   });
-const oHome = join(oRoot, "runs", "brief-plan-playground", "plan-001");
+const oHome = join(oRoot, "runs", "001_p", "page");
 const oShow = (shared, env = {}) => {
   rmSync(oHome, { recursive: true, force: true });
   writeFileSync(oPlan, oPlanOf(["a", "b", "c"], shared));
@@ -1404,6 +1404,37 @@ ok(
       oPartOf(qDownPage, "ReaderPath") === oPart("ReaderPath") &&
       oPartOf(qDownPage, "Shared Roles") === oPart("Shared Roles"),
     `(q) with the read of the Units failing the page is not drawn with each cite saying why: ${qDown.status} ${qDown.stderr} ${qWhy}`,
+  );
+}
+
+// (r) THE PAGE STANDS IN `page/` OF THE PLAN'S OWN FOLDER UNDER runs/, FOUND BY THE PLAN'S NUMBER: no folder
+// brief-plan-playground is made for a plan, a folder under runs/ renamed by hand is the one written to, and a number
+// two folders under runs/ carry is refused naming both.
+{
+  ok(
+    existsSync(join(oHome, "sheet.html")) && !existsSync(join(oRoot, "runs", "brief-plan-playground")),
+    "(r) the plan's page is not runs/001_p/page/sheet.html, or a folder brief-plan-playground was made for the plan",
+  );
+  const qKept = join(oRoot, "runs", "001_kept_by_hand");
+  renameSync(join(oRoot, "runs", "001_p"), qKept);
+  const q = oRun(["show", "--plan", "1"]);
+  ok(
+    q.status === 0 &&
+      q.stdout === `${pathToFileURL(join(qKept, "page", "sheet.html")).href}\n` &&
+      !existsSync(join(oRoot, "runs", "001_p")),
+    `(r) the page was not written in the folder under runs/ that carries the plan's number: ${q.status} ${q.stdout} ${q.stderr}`,
+  );
+  rmSync(join(qKept, "page"), { recursive: true });
+  mkdirSync(join(oRoot, "runs", "001_twin"));
+  const qTwin = oRun(["show", "--plan", "1"]);
+  ok(
+    qTwin.status === 1 &&
+      qTwin.stdout === "" &&
+      qTwin.stderr.includes("the number 001 names 2 folders under") &&
+      qTwin.stderr.includes("001_kept_by_hand, 001_twin") &&
+      !existsSync(join(qKept, "page")) &&
+      !existsSync(join(oRoot, "runs", "001_twin", "page")),
+    `(r) a number two folders under runs/ carry was not refused naming both: ${qTwin.status} ${qTwin.stdout} ${qTwin.stderr}`,
   );
 }
 

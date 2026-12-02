@@ -18,6 +18,19 @@ was measured, in directory families no contributor knew existed.
 Brief, Draft, Review and Project key on the slug, so a re-run over
 the same Draft replaces its own workspace rather than adding one.
 
+**A DocumentPlan's runs stand apart from the lanes**, in one folder for each
+plan, so everything a plan's runs left is found by the plan's number:
+
+    runs/<number>_<label>/draft-<n>/                 the Draft workspace of ParagraphPlan n: Packets, paragraphs, snapshots
+    runs/<number>_<label>/paragraph-plan/<instant>/  one folder per /paragraph-plan job, named by its start instant
+    runs/<number>_<label>/page/sheet.html            the plan's page, written over at each showing
+
+The folder is named as the plan's folder under `plans/` is when the first run
+makes it. Every command finds it by the plan's number and reads no label
+(`src/document-plan/runs.mjs`), so either label may be renamed by hand, and a
+number two folders here carry is refused naming both. A Brief's runs stay in
+the lanes above.
+
 `runs/project/<slug>/run.json` is Projection's own run record (`src/project.mjs`,
 kogaki#1149): the reviewed Draft's path, the profile, the Article it wrote,
 the source body sha, every converter that fired and its count, and whether
@@ -89,6 +102,12 @@ back to the last K runs, K from `src/runs.json`. A lane never prunes another
 lane. There is no scheduler and no background reader: the bound holds exactly
 when a run runs, which is also the only time it can be exceeded. Deleting
 anything here by hand stays available and needs no ceremony.
+
+Inside a plan's folder the bounds are the lanes' own, counted for that plan
+alone: its `draft-<n>` workspaces are kept to the draft lane's K and its job
+folders to the brief lane's K, the bound those job folders were under in
+`runs/brief/`. The page is one folder, written over. No run removes a plan's
+folder as a whole.
 
 **Tracked and untracked.** This README is the only tracked file under `runs/`;
 `.gitignore` excludes everything else. The material is machine-facing and

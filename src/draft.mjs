@@ -99,7 +99,7 @@ function parseArgs(argv) {
 
 function cmdResolve(args) {
   const brief = loadBrief(args);
-  const ws = enterWorkspace(args, brief.slug);
+  const ws = enterWorkspace(args, brief);
   mkdirSync(join(ws, "sections"), { recursive: true });
   // Machine identity: run record in the workspace, never in the artifact.
   // A RE-RESOLVE PRESERVES THE PACKET RECORDS WHEN THE BRIEF HAS NOT MOVED.
@@ -196,7 +196,7 @@ function cmdMaterial(args) {
 function cmdPacket(args) {
   const brief = loadBrief(args);
   const id = argString(args, "leg", "packet needs --leg <leg_id>");
-  const ws = workspaceFor(args, brief.slug);
+  const ws = workspaceFor(args, brief);
   const r = renderAndStorePacket(brief, id, args, ws);
   if (r.error) fail(r.error);
   const { out, sha } = r;
@@ -272,7 +272,7 @@ function cmdSection(args) {
   // ONE NAME FOR THE WORKSPACE (PR #814 round 1, finding 3). The backstop's
   // refusal depends on this path, so a second binding for the same value is a
   // divergence hazard in exactly the function that must not drift.
-  const ws = workspaceFor(args, brief.slug);
+  const ws = workspaceFor(args, brief);
   const lang = langOf(args);
   // THE BACKSTOP (kogaki#811, the Packet architecture). Render-within supplies the Packet;
   // this catches what render-within structurally cannot see — a Packet deleted
@@ -405,7 +405,7 @@ function cmdFigure(args) {
         `A figure enters at composition, on the Brief, and never here`,
     );
   }
-  const ws = workspaceFor(args, brief.slug);
+  const ws = workspaceFor(args, brief);
   const lang = langOf(args);
   // THE PROSE FIRST, AND THE REFUSAL SAYS WHY. The record's caption is stated
   // in what the reader holds after reading this Leg, and its elements are
@@ -504,7 +504,7 @@ function cmdFigure(args) {
 
 function cmdEmit(args) {
   const brief = loadBrief(args);
-  const ws = workspaceFor(args, brief.slug);
+  const ws = workspaceFor(args, brief);
   const lang = langOf(args);
   const { body, missing, ranges, figureRanges, figures, figureErrors } = assembleBody(brief, ws, lang);
   if (missing.length) {

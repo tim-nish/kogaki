@@ -19,7 +19,8 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
-import { planFolder, planPathOf } from "../document-plan/place.mjs";
+import { planPathOf } from "../document-plan/place.mjs";
+import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 import { unitTexts } from "../unit-address.mjs";
 
@@ -623,7 +624,7 @@ export function renderPlanPage({ name, plan, top, records, served = null }) {
 }
 
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
-// that path, and its RS files at `<root>/rs/`, the page written under `<root>/runs/brief-plan-playground/plan-<number>/`
+// that path, and its RS files at `<root>/rs/`, the page written in `page/` of the plan's folder under `<root>/runs/`
 // and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
 // through the gateway for each card's Units part; no model is called.
 function showPlanMain(planPath) {
@@ -656,11 +657,16 @@ function showPlanMain(planPath) {
     process.stderr.write(`sheet: ${unheld}\n`);
     process.exit(1);
   }
+  const runs = planRunsDir(abs);
+  if (runs.error) {
+    process.stderr.write(`sheet: ${runs.error}\n`);
+    process.exit(1);
+  }
   // THE UNITS THE RS FILES CITE, read whole in one read for each Kind; a failed read is drawn on the page, never a stop.
   const addresses = [...new Set(read.plan.order.flatMap((rs) => citesOf(records.get(rs).record).map(addressOf)))];
   const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
   const html = renderPlanPage({ name, plan: read.plan, top: read.top, records, served });
-  const home = join(root, "runs", "brief-plan-playground", `plan-${planFolder(name).number}`);
+  const home = planPageDir(runs.dir);
   mkdirSync(home, { recursive: true });
   const out = join(home, "sheet.html");
   writeFileSync(out, html);

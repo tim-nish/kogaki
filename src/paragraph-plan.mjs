@@ -27,7 +27,7 @@
 //       SPEC-draft-pipeline
 //
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   PARAGRAPH_PLAN_FILE,
@@ -40,10 +40,10 @@ import {
 } from "./compose.mjs";
 import { relFromRepo } from "./workflow/run-record.mjs";
 import { jobHeartbeatMs, readReaderPathJob, readerPathJobPath } from "./workflow/detached-job.mjs";
-import { planFolder, planPathOf } from "./document-plan/place.mjs";
 import { readAdoptedBrief } from "./paragraph-plan/brief.mjs";
 import { finishParagraphPlan, jobStatusLines } from "./paragraph-plan/job-end.mjs";
 import {
+  latestPlanRunDir,
   latestRunDir,
   slugOf,
   startParagraphPlan,
@@ -91,10 +91,10 @@ function sleepSync(ms) {
 function runDirFor(args, { briefPath, planPath }) {
   if (typeof args["run-dir"] === "string" && args["run-dir"] !== "") return resolve(args["run-dir"]);
   if (planPath) {
-    const named = planPathOf(planPath);
-    if (named.error) fail(named.error);
+    const latest = latestPlanRunDir(planPath);
+    if (latest.error) fail(latest.error);
     return (
-      latestRunDir(`plan-${planFolder(basename(dirname(named.path))).number}`) ||
+      latest.dir ||
       fail(
         `no ParagraphPlan job has been started for the DocumentPlan at ${planPath} — run \`node src/paragraph-plan.mjs start --document-plan ${planPath}\`.`,
       )
