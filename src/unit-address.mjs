@@ -103,7 +103,7 @@ export function readUnits(addresses, { soft = false, pkg } = {}) {
   }
   const lines = [];
   for (const [kind, named] of byKind) {
-    const args = ["--kind", kind, "--full", ...named, "--include-exited"];
+    const args = ["--kind", kind, "--full", ...named, "--include-superseded-and-retired"];
     if (pkg) args.push("--package", pkg);
     const r = consultQuery(args, { soft });
     if (!r.ok) return { ok: false, reason: r.reason };

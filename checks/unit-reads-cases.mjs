@@ -24,7 +24,7 @@ const { strandsFromReads } = await imp("src/workflow/strands.mjs");
 const { citedAddress, judgeCites, servedByAddress } = await imp("src/cite-check.mjs");
 const { journeyTextFromSurvey, journeysServed } = await imp("src/draft/journeys.mjs");
 
-// What `consult-query --kind <kind> --full <address>... --include-exited` prints, one read per Kind.
+// What `consult-query --kind <kind> --full <address>... --include-superseded-and-retired` prints, one read per Kind.
 const LESSONS = [
   "denominator: Package holds 3 lessons (3 standing, 0 not standing); query '' matched 3 hits; returning 2",
   "",
