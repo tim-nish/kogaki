@@ -1,5 +1,7 @@
 // THE READBACK AND THE SAMPLE OF EACH PART (kogaki#1882): what one call says the plan tells the Writer to do in each part,
-// and the one sentence it would write there. The answer is shown on the Trial's sheet and never handed to the Writer.
+// and the one sentence it would write there. The answer is never handed to the Writer. Two callers share these pieces:
+// the short Trial of the Structure-Mapping Playground, which shows the answer on its sheet, and `section` of /draft
+// over a DocumentPlan (src/draft/packet-debug.mjs), which writes it beside the Leg's Packet.
 import { renderPromptFile } from "../prompt-file.mjs";
 
 export const READBACK_STAGE = "readback";

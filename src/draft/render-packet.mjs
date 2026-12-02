@@ -242,6 +242,62 @@ export function renderPacket({
 // in what they write or what they record.
 export function renderAndStorePacket(brief, id, args, ws) {
   const lang = langOf(args);
+  const r = renderLegPacket(brief, id, args, ws);
+  if (r.error) return { error: r.error };
+  const packetText = r.packet;
+
+  // RETENTION: stored EXACTLY AS SERVED, overwritten on re-render, with the
+  // path and sha announced beside the Section it will produce.
+  //
+  // THE PATH IS `runs/draft/<slug>/packets/` (kogaki#750, landed). #749 ruled
+  // this destination and could not write it — there was no runs/ tree, and
+  // minting one as a side effect of the Packet command would have built #750's
+  // design at a seat that had no license for it. The expression is UNCHANGED:
+  // the Packet has always joined the run record, the snapshots and the sections
+  // in the workspace, and it is the WORKSPACE that moved. The debt is
+  // discharged by the lane's default resolving there, not by a second path
+  // expression here — a relocation that also re-routes its consumers changes
+  // two things and can only be half-verified.
+  const dir = packetsDir(ws, lang);
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, `${id}.md`);
+  writeFileSync(out, packetText);
+  const sha = sha256(packetText);
+
+  // RECORDED IN THE RUN RECORD, not only printed (PR #780 round 1): #749 rules
+  // "path+sha recorded in the run record beside the Section it produced".
+  // MERGED rather than overwritten: run.json holds the run's identity from
+  // `resolve`, so the entry joins it under its leg id. A missing or unreadable
+  // run.json warns rather than failing the render, as the snapshot path does.
+  const runFile = join(ws, "run.json");
+  try {
+    let rec = {};
+    if (existsSync(runFile)) rec = JSON.parse(readFileSync(runFile, "utf8"));
+    const key = packetsRecordKey(lang);
+    // The plan the Packet was rendered from rides beside its own hash (kogaki#1645).
+    rec[key] = {
+      ...(rec[key] || {}),
+      [id]: {
+        path: out,
+        sha256: sha,
+        plan_sha256: brief.paragraphPlan?.sha256 ?? null,
+      },
+    };
+    writeFileSync(runFile, JSON.stringify(rec, null, 2) + "\n");
+  } catch (e) {
+    process.stderr.write(
+      `draft: the packet's path and sha were not recorded in ${runFile} (${e.message}) — the Packet itself is written and printed; the record is the trace, and the trace never gates the write it traces\n`,
+    );
+  }
+
+  return { packet: packetText, out, sha };
+}
+
+// THE RENDER ALONE, nothing stored: `{ packet, values }`, the Packet's text and the values it was rendered with, or
+// `{ error }`. `renderAndStorePacket` stores what this returns, and the Readback of a Leg (src/draft/packet-debug.mjs)
+// renders its own input with the same values.
+export function renderLegPacket(brief, id, args, ws) {
+  const lang = langOf(args);
   const leg = brief.legs.find((s) => s.leg_id === id);
   if (!leg)
     return {
@@ -310,51 +366,5 @@ export function renderAndStorePacket(brief, id, args, ws) {
     languageBlock,
   });
   if (r.error) return { error: r.error };
-  const packetText = r.packet;
-
-  // RETENTION: stored EXACTLY AS SERVED, overwritten on re-render, with the
-  // path and sha announced beside the Section it will produce.
-  //
-  // THE PATH IS `runs/draft/<slug>/packets/` (kogaki#750, landed). #749 ruled
-  // this destination and could not write it — there was no runs/ tree, and
-  // minting one as a side effect of the Packet command would have built #750's
-  // design at a seat that had no license for it. The expression is UNCHANGED:
-  // the Packet has always joined the run record, the snapshots and the sections
-  // in the workspace, and it is the WORKSPACE that moved. The debt is
-  // discharged by the lane's default resolving there, not by a second path
-  // expression here — a relocation that also re-routes its consumers changes
-  // two things and can only be half-verified.
-  const dir = packetsDir(ws, lang);
-  mkdirSync(dir, { recursive: true });
-  const out = join(dir, `${id}.md`);
-  writeFileSync(out, packetText);
-  const sha = sha256(packetText);
-
-  // RECORDED IN THE RUN RECORD, not only printed (PR #780 round 1): #749 rules
-  // "path+sha recorded in the run record beside the Section it produced".
-  // MERGED rather than overwritten: run.json holds the run's identity from
-  // `resolve`, so the entry joins it under its leg id. A missing or unreadable
-  // run.json warns rather than failing the render, as the snapshot path does.
-  const runFile = join(ws, "run.json");
-  try {
-    let rec = {};
-    if (existsSync(runFile)) rec = JSON.parse(readFileSync(runFile, "utf8"));
-    const key = packetsRecordKey(lang);
-    // The plan the Packet was rendered from rides beside its own hash (kogaki#1645).
-    rec[key] = {
-      ...(rec[key] || {}),
-      [id]: {
-        path: out,
-        sha256: sha,
-        plan_sha256: brief.paragraphPlan?.sha256 ?? null,
-      },
-    };
-    writeFileSync(runFile, JSON.stringify(rec, null, 2) + "\n");
-  } catch (e) {
-    process.stderr.write(
-      `draft: the packet's path and sha were not recorded in ${runFile} (${e.message}) — the Packet itself is written and printed; the record is the trace, and the trace never gates the write it traces\n`,
-    );
-  }
-
-  return { packet: packetText, out, sha };
+  return { packet: r.packet, values: r.values };
 }

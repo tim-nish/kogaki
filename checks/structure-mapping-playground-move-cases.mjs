@@ -41,7 +41,7 @@ const { legRecord, writeBriefFiles } = await imp("src/compose.mjs");
 const { stringifyYaml, parseYaml } = await imp("src/yaml.mjs");
 const { legStructureOf, readBriefLeg } = await imp("src/structure-mapping-playground/move-structure.mjs");
 const { legRows } = await imp("src/structure-mapping/arguments.mjs");
-const { debugRecord } = await imp("src/structure-mapping-playground/readback.mjs");
+const { debugRecord } = await imp("src/draft/readback.mjs");
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const root = mkdtempSync(join(tmpdir(), "structure-mapping-playground-move-"));
 const trials = join(repo, "runs", "structure-mapping-playground");

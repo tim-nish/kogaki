@@ -158,13 +158,14 @@ export function readParagraphPlanOfPlan(read, n = null) {
 // THE MOVE EACH LEG WAS FITTED TO, written for a person who reviews the article: the file
 // `paragraph-plan-<n>.moves.yaml` beside `paragraph-plan-<n>.yaml`. Its record is `version` "1", `paragraph_plan` (the
 // hash of that ParagraphPlan file's text) and `legs`, one per RS in the plan's order: `leg_id` and, where a Move was
-// fitted, `move`, `met` and `compared`. /draft reads the ParagraphPlan file alone, so no Packet is built from this one.
+// fitted, `move`, `met` and `compared`. A Packet is built from the ParagraphPlan file alone; `section` of /draft
+// copies the Move's id from this one into the debugging file of a Leg's Packet (src/draft/packet-debug.mjs).
 const MOVES_KEYS = ["version", "paragraph_plan", "legs"];
 const MOVES_HEADER = [
   "The Move each Leg of the ParagraphPlan file beside this one was fitted to, for a person's reading: under every RS",
   "of the DocumentPlan, in its order, the Move's id, and how many of the Edges compared the Leg's sentences met. A Leg",
   "fitted to no Move carries its id alone. /paragraph-plan writes it with the ParagraphPlan file and names that file's",
-  "hash. /draft does not read it.",
+  "hash. No Packet is built from it.",
 ].join(" ");
 
 export const paragraphPlanMovesPathOfPlan = (read, n) => join(read.folder, paragraphPlanMovesFile(n));

@@ -2,7 +2,13 @@
 // one Leg for each RS in the plan's order, the article's title what the top Nucleus was read from. No Base is read.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { planSlug, readParagraphPlanOfPlan, readPlanLegs, structureOfRs } from "../document-plan/legs.mjs";
+import {
+  planSlug,
+  readMovesOfPlan,
+  readParagraphPlanOfPlan,
+  readPlanLegs,
+  structureOfRs,
+} from "../document-plan/legs.mjs";
 import { draftFile } from "../document-plan/place.mjs";
 import { nameOf } from "../rs/file.mjs";
 import { NO_SURVEY_PIN, sha256 } from "./brief-reader.mjs";
@@ -25,6 +31,9 @@ export function draftStructureOfRs(record) {
 // rendered from, and the Segments the ParagraphPlan file gives it. The ParagraphPlan is the one numbered
 // `paragraphPlan` or, with no number, the highest in the plan's folder; `draftPath(lang)` is `draft-<n>.md` in that
 // folder, `n` the ParagraphPlan's number, and the run's workspace is named by the plan's number and `n`.
+// `moveOf(legId)` reads the Move file beside the ParagraphPlan when it is called, for the debugging file of a Leg's
+// Packet alone (src/draft/packet-debug.mjs): `{ move }`, the Move's id, or `{ move: null, why }`. No Packet is
+// rendered from it, and a Move file that is absent or cannot be read stops nothing.
 export function readPlanAsBrief(planPath, paragraphPlan = null) {
   const read = readPlanLegs(planPath);
   if (read.error) return { error: read.error };
@@ -58,5 +67,17 @@ export function readPlanAsBrief(planPath, paragraphPlan = null) {
     record: {},
     paragraphPlan: { path: made.path, sha256: sha256(readFileSync(made.path, "utf8")) },
     draftPath: (lang) => join(read.folder, draftFile(made.number, lang)),
+    moveOf: (legId) => {
+      let fitted;
+      try {
+        fitted = readMovesOfPlan(read, made.number);
+      } catch (e) {
+        return { move: null, why: `the Move file cannot be read (${e.message})` };
+      }
+      if (fitted.absent) return { move: null, why: `${fitted.absent} does not exist` };
+      if (fitted.error) return { move: null, why: fitted.error };
+      const m = fitted.moves.get(legId);
+      return m ? { move: m.move } : { move: null, why: "the Move file names no Move for this Leg" };
+    },
   };
 }
