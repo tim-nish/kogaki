@@ -2,6 +2,7 @@
 // file read (kogaki#1989), the headline read from a Unit's text, and the read of Units by their address through the
 // kit's consult-query (kogaki#1999, kogaki#2013). A further Kind is one edit here.
 
+import { readFileSync } from "node:fs";
 import { consultQuery } from "./workflow/run-record.mjs";
 
 // The Kinds whose text is read.
@@ -129,4 +130,43 @@ export function servedUnit(address, pkg) {
   const r = readUnits([address], { pkg });
   const unit = r.units.get(address);
   return unit ? servedLine(kindOfAddress(address), unit) : null;
+}
+
+// THE WHOLE TEXT OF UNITS FOR A PERSON'S READING, each as the gateway serves it now (the DocumentPlan's page):
+// `{ ok: true, units }`, `units` a Map from an address to `{ hash, gloss, text }` that holds no entry for an address
+// the gateway does not serve, or `{ ok: false, reason }` where the read failed. `KOGAKI_RS_UNITS` names a file that
+// replaces the gateway FOR FIXTURES ONLY: an object from an address to `{ cite, text }`, as src/rs.mjs reads it.
+/** @param {string[]} addresses */
+export function unitTexts(addresses) {
+  const file = process.env.KOGAKI_RS_UNITS;
+  if (file) {
+    let held;
+    try {
+      held = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      return { ok: false, reason: e.message };
+    }
+    const hashOf = (cite) => String(cite ?? "").split("@")[1] ?? null;
+    return {
+      ok: true,
+      units: new Map(
+        addresses
+          .filter((a) => Object.hasOwn(held, a))
+          .map((a) => [a, { hash: hashOf(held[a].cite), gloss: null, text: String(held[a].text ?? "") }]),
+      ),
+    };
+  }
+  const r = readUnits(addresses, { soft: true });
+  if (!r.ok) return { ok: false, reason: r.reason };
+  return {
+    ok: true,
+    units: new Map(
+      addresses
+        .filter((a) => r.units.has(a))
+        .map((a) => {
+          const unit = r.units.get(a);
+          return [a, { hash: unit.hash, gloss: unit.gloss, text: unit.text.join("\n") }];
+        }),
+    ),
+  };
 }

@@ -935,7 +935,7 @@ ok(!existsSync(nHome) && !existsSync(join(nRoot, "out-bad")), "(n) a refused sat
 
 // (o) a DocumentPlan's page (kogaki#1977, kogaki#1982): `show --plan` over three RS files, `b` as evidence to `a` and `c`
 // as background to `b`, `b` read from a statement and `a` and `c` from Units, one shared Role `reader` holding `a:r_1`
-// and `b:r_1`, with a model binary that fails.
+// and `b:r_1`, with a model binary that fails and the gateway replaced by a file of Units (case (q)).
 const { PLAN_PARTS, TOP_NUCLEUS, SHARED_COLOURS } = await load("src/brief-plan-playground/sheet.mjs");
 const oRoot = join(root, "plan");
 mkdirSync(join(oRoot, "rs"), { recursive: true });
@@ -1035,17 +1035,37 @@ const oPlanOf = (order, shared) =>
   });
 const oFailing = join(root, "failing.sh");
 writeFileSync(oFailing, "#!/bin/sh\necho called >&2\nexit 3\n", { mode: 0o755 });
-const oRun = (args) =>
+// The Units the gateway is replaced by: both Units `a` was read from and the one `c` was, the last at another hash than
+// its file cites, and the first of the two `b` rests on; `walk_lesson` is served by none.
+const oUnitText = "# Scope\n\nA check <b>looks</b> where it is told & nowhere else.";
+const oMovedHash = "c".repeat(64);
+const oUnits = join(root, "plan-units.json");
+writeFileSync(
+  oUnits,
+  JSON.stringify({
+    "coding::lesson/walker_skips": { cite: oCite("walker_skips"), text: "A walker skips a file. It says nothing." },
+    "coding::lesson/team_reads_green": { cite: oCite("team_reads_green"), text: "A team reads green as whole." },
+    "coding::lesson/suite_budget": { cite: `coding::lesson/suite_budget@${oMovedHash}`, text: "A suite has a budget." },
+    "coding::lesson/scope_lesson": { cite: oCite("scope_lesson"), text: oUnitText },
+  }),
+);
+const oRun = (args, env = {}) =>
   spawnSync(process.execPath, ["src/brief-plan-playground/sheet.mjs", ...args], {
     encoding: "utf8",
-    env: { ...process.env, KOGAKI_JUDGE_CLI: oFailing, KOGAKI_PLANS_DIR: join(oRoot, "plans") },
+    env: {
+      ...process.env,
+      KOGAKI_JUDGE_CLI: oFailing,
+      KOGAKI_PLANS_DIR: join(oRoot, "plans"),
+      KOGAKI_RS_UNITS: oUnits,
+      ...env,
+    },
     timeout: 60000,
   });
 const oHome = join(oRoot, "runs", "brief-plan-playground", "plan-001");
-const oShow = (shared) => {
+const oShow = (shared, env = {}) => {
   rmSync(oHome, { recursive: true, force: true });
   writeFileSync(oPlan, oPlanOf(["a", "b", "c"], shared));
-  const r = oRun(["show", "--plan", oPlan]);
+  const r = oRun(["show", "--plan", oPlan], env);
   const page = existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "";
   return { r, page };
 };
@@ -1301,6 +1321,90 @@ ok(
     `(p) with a ParagraphPlan file in the plan's folder the page is not the page drawn with none, or it carries Segments: ${p.stderr}`,
   );
   rmSync(pFile);
+}
+
+// (q) THE UNITS AN RS FILE RESTS ON, EACH WITH ITS TEXT: under "Read from" a card's Units part holds, for each cite of
+// the file, the Unit's text as the gateway serves it now, folded under the cite; a Unit served at another hash says
+// so, a cite the gateway serves no Unit for and a read that failed leave the page drawn and say so under the cite, and
+// a file resting on no Unit says that in one line. The "Read from" table above the part is what it was.
+{
+  const { NO_UNITS_LINE, UNIT_AS_CITED_LINE, UNIT_NOT_SERVED_LINE, unitMovedLine, unitsNotReadLine } = await load(
+    "src/brief-plan-playground/sheet.mjs",
+  );
+  const qEsc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const qH4 = (card) => [...card.matchAll(/<h4>([^<]*)<\/h4>/g)].map((m) => m[1]);
+  // A card's Units part: from its heading to the graph below it.
+  const qUnitsPart = (card) => {
+    const at = card.indexOf("<h4>Units</h4>");
+    return at < 0 ? "" : card.slice(at, card.indexOf('<div class="diagram">', at));
+  };
+  const qFolded = (part) =>
+    [...part.matchAll(/<details class="unit"><summary>([^<]*)<\/summary>([\s\S]*?)<\/details>/g)].map((m) => ({
+      cite: m[1],
+      note: (m[2].match(/<p class="muted">([^<]*)<\/p>/) || [])[1],
+      text: oUnesc((m[2].match(/<div class="unit-text">([\s\S]*?)<\/div>/) || [])[1] ?? ""),
+    }));
+  const qB = qUnitsPart(oCardB);
+  ok(
+    isDeepStrictEqual(qH4(oCardB), ["Read from", "Units", "Roles", "Relations"]) &&
+      isDeepStrictEqual(qFolded(qB), [{ cite: oCite("scope_lesson"), note: UNIT_AS_CITED_LINE, text: oUnitText }]) &&
+      qB.includes(qEsc(oUnitText)) &&
+      !qB.includes("<pre>") &&
+      !/<details class="unit" open/.test(qB),
+    `(q) the card of b does not hold under Units the text of scope_lesson, folded under its cite and escaped: ${qB}`,
+  );
+  ok(
+    qB.includes(`<p class="line unit-address">${oCite("walk_lesson")}</p><p class="muted">${UNIT_NOT_SERVED_LINE}</p>`),
+    `(q) the cite of b that the gateway serves no Unit for does not stand unfolded saying so: ${qB}`,
+  );
+  const qReadFrom = (card) => oTables(card.slice(0, card.indexOf("<h4>Units</h4>")));
+  ok(
+    isDeepStrictEqual(
+      oRowsOf(qReadFrom(oCardB)[0] || "").map((r) => r.cells),
+      oB.rests_on.map((c) => [c]),
+    ) &&
+      isDeepStrictEqual(
+        oRowsOf(qReadFrom(oCard(oPage, "a"))[0] || "").map((r) => r.cells),
+        oA.sources.map((s) => [s.id, s.cite]),
+      ),
+    `(q) the Read from table of a card is not the cites it held before the Units part stood below it: ${JSON.stringify(qReadFrom(oCardB))}`,
+  );
+  ok(
+    isDeepStrictEqual(qFolded(qUnitsPart(oCard(oPage, "a"))), [
+      { cite: oCite("walker_skips"), note: UNIT_AS_CITED_LINE, text: "A walker skips a file. It says nothing." },
+      { cite: oCite("team_reads_green"), note: UNIT_AS_CITED_LINE, text: "A team reads green as whole." },
+    ]) &&
+      isDeepStrictEqual(qFolded(qUnitsPart(oCard(oPage, "c"))), [
+        { cite: oCite("suite_budget"), note: unitMovedLine(oMovedHash), text: "A suite has a budget." },
+      ]),
+    `(q) a card read from Units does not hold each Unit's text under its cite, c's saying the hash now served: ${qUnitsPart(oCard(oPage, "a"))} ${qUnitsPart(oCard(oPage, "c"))}`,
+  );
+  // A file resting on no Unit.
+  writeFileSync(join(oRoot, "rs", "b.yaml"), stringifyYaml({ ...oB, rests_on: [] }));
+  const { r: qNone, page: qNonePage } = oShow([oReader]);
+  ok(
+    qNone.status === 0 && qUnitsPart(oCard(qNonePage, "b")) === `<h4>Units</h4><p class="line">${NO_UNITS_LINE}</p>`,
+    `(q) the card of a file resting on no Unit does not say so in one line: ${qNone.stderr} ${qUnitsPart(oCard(qNonePage, "b"))}`,
+  );
+  writeFileSync(join(oRoot, "rs", "b.yaml"), stringifyYaml(oB));
+  // A read that failed: the page is drawn, every cite says why, and the two parts above the cards are what they were.
+  const { r: qDown, page: qDownPage } = oShow([oReader], { KOGAKI_RS_UNITS: join(root, "no-such-units.json") });
+  const qWhy = (qDownPage.match(/<p class="muted">(Its text could not be read: the read[^<]*)<\/p>/) || [])[1] || "";
+  ok(
+    qDown.status === 0 &&
+      qDown.stderr === "" &&
+      !qDownPage.includes('<details class="unit">') &&
+      oUnesc(qWhy).startsWith(unitsNotReadLine("").slice(0, -2)) &&
+      qWhy.includes("no-such-units.json") &&
+      ["a", "b", "c"].every((n) => {
+        const part = qUnitsPart(oCard(qDownPage, n));
+        const cites = n === "b" ? oB.rests_on : (n === "a" ? oA : oC).sources.map((s) => s.cite);
+        return cites.every((c) => part.includes(`<p class="line unit-address">${c}</p><p class="muted">${qWhy}</p>`));
+      }) &&
+      oPartOf(qDownPage, "ReaderPath") === oPart("ReaderPath") &&
+      oPartOf(qDownPage, "Shared Roles") === oPart("Shared Roles"),
+    `(q) with the read of the Units failing the page is not drawn with each cite saying why: ${qDown.status} ${qDown.stderr} ${qWhy}`,
+  );
 }
 
 rmSync(root, { recursive: true, force: true });
