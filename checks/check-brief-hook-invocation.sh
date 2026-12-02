@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The Brief executor's invocation boundary and the Brief gate's interval
 # (kogaki#1116 acceptance item 5, kogaki#1314, kogaki#1740), held in the
-# Brief's own check since kogaki#1741: the Terrain check carries Terrain's
-# cases, this one the Brief's, and both drive the one lane-neutral deny
+# Brief's own check since kogaki#1741, and it drives the one lane-neutral deny
 # (`.claude/hooks/gate-executor-invocation.py`) and open-gate hook
 # (`.claude/hooks/gate-open-gate.py`) through checks/fixtures/executor-deny/.
 #
@@ -54,20 +53,6 @@ sys.exit(0 if ok else 1)
 '
 then pass; else
   bad ".claude/settings.json does not register gate-open-gate.py at PreToolUse * and Stop and gate-executor-invocation.py at PreToolUse Bash — a Brief gate's interval or its executor's deny has no registration (kogaki#1741)"
-fi
-
-# ---- THE OLD PATHS DELEGATE (PR #1744 round 1). A session started before the
-# rename runs the hook paths it loaded, so each old path must reach the new hook
-# and return its verdict, or every tool call in that session is refused.
-shim_out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"node src/brief.mjs start"}}' \
-  | "$PY" .claude/hooks/gate-terrain-executor.py 2>&1)
-if printf '%s' "$shim_out" | grep -q '"permissionDecision": "deny"'; then pass; else
-  bad "the old path .claude/hooks/gate-terrain-executor.py does not return the new hook's deny: ${shim_out:-(silent)}"
-fi
-shim_out=$(printf '%s' '{"hook_event_name":"PreToolUse","session_id":"s-shim","tool_name":"Read","tool_input":{}}' \
-  | KOGAKI_OPEN_GATES="$(mktemp -d)" "$PY" .claude/hooks/gate-open-terrain-gate.py PreToolUse 2>&1; echo "exit=$?")
-if [ "$shim_out" = "exit=0" ]; then pass; else
-  bad "the old path .claude/hooks/gate-open-terrain-gate.py does not run the new hook cleanly with no gate open: $shim_out"
 fi
 
 # ---- THE DENY FIRES ON THE BRIEF EXECUTOR, AND ADMITS ITS STATUS VERBS.
@@ -167,16 +152,9 @@ if grep -q "^CAPTURE_SUFFIX = \"$CAPSUF\"$" "$ADVANCE"; then pass; else
   bad "$ADVANCE's CAPTURE_SUFFIX does not equal src/gate-schema.json's capture.suffix ($CAPSUF)"
 fi
 
-# ---- A BRIEF RUN SPAWNS NO TERRAIN PROCESS (kogaki#1741). The Detached Job's
-# supervisor is the shared entry point, and no code the Brief flow loads spells
-# a path to Terrain's entry point as a string it could spawn.
+# ---- THE BRIEF JOB'S SUPERVISOR IS THE SHARED ENTRY POINT (kogaki#1741).
 if grep -qF 'join(REPO, "src", "workflow", "job-supervise.mjs")' src/workflow/detached-job.mjs; then pass; else
   bad "src/workflow/detached-job.mjs does not spawn src/workflow/job-supervise.mjs — a Brief compose job's supervisor is not the shared entry point (kogaki#1741)"
-fi
-if git grep -q -E '"(src/)?terrain\.mjs"|"src", "terrain\.mjs"' -- src/workflow src/brief src/brief.mjs; then
-  bad "code the Brief flow loads spells a path to src/terrain.mjs: $(git grep -n -E '"(src/)?terrain\.mjs"|"src", "terrain\.mjs"' -- src/workflow src/brief src/brief.mjs | head -3)"
-else
-  pass
 fi
 
 # ---- THE BRIEF GATE'S INTERVAL (kogaki#1740), held by the lane-neutral open-gate hook.

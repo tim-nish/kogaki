@@ -211,7 +211,7 @@ export function readerTargetCase(legs, legId) {
 // the set it is not in, and say where growing the set belongs.
 export function foreignStrandRefusal(id, strands) {
   const set = strands.map((s) => s.id).join(", ");
-  return `${id} is not in this Brief's settled set (${set}) — the set closed at mint; growing it is an owner act routed back through Terrain, never a /draft fetch (SPEC-draft-command, the Leg and the Move it binds)`;
+  return `${id} is not in this Brief's settled set (${set}) — the set closed at mint; growing it is an owner act taken by starting a new Brief, never a /draft fetch (SPEC-draft-command, the Leg and the Move it binds)`;
 }
 
 // Scan LLM-authored prose for Strand tokens outside the closed set (AC2's

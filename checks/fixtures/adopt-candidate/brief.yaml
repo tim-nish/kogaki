@@ -4,7 +4,7 @@
 
 slug: check-adopt-candidate-fixture
 compose_path: audiences/fixture.md
-# The Strand set is closed at mint. Adding a Strand is your act, taken by going back through Terrain; a Brief never
+# The Strand set is closed at mint. Adding a Strand is your act, taken by starting a new Brief with it; a Brief never
 # reaches for material on its own.
 strands:
   - id: L1

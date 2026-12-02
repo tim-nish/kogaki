@@ -1,7 +1,7 @@
-# Sourced by checks/check-terrain-hook-invocation.sh and
-# checks/check-brief-hook-invocation.sh (kogaki#1741): the one driver both
-# lanes' deny cases run through, so the two checks cannot drift on how a
-# verdict is read. The sourcing check sets PY, DENY and the pass/bad helpers.
+# Sourced by checks/check-brief-hook-invocation.sh (kogaki#1741): the one
+# driver the Brief lane's deny cases run through, so every case reads a
+# verdict the same way.
+# The sourcing check sets PY, DENY and the pass/bad helpers.
 #
 # ONE PYTHON PROCESS DRIVES EVERY VERDICT (kogaki#1425). It loads the hook once
 # and hands its `main` one payload per command, read NUL-terminated from this

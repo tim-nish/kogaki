@@ -479,7 +479,7 @@ export function thesisGate(candidates, strands) {
       {
         id: "back-to-terrain",
         label:
-          "The settled set is what should change — go back through Terrain and re-settle; no Brief is started and nothing is written (a Brief never fetches)",
+          "The settled set is what should change — start again with another set of Lessons; no Brief is started and nothing is written (a Brief never fetches)",
         negates_premise: true,
       },
     ],
@@ -561,7 +561,7 @@ export function cmdEnter(args) {
 export function thesisFreeTextRefusal(gateId) {
   return (
     `the answer at the ${gateId} gate is typed text, not one of its options. The Thesis is chosen among the ` +
-    "composed candidates, or the settled set is changed through Terrain (back-to-terrain). Nothing was written; " +
+    "composed candidates, or the settled set is changed by starting again with another set of Lessons (back-to-terrain). Nothing was written; " +
     "the gate is offered again."
   );
 }
@@ -623,8 +623,8 @@ export function cmdAdopt(args) {
 
   if (verdict.option === "back-to-terrain") {
     fail(
-      "the owner ruled the settled set is what should change — route back " +
-        "through Terrain. No Brief is started (the durable home and the entry point: never a Brief fetch).",
+      "the owner ruled the settled set is what should change — start again with another set " +
+        "of Lessons. No Brief is started (the durable home and the entry point: never a Brief fetch).",
     );
   }
   // THE GATE OFFERS NO FREE TEXT (kogaki#1749).

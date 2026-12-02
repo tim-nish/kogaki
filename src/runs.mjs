@@ -65,22 +65,9 @@ export const RUNS_ROOT = join(REPO, "runs");
 // The closed lane set. A lane outside it refuses BY NAME rather than minting a
 // directory: `runs/` is enumerated by a human, and a typo that silently
 // creates `runs/terain/` produces a lane nothing prunes.
-export const LANES = Object.freeze(["terrain", "brief", "draft", "review", "move-extraction-playground"]);
+export const LANES = Object.freeze(["brief", "draft", "review", "move-extraction-playground"]);
 
-// Entries a lane's pruning never removes, by name. `runs/terrain/reports/` is
-// the report RECORD store, and its home is stable because identity and
-// idempotence are carried by the machine record ALONE — the owner rendering is
-// a fixed human name overwritten on every pull, and the machine record is
-// identity-named, which is what identity-naming is for. Two runs matching on
-// the report identity are ONE report, which a timestamped-and-pruned directory
-// would make false by construction.
-// [implemented-against: SPEC-terrain "Location and naming", for the
-// machine-record-alone rule, and SPEC-terrain "Identity — the quadruple", for
-// what makes two runs the same report; copied 2026-09-06. The section numbers
-// this comment previously carried named only the first of the two.] It sits inside the lane rather
-// than beside it because the ruling names three lane directories and no fourth
-// sibling, so the exemption is stated here rather than the layout bent to
-// avoid stating it.
+// Entries a lane's pruning never removes, by name.
 // `runs/brief/entries/` holds the PRE-THESIS run records, which have no slug to
 // key on — the slug is what the thesis-determination gate decides — so they are
 // timestamped and one arrives per `brief enter`. They are exempt from the lane
@@ -91,7 +78,6 @@ export const LANES = Object.freeze(["terrain", "brief", "draft", "review", "move
 // command to re-run after an abandoned start — evict every Brief's snapshot
 // trace (PR #783 round 1, finding 3).
 const ALWAYS_EXEMPT = Object.freeze({
-  terrain: ["reports"],
   brief: ["entries"],
   draft: [],
   review: [],
@@ -176,10 +162,6 @@ function requireEntryName(entry) {
     refuse(`a run entry name must be a single path segment — got \`${entry}\``);
   }
   return entry;
-}
-
-export function terrainRunEntry(now = new Date()) {
-  return `terrain-${now.toISOString().replace(/[:.]/g, "-")}`;
 }
 
 // THE BOUND'S ONE READER (owner selection 2026-09-03 at the #750 pickup). Every

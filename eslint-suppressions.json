@@ -1,27 +1,4 @@
 {
-  "checks/terrain-control-cases.mjs": {
-    "no-regex-spaces": {
-      "count": 1
-    }
-  },
-  "checks/terrain-gate-cases.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "checks/terrain-neighborhood-cases.mjs": {
-    "no-regex-spaces": {
-      "count": 4
-    },
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "checks/terrain-survey-cases.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/assemble.mjs": {
     "no-unused-vars": {
       "count": 1
@@ -113,26 +90,6 @@
       "count": 3
     },
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/terrain/compose-input.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/terrain/cotags.mjs": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/terrain/report.mjs": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/terrain/subdivide.mjs": {
-    "no-unused-vars": {
       "count": 1
     }
   },

@@ -6,7 +6,7 @@ THE PACKET'S BLOCKS STAND IN `prompts/draft/_packet.prompt`, the shared passage
 this file and the Readback's prompt file both name. This file adds the Write
 block alone. What this comment says of any other block is said of that passage.
 
-Runtime-read, like src/report-format.json and src/terrain-workflow.json — `draft.mjs
+Runtime-read, like src/report-format.json — `draft.mjs
 packet` fills the {{...}} slots and prints the result, and the printed result is
 the model's ENTIRE input for realizing one LEG. Nothing outside it is read.
 

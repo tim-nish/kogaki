@@ -146,7 +146,6 @@ const LEGS = structureLegs(STRUCTURE, CLAIMS);
   if (table.states.some((x) => x.id === "judge_specialization")) fails.push("(aj) src/brief-workflow.json still declares a judge_specialization state");
   const hasEffort = (v) => v && typeof v === "object" && (Array.isArray(v) ? v.some(hasEffort) : ("effort" in v || Object.values(v).some(hasEffort)));
   if (hasEffort(table)) fails.push("(aj) src/brief-workflow.json still carries an `effort` field");
-  if (hasEffort(JSON.parse(readFileSync("src/terrain-workflow.json", "utf8")))) fails.push("(aj) src/terrain-workflow.json still carries an `effort` field");
 }
 
 // (ak) the lines above the Candidate question: nothing with nothing excluded, and one plain line for a review left unfinished.

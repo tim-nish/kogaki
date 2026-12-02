@@ -156,7 +156,7 @@ function everyClaim(state, st) {
   if (missing.length) {
     fail(
       `${st.id}: the settled Strand${missing.length === 1 ? "" : "s"} ${missing.join(", ")} carr${missing.length === 1 ? "ies" : "y"} no served claim, ` +
-        "and the structure is read from every settled Strand's claim (kogaki#1768). Re-settle the set through Terrain. Nothing was written.",
+        "and the structure is read from every settled Strand's claim (kogaki#1768). Start again with another set of Lessons. Nothing was written.",
     );
   }
   return claims;
@@ -373,7 +373,7 @@ export const STATE_WORK = {
     if (!connected.length) {
       writeFileSync(runState, JSON.stringify(state, null, 2) + "\n");
       fail(
-        `${st.id}: no Thesis can be offered — ${unconnectedLines(unconnected).join(" ")} Go back through Terrain and re-settle the set; nothing was written under theses/.`,
+        `${st.id}: no Thesis can be offered — ${unconnectedLines(unconnected).join(" ")} Start again with another set of Lessons; nothing was written under theses/.`,
       );
     }
     const multi = connected.filter((k) => k.top.length > 1);

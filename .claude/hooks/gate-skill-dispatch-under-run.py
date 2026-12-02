@@ -63,12 +63,11 @@ import re
 import sys
 from pathlib import Path
 
-# THE SAME TWO LANES `gate-executor-invocation.py` NAMES, because both open a gate
+# THE SAME LANE `gate-executor-invocation.py` NAMES, because it opens a gate
 # interval through `gate-open-gate.py`'s pointer mechanism. Keyed by
 # skill name (the `Skill` tool's own `tool_input.skill`), not by executor
 # filename -- this hook fires before any executor is reached.
 SELF_GATING_SKILLS = {
-    "terrain": "Terrain",
     "brief": "Brief",
 }
 

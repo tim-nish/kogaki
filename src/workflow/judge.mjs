@@ -1,5 +1,4 @@
-// The workflow engine — the judge call: its binary, settings, limits and refusals, and the
-// composition input it reads.
+// The workflow engine — the judge call: its binary, settings, limits and refusals.
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
@@ -17,12 +16,10 @@ import {
   relFromRepo,
   softRefusals,
 } from "./run-record.mjs";
-import { NO_GLOSS_BODY } from "./strands.mjs";
 import { writeCallRecord, cliRecord, tableRecord } from "./call-record.mjs";
 import { judgeLimits } from "./judge/limits.mjs";
 import { recordJudgeInvocation } from "./judge/binary.mjs";
 import { judgePrompt } from "./judge/prompt.mjs";
-export { COHERENCE_LABELS, RESIDUAL_LABEL, subdivisionLimits } from "./judge/limits.mjs";
 export { JUDGE_INVOCATIONS, ensureJudgeBinary, resolveJudgeBinary } from "./judge/binary.mjs";
 export {
   INSTRUCTION_KEYS,
@@ -868,80 +865,6 @@ export async function judgedRecordPath(rec, st, table, args, flag, composeInput,
     return p;
   }
   return await invokeJudge(table, st, composeInput(), rec._dir, validate, rec);
-}
-
-// ---- COMPOSE-INPUT --------------------------------------------------------
-// compose-input — the BOUNDED input the claim and subdivision composers read (kogaki#163 lever 3;
-// SPEC.md, the rendering rule: "Tag-scoped and bounded — one shard pair per viewed tag").
-// The bound is structural: `material` is keyed by member id and `groups` carry ids only, so a
-// member in five groups appears ONCE; never add per-group copies of material.
-// The fetcher is INJECTED so a check can count served-material reads; the accounting block below
-// is an operator report and no check reads it (gloss/lessons/testing.md:131@12ba65dd).
-// It composes and judges NOTHING: claim wording stays the composer's, coherence the judge's.
-export const COMPOSITION_INPUT_BOUND =
-  "one tag-scoped served Gloss shard pair, fetched once for the run (SPEC.md, the rendering rule)";
-
-export function composeInput(record, tag, groups, fetchShard) {
-  const members = record.candidates.filter((c) => (c.tags || []).includes(tag));
-  // The journey shard is fetched only where a member carries a Journey — the
-  // same conditional `report` already applies. An unconditional second fetch
-  // would be a read taken for material no member has.
-  const anyJourney = members.some((c) => c.journey);
-  const lessonBodies = fetchShard("lessons");
-  const journeyBodies = anyJourney ? fetchShard("journeys") : new Map();
-
-  let abnormal = 0;
-  const material = [...members]
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .map((c) => {
-      const lg = lessonBodies.get(c.slug);
-      const jg = c.journey ? journeyBodies.get(c.slug) : null;
-      if (!lg) abnormal++;
-      if (c.journey && !jg) abnormal++;
-      return {
-        id: c.id,
-        cite: c.cite || null,
-        // Untruncated, exactly as the Full Report serves it: the composer judging a
-        // SubGroupClaim's coherence against its parent's is the reader semantic subdivision
-        // addresses, and a headline-only input would decide that verdict by
-        // what the bound withheld. A missing rendering is MARKED
-        // and never substituted (the rendering rule), at this layer as at every other.
-        gloss: lg ? lg.body : NO_GLOSS_BODY,
-        gloss_cite: lg ? lg.cite : null,
-        journey_gloss: c.journey ? (jg ? jg.body : NO_GLOSS_BODY) : null,
-        journey_cite: c.journey && jg ? jg.cite : null,
-      };
-    });
-
-  const placements = groups.reduce((n, g) => n + g.members.length, 0);
-  return {
-    kind: "composition-input",
-    tag,
-    pin: record.pin,
-    // THE COMPOSITION PIN (the open-questions section, v10, kogaki#212). The claim composer copies
-    // this into its claims artifact; `cotags` refuses claims whose members are not a SUBSET of it.
-    // It carries the served MEMBER SET, not a digest: a digest supports equality, not subset, and
-    // cannot name the offending members the refusal must name.
-    // (`consulted: product-lab@98195e0aef221aa82c47bb632324127745469f2e LESSONS.md:86`).
-    composition_pin: {
-      tag,
-      pin: record.pin,
-      groups: Object.fromEntries(groups.map((g) => [g.name, [...g.members]])),
-    },
-    bound: COMPOSITION_INPUT_BOUND,
-    // ids only. See the structural note above: this is the half that makes a
-    // per-group re-read unwritable rather than merely discouraged.
-    groups: groups.map((g) => ({ name: g.name, cotag: g.cotag, members: g.members })),
-    material,
-    // For the OPERATOR, not for the check. A self-reported number is not
-    // evidence of the property it reports.
-    accounting: {
-      shard_fetches: 1 + (anyJourney ? 1 : 0),
-      candidates: material.length,
-      placements,
-      abnormal,
-    },
-  };
 }
 
 // A JUDGMENT STATE'S BOUND, SPENT (kogaki#1172, item 3).

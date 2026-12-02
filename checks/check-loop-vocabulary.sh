@@ -27,26 +27,16 @@ const TERRAIN_PARAGRAPHS = ["**A refused response is RE-ASKED", "**The judgment 
 // [file, text]: a line of `file` holding `text` is read with `text` removed.
 const ALLOWED = [
   // The ordinary English verb and noun.
-  ["src/workflow/strands.mjs", "`not-attempted`"],
-  ["src/workflow/strands.mjs", '"not-attempted"'],
   ["src/render-figure.mjs", "deliberately not attempted here"],
   ["src/lint-ja.mjs", "nothing here attempts a general YAML grammar"],
   ["src/deps-registry.json", "BEFORE the regex attempt"],
   ["src/workflow/gate.mjs", "one per attempt,"],
-  ["checks/check-terrain-hook-invocation.sh", "A resumption attempt"],
-  ["checks/check-terrain-hook-invocation.sh", "a resumption attempt carried"],
-  ["checks/check-terrain-hook-invocation.sh", "attempt visible instead of silently dropped"],
   // Quoted historical notes.
   ["src/leg-schema.json", "a refusal that had already spent an attempt"],
   ["src/leg-schema.json", "its three attempts. Two runs on 2026-09-18"],
   // The names a run or a settings file written before the rename carries, read where the new name is absent.
   ["src/workflow/call-record.mjs", 'dir: "attempts"'], ["src/workflow/call-record.mjs", 'records: "attempt_records"'], ["src/workflow/call-record.mjs", 'firstCallS: "attempt_1_s"'], ["src/workflow/call-record.mjs", 'unitBound: "unit_attempts"'], ["src/workflow/call-record.mjs", 'count: "attempts"'], ["src/workflow/call-record.mjs", 'roundsFile: "attempts.json"'],
   ["src/workflow/judge.mjs", '"brief.unit_attempts": "brief.unit_rounds"'],
-  // The run history quoted in Terrain's judge note: the attempts of runs, never the loop's own names.
-  ["src/terrain-workflow.json", "two of three attempts exceeded it"],
-  ["src/terrain-workflow.json", "a first-attempt-clean advance cost"],
-  ["src/terrain-workflow.json", "all three licensed attempts"],
-  ["src/terrain-workflow.json", "three exhausted attempts"],
 ];
 
 const paragraphs = (text, openers) => text.split(/\n\s*\n/).filter((p) => openers.some((o) => p.trimStart().startsWith(o)));

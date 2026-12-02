@@ -1,5 +1,5 @@
 {
-  "about": "Kogaki's settings for non-coding operation (kogaki#1307). Change a value here and the next run uses it; no code change and no Issue are needed. Every key below is required: a run that needs a key this file does not carry refuses, naming the key. Terrain's own values still live in src/terrain-workflow.json.",
+  "about": "Kogaki's settings for non-coding operation (kogaki#1307). Change a value here and the next run uses it; no code change and no Issue are needed. Every key below is required: a run that needs a key this file does not carry refuses, naming the key.",
   "brief": {
     "call_limit_s": 900,
     "call_limit_s_means": "How long, in seconds, one call of a Brief job unit may run before it is stopped and asked again. A compose job unit makes two calls per Round (it composes one Candidate, then has its Move fit judged); a path-review unit makes one. A stopped call uses up one Round.",

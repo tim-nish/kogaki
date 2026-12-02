@@ -3,8 +3,8 @@
 # (kogaki#750, owner rulings 2026-09-01).
 #
 # A THIN INVOKER, HOLDING NO ASSERTIONS OF ITS OWN — the arrangement the
-# registered siblings check-terrain-runtime.sh and check-draft-runtime.sh use,
-# for the reason those state: the cases are functions of the module's own
+# registered sibling check-draft-runtime.sh uses,
+# for the reason it states: the cases are functions of the module's own
 # resolvers and pruner, in `checks/runs-cases.mjs` beside this member
 # (kogaki#1238; formerly `src/runs.mjs --self-test`).
 # Seam-free: every case builds its lane tree under its own scratch root, so the
@@ -18,19 +18,17 @@
 # case that the K+1th run's start removes exactly the oldest; that re-entering
 # an existing entry prunes nothing, which is what makes overwrite-in-place safe
 # for a lane keyed on a slug; that a lane never prunes another lane, asserted
-# on the other lane's TREE and not only on the return value; that
-# `runs/terrain/reports/` is exempt, with the control that the exemption is per
-# lane rather than a blanket on the name; the containment guard, reached
+# on the other lane's TREE and not only on the return value; the containment
+# guard, reached
 # directly because production names come from readdir and cannot express an
 # escape; that the bound's carrier fails loudly on a missing lane, a zero and a
 # non-integer; that the SHIPPED src/runs.json answers for EVERY lane in LANES; and
 # that `enterRun` prunes before it creates.
 #
 # WHY THIS MEMBER EXISTS RATHER THAN A WIDENING OF A LANE'S OWN MEMBER: the
-# bound is cross-lane and the module is shared by three runtimes, so folding it
-# into any one of them would put two contracts behind one removal signal — the
-# split check-terrain-runtime.sh's own record argues for, arriving from the
-# other direction. Each lane's own member carries the one thing that IS
+# bound is cross-lane and the module is shared by every lane, so folding it
+# into any one of them would put two contracts behind one removal signal. Each
+# lane's own member carries the one thing that IS
 # lane-local: that its default destination is that lane's directory.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -86,7 +84,7 @@ if [[ -n "$STRAY" ]]; then
   printf '  %s\n' $STRAY
   exit 1
 fi
-if ! git check-ignore -q runs/terrain/anything; then
+if ! git check-ignore -q runs/brief/anything; then
   echo "FAIL: runs/ content is not ignored — the next run would offer machine state to a commit"
   exit 1
 fi

@@ -84,7 +84,7 @@ function selfTest() {
 
     // (b) The lane set is CLOSED, and the refusal names both the member and the
     // set — a lane nobody listed is a directory nothing prunes.
-    refuses("(b) an unlisted lane refuses by name", () => laneDir("terain", virgin), "terain", "terrain, brief, draft");
+    refuses("(b) an unlisted lane refuses by name", () => laneDir("terain", virgin), "terain", "brief, draft, review");
 
     // (c) An entry name is ONE path segment. A slug arriving with a separator
     // would write outside the lane it was pruned within.
@@ -171,10 +171,10 @@ function selfTest() {
     // OTHER lane's contents being identical afterwards: an assertion over the
     // return value alone would pass while the tree was wrong.
     const g = fixture("draft", ["d1", "d2", "d3", "d4"]);
-    const gTerrain = join(g.root, "terrain");
-    mkdirSync(gTerrain, { recursive: true });
-    for (const e of ["t1", "t2", "t3"]) mkdirSync(join(gTerrain, e), { recursive: true });
-    const beforeOther = JSON.stringify(names(gTerrain));
+    const gReview = join(g.root, "review");
+    mkdirSync(gReview, { recursive: true });
+    for (const e of ["r1", "r2", "r3"]) mkdirSync(join(gReview, e), { recursive: true });
+    const beforeOther = JSON.stringify(names(gReview));
     pruneLaneForRun("draft", "d5", { keep: 2, root: g.root });
     ok(
       "(g) the pruned lane shrank to its bound",
@@ -183,38 +183,9 @@ function selfTest() {
     );
     ok(
       "(g) the other lane is untouched",
-      JSON.stringify(names(gTerrain)) === beforeOther,
-      JSON.stringify(names(gTerrain)),
+      JSON.stringify(names(gReview)) === beforeOther,
+      JSON.stringify(names(gReview)),
     );
-
-    // (h) `runs/terrain/reports/` survives its own lane's prune even as the
-    // OLDEST entry. Two runs matching on the report identity are ONE report,
-    // and that claim spans runs, so a keep-last window would falsify it on the
-    // K+1th run rather than at any review point.
-    // [implemented-against: SPEC-terrain "Identity — the quadruple",
-    // copied 2026-09-06]
-    const h = fixture("terrain", ["reports", "v1", "v2", "v3"]);
-    const removed4 = pruneLaneForRun("terrain", "v4", { keep: 2, root: h.root });
-    ok("(h) reports is never a prune candidate", !removed4.includes("reports"), JSON.stringify(removed4));
-    ok(
-      "(h) it is still on disk beside the newest run",
-      names(h.dir).includes("reports") && names(h.dir).includes("v3"),
-      JSON.stringify(names(h.dir)),
-    );
-    ok(
-      "(h) and the ordinary entries were pruned to the bound",
-      JSON.stringify(names(h.dir)) === JSON.stringify(["reports", "v3"]),
-      JSON.stringify(names(h.dir)),
-    );
-
-    // (i) THE CONTROL for (h): the exemption is per LANE and not a blanket on
-    // the name. A directory called `reports` in the Brief lane is ordinary run
-    // state and is pruned like any other.
-    const i2 = fixture("brief", ["reports", "w1", "w2"]);
-    const removed5 = pruneLaneForRun("brief", "w3", { keep: 1, root: i2.root });
-    ok("(i) `reports` outside the terrain lane is prunable", removed5.includes("reports"), JSON.stringify(removed5));
-    ok("(i) and it is gone", !names(i2.dir).includes("reports"), JSON.stringify(names(i2.dir)));
-
     // (n) THE BRIEF LANE'S TWO ENTRY KINDS DO NOT COMPETE (PR #783 round 1,
     // finding 3). Pre-Thesis run records have no slug to key on, so they are
     // timestamped and one arrives per `brief enter`; slug workspaces live as
@@ -317,7 +288,7 @@ function selfTest() {
     const full = Object.fromEntries(LANES.map((l) => [l, { keep_last: 3 }]));
     refuses(
       "(k) a lanes block missing a lane refuses, naming it",
-      () => keepLast("draft", cfg({ lanes: { terrain: full.terrain, draft: full.draft } })),
+      () => keepLast("draft", cfg({ lanes: { draft: full.draft } })),
       "brief",
     );
     refuses(
