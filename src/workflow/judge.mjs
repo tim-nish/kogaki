@@ -1,5 +1,4 @@
-// The workflow engine — the judge call: its binary, settings, limits and refusals, and the
-// composition input it reads.
+// The workflow engine — the judge call: its binary, settings, limits and refusals.
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
