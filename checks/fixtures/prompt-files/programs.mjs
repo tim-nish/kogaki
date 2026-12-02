@@ -169,7 +169,7 @@ export async function programTexts(imp) {
   );
 
   // The short Trial's readback (kogaki#1882, kogaki#1904), rendered with the values of a fixed Leg's Packet.
-  const RB = await imp("src/structure-mapping-playground/readback.mjs");
+  const RB = await imp("src/draft/readback.mjs");
   const { shortPacket } = await imp("src/structure-mapping-playground/short.mjs");
   const packed = shortPacket({
     leg: {

@@ -59,6 +59,7 @@ import {
   assembleBody,
 } from "./draft/workspace.mjs";
 import { writerSettings, callWriter, writerRefusal, sectionProseRefusal, parseWriterRecord } from "./draft/writer.mjs";
+import { readBackLeg } from "./draft/packet-debug.mjs";
 
 // THE NAMES A FILE OUTSIDE src/draft/ IMPORTS FROM THIS ENTRY (kogaki#1461),
 // re-exported so no importer and no check changes when the modules move.
@@ -325,6 +326,17 @@ function cmdSection(args) {
   // record as structure, a drawn figure, a heading) plus emptiness, each a
   // re-ask up to the declared retries and then a failure naming the Leg.
   const settings = writerSettings();
+  // THE READBACK AND THE SAMPLE OF THIS PACKET, for a Leg of a DocumentPlan: one more call with the Writer's settings,
+  // made here beside the Writer's so the same installed model answers both, and written to the debugging file beside
+  // the Packet. The Writer is handed nothing of it. Whatever happens in it, the Leg is written and recorded as before.
+  if (brief.documentPlan) {
+    try {
+      const d = readBackLeg({ brief, id, args, ws, packetText, settings });
+      process.stderr.write(`packet debug ${id}: ${d.path} (Readback ${d.kept ? "answered before, kept" : d.state})\n`);
+    } catch (e) {
+      process.stderr.write(`draft: the debugging file of leg ${id}'s Packet was not written (${e.message})\n`);
+    }
+  }
   const written = callWriter({
     settings,
     act: "section",

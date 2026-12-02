@@ -34,7 +34,7 @@ import { bindTargetsOf, fitOf, chooseMove, fittedSegments } from "../paragraph-p
 import { legBase } from "../compose/analogy.mjs";
 import { senseNames, loadSenses } from "../structure-mapping/edges.mjs";
 import { LEG_SENSES_FLAG, readLegSensesFolder, edgeSegments, trialEdges } from "./leg-senses-section.mjs";
-import * as RB from "./readback.mjs";
+import * as RB from "../draft/readback.mjs";
 
 export const PLAYGROUND_TABLE = "src/structure-mapping-playground/playground-workflow.json";
 export const TRIALS_DIR = join("runs", "structure-mapping-playground");
