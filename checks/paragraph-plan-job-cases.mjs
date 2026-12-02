@@ -5,7 +5,7 @@
 // kept; (c) a run handed (b) as its prior run plans the refused Leg alone and writes the plan file whole; (d) a run
 // over a changed Brief, and (d2) one after a written plan, carry nothing; (f) the job report lists each Leg's five
 // reading Call Records and no sixth; (g) a fresh job writes the current record names only.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -176,7 +176,8 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
 
 // (h) A JOB STARTED FROM A DOCUMENTPLAN (kogaki#1996): one Leg for each RS in the plan's order, the Leg's sentences those of what the
 // RS's top Relation stands over and then its own, and the file written in the plan's folder as paragraph-plan-<n>.yaml,
-// a second job writing the next number and leaving the first file as it was.
+// a second job writing the next number and leaving the first file as it was. Beside each stands
+// paragraph-plan-<n>.moves.yaml, the Move each Leg was fitted to, which the ParagraphPlan file does not name.
 {
   const { stringifyYaml, parseYaml } = await imp("src/yaml.mjs");
   const hRoot = join(root, "document-plan");
@@ -235,6 +236,10 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   writeFileSync(hPlan, hPlanText);
   const hOut = join(hFolder, "paragraph-plan-1.yaml");
   const hOut2 = join(hFolder, "paragraph-plan-2.yaml");
+  const hMoves = join(hFolder, "paragraph-plan-1.moves.yaml");
+  const hMoves2 = join(hFolder, "paragraph-plan-2.moves.yaml");
+  const { createHash } = await import("node:crypto");
+  const hSha = (text) => createHash("sha256").update(text).digest("hex");
   let hN = 0;
   const hRun = (args, fixture) =>
     spawnSync(process.execPath, ["src/paragraph-plan.mjs", ...args], {
@@ -278,6 +283,27 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       hRecord.legs.every((l) => Object.keys(l).join() === "leg_id,segments" && l.segments.length === 3),
     `(h) the file is not version 3, the one hash with no path, and one Leg of Segments for each RS in the plan's order: ${JSON.stringify(hRecord)}`,
   );
+  // The Move file: the hash of the ParagraphPlan file beside it, and under each RS the Move its unit's record names.
+  const hFitted = existsSync(hMoves) ? parseYaml(readFileSync(hMoves, "utf8"), hMoves) : null;
+  const hUnitMove = (unit) => {
+    const c = (readReaderPathJob(h.dir).units.find((u) => u.id === unit) || {}).candidate || {};
+    return c.move ? { move: c.move, met: c.fit.met, compared: c.fit.compared } : {};
+  };
+  ok(
+    hFitted !== null &&
+      Object.keys(hFitted).join() === "version,paragraph_plan,legs" &&
+      String(hFitted.version) === "1" &&
+      isDeepStrictEqual(hFitted.paragraph_plan, { sha256: hSha(readFileSync(hOut, "utf8")) }) &&
+      isDeepStrictEqual(hFitted.legs, [
+        { leg_id: "b", ...hUnitMove("leg-1") },
+        { leg_id: "a", ...hUnitMove("leg-2") },
+      ]) &&
+      hFitted.legs.every((l) => existsSync(join(F0.MOVES, `${l.move}.yaml`))) &&
+      !/move/i.test(readFileSync(hOut, "utf8")) &&
+      h.wait.stdout.includes("The Move of each Leg written: ") &&
+      h.wait.stdout.includes("paragraph-plan-1.moves.yaml"),
+    `(h) paragraph-plan-1.moves.yaml does not name the ParagraphPlan file's hash and the Move of each RS's unit, or the ParagraphPlan file names a Move: ${JSON.stringify(hFitted)} ${h.wait.stdout}`,
+  );
   const hStart = existsSync(join(h.dir, "paragraph-plan-start.json"))
     ? JSON.parse(readFileSync(join(h.dir, "paragraph-plan-start.json"), "utf8"))
     : {};
@@ -318,6 +344,38 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       hView.stdout.includes("| 1 | 1. The inspector looks only at a place. |"),
     `(h) the view of the file does not show each RS's Leg with the sentence bound to a Segment: ${hView.stdout}${hView.stderr}`,
   );
+  // The view names the Move under each Leg, read from the Move file.
+  const hMoveLine = (l) => `- **Move:** \`${l.move}\`, ${l.met} of ${l.compared} compared Edge(s) met`;
+  const hBlock = (out, leg) => (out.split(`## Leg ${leg}\n`)[1] || "").split("\n## Leg ")[0];
+  ok(
+    hFitted !== null &&
+      hView.stdout.includes("Moves: `plans/001_p/paragraph-plan-1.moves.yaml`.") &&
+      hBlock(hView.stdout, "b").includes(hMoveLine(hFitted.legs[0])) &&
+      hBlock(hView.stdout, "a").includes(hMoveLine(hFitted.legs[1])),
+    `(h) the view does not name under each Leg the Move the Move file gives it: ${hView.stdout}${hView.stderr}`,
+  );
+  // With the Move file taken away the view says none is recorded and shows the Legs; a Move file written with another
+  // ParagraphPlan is refused naming both files.
+  const hFittedText = readFileSync(hMoves, "utf8");
+  rmSync(hMoves);
+  const hBare = hRun(["view", "--plan", hOut], h.dir);
+  ok(
+    hBare.status === 0 &&
+      hBare.stdout.includes("Moves: none recorded, `plans/001_p/paragraph-plan-1.moves.yaml` does not exist.") &&
+      !hBare.stdout.includes("**Move:**") &&
+      hBare.stdout.includes("| 1 | 1. The inspector looks only at a place. |"),
+    `(h) the view of a ParagraphPlan with no Move file does not say so and show its Legs: ${hBare.status} ${hBare.stdout}${hBare.stderr}`,
+  );
+  writeFileSync(hMoves, hFittedText.replace(hFitted.paragraph_plan.sha256, "0".repeat(64)));
+  const hOther = hRun(["view", "--plan", hOut], h.dir);
+  ok(
+    hOther.status === 1 &&
+      /was written with another ParagraphPlan/.test(hOther.stderr) &&
+      /paragraph-plan-1\.moves\.yaml/.test(hOther.stderr) &&
+      /plans\/001_p\/paragraph-plan-1\.yaml/.test(hOther.stderr),
+    `(h) the view was not refused over a Move file written with another ParagraphPlan: ${hOther.status} ${hOther.stderr}`,
+  );
+  writeFileSync(hMoves, hFittedText);
   // A second job, the plan named by its number: the next file is written and the first stands as it was.
   const hFirst = readFileSync(hOut, "utf8");
   const h2 = hStage("1");
@@ -328,6 +386,12 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       h2.wait.stdout.includes("paragraph-plan-2.yaml") &&
       readFileSync(hOut, "utf8") === hFirst,
     `(h) a second job did not write paragraph-plan-2.yaml and leave paragraph-plan-1.yaml as it was: ${h2.out}`,
+  );
+  ok(
+    existsSync(hMoves2) &&
+      parseYaml(readFileSync(hMoves2, "utf8"), hMoves2).paragraph_plan.sha256 === hSha(readFileSync(hOut2, "utf8")) &&
+      readFileSync(hMoves, "utf8") === hFittedText,
+    `(h) the second job did not write paragraph-plan-2.moves.yaml naming the second file's hash, or it changed the first Move file: ${h2.out}`,
   );
   const hView2 = hRun(["view", "--plan", hOut2], h.dir);
   ok(
@@ -352,6 +416,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
     hMoved.start.status === 0 &&
       hMoved.wait.status === 1 &&
       !existsSync(hThird) &&
+      !existsSync(join(hFolder, "paragraph-plan-3.moves.yaml")) &&
       /changed while the job ran/.test(hMoved.out),
     `(h) a job whose RS file changed while it ran wrote a file or did not say so: ${hMoved.out}`,
   );
@@ -371,6 +436,34 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   ok(
     hBoth.status === 1 && /--brief or --document-plan, not both/.test(hBoth.stderr),
     `(h) a start naming a Brief and a DocumentPlan was not refused: ${hBoth.stderr}`,
+  );
+  // EACH LEG'S OWN MOVE AND FIT: a copy of the first job's folder, its first unit's record naming another Move met 1 of
+  // 3 and its second naming none, is finished; the Move file and the view give each Leg what its own record names.
+  const hCopy = join(hRoot, "run-copy");
+  cpSync(h.dir, hCopy, { recursive: true });
+  rmSync(join(hCopy, "paragraph-plan-done.json"));
+  const hJob = readReaderPathJob(hCopy);
+  for (const u of hJob.units) {
+    u.candidate = { ...u.candidate };
+    if (u.id === "leg-1") Object.assign(u.candidate, { move: "z_other", fit: { met: 1, compared: 3 } });
+    else for (const k of ["move", "fit"]) delete u.candidate[k];
+  }
+  writeFileSync(join(hCopy, "reader-path-job.json"), JSON.stringify(hJob));
+  const hOwn = hRun(["await", "--document-plan", hPlan, "--run-dir", hCopy, "--wait-s", "0"], h.dir);
+  const hMoves3 = join(hFolder, "paragraph-plan-3.moves.yaml");
+  const hFitted3 = existsSync(hMoves3) ? parseYaml(readFileSync(hMoves3, "utf8"), hMoves3) : null;
+  ok(
+    hOwn.status === 0 &&
+      hFitted3 !== null &&
+      isDeepStrictEqual(hFitted3.legs, [{ leg_id: "b", move: "z_other", met: 1, compared: 3 }, { leg_id: "a" }]),
+    `(h) the Move file does not give each Leg the Move and fit of its own unit's record, a Leg fitted to none its id alone: ${JSON.stringify(hFitted3)} ${hOwn.stdout}${hOwn.stderr}`,
+  );
+  const hView3 = hRun(["view", "--plan", hThird], h.dir);
+  ok(
+    hView3.status === 0 &&
+      hBlock(hView3.stdout, "b").includes("- **Move:** `z_other`, 1 of 3 compared Edge(s) met") &&
+      hBlock(hView3.stdout, "a").includes("- **Move:** none"),
+    `(h) the view does not name each Leg's own Move, and none for a Leg fitted to none: ${hView3.stdout}${hView3.stderr}`,
   );
 }
 

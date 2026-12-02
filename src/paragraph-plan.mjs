@@ -144,6 +144,7 @@ export function awaitParagraphPlan(dir, waitS = PARAGRAPH_PLAN_AWAIT_S) {
   const r = finishParagraphPlan(dir);
   if (r.written) {
     console.log(`ParagraphPlan written: ${relFromRepo(r.written)}`);
+    if (r.moves) console.log(`The Move of each Leg written: ${relFromRepo(r.moves)}`);
     for (const l of r.notes || []) console.log(`  ${l}`);
     return 0;
   }

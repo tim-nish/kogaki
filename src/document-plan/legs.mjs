@@ -7,7 +7,7 @@ import { nameOf, readRs, sentenceOf } from "../rs/file.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { parseYaml, stringifyYaml } from "../yaml.mjs";
 import { readDocumentPlan } from "./file.mjs";
-import { paragraphPlanFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
+import { paragraphPlanFile, paragraphPlanMovesFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
 
 const KEYS = ["version", "document_plan", "legs"];
 const HEADER = [
@@ -152,5 +152,92 @@ export function readParagraphPlanOfPlan(read, n = null) {
     at: rel,
     record,
     segments: new Map(record.legs.map((l) => [l.leg_id, l.segments || null])),
+  };
+}
+
+// THE MOVE EACH LEG WAS FITTED TO, written for a person who reviews the article: the file
+// `paragraph-plan-<n>.moves.yaml` beside `paragraph-plan-<n>.yaml`. Its record is `version` "1", `paragraph_plan` (the
+// hash of that ParagraphPlan file's text) and `legs`, one per RS in the plan's order: `leg_id` and, where a Move was
+// fitted, `move`, `met` and `compared`. /draft reads the ParagraphPlan file alone, so no Packet is built from this one.
+const MOVES_KEYS = ["version", "paragraph_plan", "legs"];
+const MOVES_HEADER = [
+  "The Move each Leg of the ParagraphPlan file beside this one was fitted to, for a person's reading: under every RS",
+  "of the DocumentPlan, in its order, the Move's id, and how many of the Edges compared the Leg's sentences met. A Leg",
+  "fitted to no Move carries its id alone. /paragraph-plan writes it with the ParagraphPlan file and names that file's",
+  "hash. /draft does not read it.",
+].join(" ");
+
+export const paragraphPlanMovesPathOfPlan = (read, n) => join(read.folder, paragraphPlanMovesFile(n));
+
+// `legs` are `{ leg_id }`, with `move`, `met` and `compared` where a Move was fitted.
+export function planMovesRecord({ paragraphPlanText, legs }) {
+  return {
+    version: "1",
+    paragraph_plan: { sha256: sha256(paragraphPlanText) },
+    legs: legs.map((l) =>
+      l.move ? { leg_id: l.leg_id, move: l.move, met: l.met, compared: l.compared } : { leg_id: l.leg_id },
+    ),
+  };
+}
+
+export function planMovesText(record) {
+  return stringifyYaml(record, { width: 120, header: MOVES_HEADER });
+}
+
+// THE READ OF THAT FILE for the ParagraphPlan numbered `number` of the plan read as `read`: `{ at, moves }`, `moves`
+// a Map from a Leg's id to `{ move, met, compared }` or null, `{ absent }` where no such file stands, or `{ error }`
+// naming both files where the two disagree.
+export function readMovesOfPlan(read, number) {
+  const folderAt = dirname(read.at);
+  const rel = `${folderAt}/${paragraphPlanMovesFile(number)}`;
+  const planRel = `${folderAt}/${paragraphPlanFile(number)}`;
+  const path = paragraphPlanMovesPathOfPlan(read, number);
+  if (!existsSync(path)) return { absent: rel };
+  let record;
+  try {
+    record = parseYaml(readFileSync(path, "utf8"), rel);
+  } catch (e) {
+    return { error: `the Move file ${rel} is not a YAML record this reader can read: ${e.message}` };
+  }
+  if (!record || typeof record !== "object" || Array.isArray(record))
+    return { error: `the Move file ${rel} is not a YAML map` };
+  const extra = Object.keys(record).find((k) => !MOVES_KEYS.includes(k));
+  if (extra) return { error: `the Move file ${rel} carries \`${extra}\`, which its record does not declare` };
+  if (String(record.version) !== "1")
+    return { error: `the Move file ${rel} carries version ${JSON.stringify(record.version)}, not "1"` };
+  const want = sha256(readFileSync(paragraphPlanPathOfPlan(read, number), "utf8"));
+  const p = record.paragraph_plan;
+  if (!p || p.sha256 !== want)
+    return {
+      error:
+        `the Move file ${rel} was written with another ParagraphPlan: it names sha256 ${p && p.sha256}, and ` +
+        `${planRel} is sha256 ${want}`,
+    };
+  const ids = read.legs.map((l) => l.leg_id);
+  const legs = Array.isArray(record.legs) ? record.legs : [];
+  const whole = (n) => Number.isInteger(n) && n >= 0;
+  const bad =
+    legs.length !== ids.length ||
+    legs.some(
+      (l, i) =>
+        !l ||
+        l.leg_id !== ids[i] ||
+        (l.move === undefined
+          ? Object.keys(l).length !== 1
+          : typeof l.move !== "string" ||
+            l.move === "" ||
+            !whole(l.met) ||
+            !whole(l.compared) ||
+            Object.keys(l).length !== 4),
+    );
+  if (bad)
+    return {
+      error:
+        `the Move file ${rel} does not carry one entry per RS in the DocumentPlan's order ${JSON.stringify(ids)}, each ` +
+        "`leg_id` alone or with `move`, `met` and `compared`",
+    };
+  return {
+    at: rel,
+    moves: new Map(legs.map((l) => [l.leg_id, l.move ? { move: l.move, met: l.met, compared: l.compared } : null])),
   };
 }
