@@ -99,28 +99,49 @@ function writerText(stdout, outputFormat) {
 // act fails NAMING THE LEG and the last refusal. The input is never changed
 // between asks -- the Packet is the whole input, and re-reading the material is
 // not what is wanted.
+// THE ONE SPAWN both calls below make: the declared command, the declared model, no tools, `input` its whole stdin.
+function spawnWriter(settings, input) {
+  return spawnSync(
+    settings.binary.path,
+    [
+      "-p",
+      "--model",
+      settings.model,
+      "--output-format",
+      settings.output_format,
+      "--tools",
+      "",
+      "--disable-slash-commands",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "",
+      "--no-session-persistence",
+    ],
+    { input, encoding: "utf8", timeout: 1000 * settings.timeout_s, maxBuffer: 64 * 1024 * 1024 },
+  );
+}
+
+// ONE CALL WITH THE WRITER'S SETTINGS THAT NEVER FAILS THE ACT IT RIDES ON: `{ text }`, or `{ stopped }` saying why no
+// answer was read. It is asked once. The Readback of a Leg's Packet is made through it (src/draft/packet-debug.mjs).
+export function callOnce({ settings, input }) {
+  const r = spawnWriter(settings, input);
+  if (r.error) return { stopped: `the call could not be run (${r.error.message})` };
+  if (r.status !== 0) {
+    const said =
+      String(r.stderr || "")
+        .trim()
+        .split("\n")[0] || "(no stderr)";
+    return { stopped: `the call exited ${r.status === null ? `on ${r.signal}` : r.status} — ${said}` };
+  }
+  const text = writerText(r.stdout, settings.output_format);
+  return text && typeof text === "object" ? { stopped: text.error } : { text };
+}
+
 export function callWriter({ settings, act, legId, input, refuse }) {
   const calls = 1 + settings.retries[act];
   const refused = [];
   for (let n = 1; n <= calls; n++) {
-    const r = spawnSync(
-      settings.binary.path,
-      [
-        "-p",
-        "--model",
-        settings.model,
-        "--output-format",
-        settings.output_format,
-        "--tools",
-        "",
-        "--disable-slash-commands",
-        "--strict-mcp-config",
-        "--setting-sources",
-        "",
-        "--no-session-persistence",
-      ],
-      { input, encoding: "utf8", timeout: 1000 * settings.timeout_s, maxBuffer: 64 * 1024 * 1024 },
-    );
+    const r = spawnWriter(settings, input);
     if (r.error) {
       fail(
         `leg ${legId}: the writer (${settings.binary.path}) could not be run for \`${act}\` (${r.error.code || "spawn failed"}: ${r.error.message}) — call ${n} of ${calls}`,

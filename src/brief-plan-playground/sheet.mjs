@@ -22,6 +22,7 @@ import { readDocumentPlan } from "../document-plan/file.mjs";
 import { planPathOf } from "../document-plan/place.mjs";
 import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
+import { unitTexts } from "../unit-address.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
 export const BRIEF_PARTS = ["Thesis", "Claims", "Structure Mapping", "Legs"];
@@ -35,6 +36,7 @@ export const BRIEF_HEADINGS = [
   ADDED_PART,
   ...PLAN_PARTS,
   "Read from",
+  "Units",
   "Roles",
   "Relations",
   "Higher-order relations",
@@ -371,7 +373,9 @@ const PLAN_CSS =
   ".mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}" +
   "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}mark sub{font-size:.7em;margin-left:.15em}" +
   // The inherited stylesheet holds a graph's box to 220px; a taller graph would run under the line below it (kogaki#1995).
-  ".diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}";
+  ".diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}" +
+  ".unit summary{cursor:pointer;overflow-wrap:anywhere}.unit-address{overflow-wrap:anywhere}" +
+  ".unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}";
 
 // A Role's words in each source, as the engine's Target holds them (kogaki#1991).
 const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
@@ -457,8 +461,51 @@ export function markedStatement(rs, record, text, shared) {
   return out + esc(text.slice(pos));
 }
 
-// ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations.
-function rsCard(rs, i, { record, apex }, join, shared) {
+// THE LINES OF A CARD'S UNITS PART.
+export const NO_UNITS_LINE = "This RS file rests on no Unit.";
+export const UNIT_AS_CITED_LINE = "The gateway serves this Unit at the hash this file cites.";
+export const UNIT_NOT_SERVED_LINE = "Its text could not be read: the gateway serves no Unit at this address.";
+export const unitMovedLine = (hash) =>
+  `The gateway now serves this Unit at the hash ${hash}, which is not the hash this file cites; the text below is the one served now.`;
+export const unitsNotReadLine = (reason) =>
+  `Its text could not be read: the read through the gateway failed (${reason}).`;
+
+// The cites of the Units an RS file rests on: those under `rests_on`, or each source's where the file was read from
+// Units.
+const citesOf = (record) =>
+  Object.hasOwn(record, RESTS_ON) ? record[RESTS_ON] : record.sources.map((s) => s.cite).filter(Boolean);
+const addressOf = (cite) => String(cite).split("@")[0];
+
+// THE UNITS PART OF A CARD: under each cite the Unit's text as the gateway serves it now, folded until opened; a cite
+// whose text was not read stands unfolded with the reason. `served` is what `unitTexts` returned; with none the part
+// is not drawn.
+function unitsPart(record, served) {
+  if (!served) return "";
+  const cites = citesOf(record);
+  if (!cites.length) return heading(4, "Units") + line(NO_UNITS_LINE);
+  const unread = (cite, why) => `<p class="line unit-address">${esc(cite)}</p>${line(why, "muted")}`;
+  return (
+    heading(4, "Units") +
+    cites
+      .map((cite) => {
+        if (!served.ok) return unread(cite, unitsNotReadLine(String(served.reason).split("\n")[0].slice(0, 300)));
+        const unit = served.units.get(addressOf(cite));
+        if (!unit) return unread(cite, UNIT_NOT_SERVED_LINE);
+        const cited = String(cite).split("@")[1] ?? "";
+        return (
+          `<details class="unit"><summary>${esc(cite)}</summary>` +
+          line(unit.hash === cited ? UNIT_AS_CITED_LINE : unitMovedLine(unit.hash), "muted") +
+          (unit.gloss ? line(`In plain words: ${unit.gloss}`) : "") +
+          `<div class="unit-text">${esc(unit.text)}</div></details>`
+        );
+      })
+      .join("")
+  );
+}
+
+// ONE RS FILE'S CARD: its heading and join, what it was read from, the Units it rests on, its graph, its Roles and its
+// Relations.
+function rsCard(rs, i, { record, apex }, join, shared, served) {
   const statement = Object.hasOwn(record, RESTS_ON);
   const readFrom = statement
     ? `<p class="line">${markedStatement(rs, record, record.sources[0].text, shared)}</p>` +
@@ -475,6 +522,7 @@ function rsCard(rs, i, { record, apex }, join, shared) {
     line(join ? `${join.relation} → ${join.nucleus}` : TOP_NUCLEUS) +
     heading(4, "Read from") +
     readFrom +
+    unitsPart(record, served) +
     graphDiv(rsGraphText(rs, record, apex, shared)) +
     heading(4, "Roles") +
     table(
@@ -528,8 +576,9 @@ function sharedRolesPart(plan, records, shared) {
   );
 }
 
-// `records` maps each RS of the plan to what readRs returned for it.
-export function renderPlanPage({ name, plan, top, records }) {
+// `records` maps each RS of the plan to what readRs returned for it; `served` is what `unitTexts` returned for the
+// Units the RS files cite, and with none no card carries a Units part.
+export function renderPlanPage({ name, plan, top, records, served = null }) {
   const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
   const shared = sharedOfPlan(plan);
   // A statement is marked as its card marks it, so each shared Role's words carry one colour down the whole ReaderPath.
@@ -561,7 +610,7 @@ export function renderPlanPage({ name, plan, top, records }) {
     part("Shared Roles", sharedRolesPart(plan, records, shared)),
     part(
       "RS files",
-      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared)).join("")}</div>`,
+      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared, served)).join("")}</div>`,
     ),
   ];
   return (
@@ -576,7 +625,8 @@ export function renderPlanPage({ name, plan, top, records }) {
 
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
 // that path, and its RS files at `<root>/rs/`, the page written in `page/` of the plan's folder under `<root>/runs/`
-// and titled by the folder's name. A refusal exits 1 before anything is written.
+// and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
+// through the gateway for each card's Units part; no model is called.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
   if (named.error) {
@@ -612,7 +662,10 @@ function showPlanMain(planPath) {
     process.stderr.write(`sheet: ${runs.error}\n`);
     process.exit(1);
   }
-  const html = renderPlanPage({ name, plan: read.plan, top: read.top, records });
+  // THE UNITS THE RS FILES CITE, read whole in one read for each Kind; a failed read is drawn on the page, never a stop.
+  const addresses = [...new Set(read.plan.order.flatMap((rs) => citesOf(records.get(rs).record).map(addressOf)))];
+  const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
+  const html = renderPlanPage({ name, plan: read.plan, top: read.top, records, served });
   const home = planPageDir(runs.dir);
   mkdirSync(home, { recursive: true });
   const out = join(home, "sheet.html");
