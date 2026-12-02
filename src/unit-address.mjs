@@ -41,7 +41,9 @@ const ADDRESS = "[^\\s:/@]+::[^\\s:/@]+\\/[^\\s/@]+";
 const UNIT_LINE = new RegExp(`^(${ADDRESS})@([0-9a-f]+)$`);
 const LINK_TYPES = ["supersedes", "rests-on", "defines", "confers", "regulates", "annotates", "composed-from"];
 const LINK_LINE = new RegExp(`^(${LINK_TYPES.join("|")})  (${ADDRESS})(?:  .*)?$`);
-const ANNOTATION_LINE = new RegExp(`^([a-z]+) (${ADDRESS})(?:  .*)?$`);
+// The Kinds the Package declares, the one word an annotating line opens with.
+const PACKAGE_KINDS = ["lesson", "journey", "decision", "statute", "commentary", "rule", "term"];
+const ANNOTATION_LINE = new RegExp(`^(${PACKAGE_KINDS.join("|")}) (${ADDRESS})(?:  .*)?$`);
 const BATCH_LINE = /^decided in the same Batch \(.*\):$/;
 const DENOMINATOR = "denominator: ";
 

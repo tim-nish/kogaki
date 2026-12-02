@@ -534,11 +534,6 @@ export function cmdEnter(args) {
     entered_addresses: entered,
     settled_set_via: "supplied on the command line",
     strands: r.strands,
-    // WHAT WAS RESOLVED, AND FROM WHERE (kogaki#528). Recorded because the
-    // structure is read FROM these claims (kogaki#1768), and a later reader
-    // cannot otherwise tell served prose from an abnormal marker, nor which pin
-    // the prose came from. `found` is false on a marker, and a marker is never
-    // read as a claim (`strandClaims`).
     // Each rendering is taken from the read that resolved its Strand, and no tag list is read (kogaki#2013).
     strand_renderings: Object.fromEntries(
       r.strands.map((st) => [st.slug, { headline: st.slug, cite: st.address, found: true }]),
