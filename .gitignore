@@ -18,7 +18,7 @@ node_modules/
 # they are simply state the tree should never have been offered.
 .claude/worktrees/
 
-# The Full Report's OWNER RENDERING (SPEC.md §2.5.2, SPEC-terrain §12.2 v11,
+# The Full Report's OWNER RENDERING (SPEC.md §2.5.2,
 # kogaki#234). Repo-VISIBLE so the owner reads it where they work; NOT
 # committed, because it derives from uncommitted survey records and inherits
 # their sensitivity — visibility and publication are two decisions and this

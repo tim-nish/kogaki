@@ -18,8 +18,6 @@
 //       specs/SPEC.md
 //   Schema — the record half
 //       SPEC-draft-command
-//   Completeness is a cover counted in placements
-//       SPEC-terrain
 //
 // THE SOLE MECHANICAL INSTRUMENT ON GROUNDING, and the check's own output
 // states the boundary it stops at, quoting the guarantee split it rests on

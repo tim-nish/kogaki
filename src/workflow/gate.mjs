@@ -13,7 +13,7 @@ import { GATES_REGISTRY, GATE_SCHEMA, fail, flow, readJson } from "./run-record.
 // ---- CLAIM / ADOPT --------------------------------------------------------
 // claim / adopt (SPEC.md, GroupClaim-first rendering). A claim is PINNED to its member set:
 // the record carries the member ids and their pins; the claim text arrives as an argument.
-// The claim re-offer wait is DELETED with no stub (kogaki#1030 item 4; SPEC-terrain).
+// The claim re-offer wait is DELETED with no stub (kogaki#1030 item 4).
 // The one place a run declaration is composed; callers are `GATE_WORK`'s option composers
 // at the wait that owes it — nothing outside a run reaches it. Re-offers route through
 // manifest item 4's carrier, never an affordance of Terrain's own.

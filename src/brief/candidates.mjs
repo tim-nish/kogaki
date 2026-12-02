@@ -19,8 +19,6 @@
 // rule lives in `src/SPEC-REFERENCES.md`. THE NAMES THIS FILE USES:
 //   SPEC-draft-pipeline: the read-not-invented rule; the prose-at-the-surface
 //       rule; the durable home and the entry point
-//   SPEC-terrain: the Full Report; location and naming; the display-ID rule;
-//       the served-renderings input rule; the rendering rule
 //
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
