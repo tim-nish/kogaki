@@ -1,4 +1,4 @@
-// The workflow engine — the judge call: its binary, settings, limits and refusals.
+// The workflow engine — the judge call: its binary, settings and refusals.
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
@@ -17,7 +17,6 @@ import {
   softRefusals,
 } from "./run-record.mjs";
 import { writeCallRecord, cliRecord, tableRecord } from "./call-record.mjs";
-import { judgeLimits } from "./judge/limits.mjs";
 import { recordJudgeInvocation } from "./judge/binary.mjs";
 import { judgePrompt } from "./judge/prompt.mjs";
 export { JUDGE_INVOCATIONS, ensureJudgeBinary, resolveJudgeBinary } from "./judge/binary.mjs";
@@ -476,13 +475,8 @@ async function invokeJudge(table, st, inputPath, dir, validate, rec) {
     }
   }
   // ONE CALL PER COMPOSED GROUP WHERE THE TABLE DECLARES IT (kogaki#1062).
-  // THE LIMITS (kogaki#1068 item 2) RESOLVE FOR EVERY JUDGMENT STATE (PR #1070), so the
-  // unknown-block refusal fires on declaring the key.
-  // They are SPENT ON THE PER-GROUP ASK ALONE: the whole-input prompt embeds its input
-  // file verbatim; limits there belong in `compose_input`, not here.
-  const limits = judgeLimits(st);
   if (st.per_group === true) {
-    return await invokeJudgePerGroup(cfg, st, retries, inputPath, input, dir, validate, rec, limits);
+    return await invokeJudgePerGroup(cfg, st, retries, inputPath, input, dir, validate, rec);
   }
   const out = join(dir, `${flow().lane}-judge-${st.id}.json`);
   const r = await judgeCalls(cfg, st, retries, {
@@ -613,7 +607,7 @@ function scopeCompositionInput(input, group) {
 // ONE CALL PER COMPOSED GROUP (kogaki#1062). Per-group records are ASSEMBLED and the
 // existing validator runs over the assembly; no refusal moves or is re-implemented.
 // A refused group is re-asked alone to the state's `retries` (kogaki#1060).
-async function invokeJudgePerGroup(cfg, st, retries, inputPath, input, dir, validate, rec, limits) {
+async function invokeJudgePerGroup(cfg, st, retries, inputPath, input, dir, validate, rec) {
   if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.groups)) {
     fail(
       `${st.id}: this state declares \`per_group\`, and the composed input at ${inputPath} carries no ` +
@@ -638,7 +632,6 @@ async function invokeJudgePerGroup(cfg, st, retries, inputPath, input, dir, vali
     const name = String(g && g.name);
     const slug = name.replace(/[^a-zA-Z0-9]+/g, "-") || "group";
     const scoped = scopeCompositionInput(input, g);
-    if (limits) scoped.limits = limits;
     const scopedText = JSON.stringify(scoped, null, 2);
     // WRITTEN BESIDE THE RUN'S OWN INPUT, so a reader can see exactly what each
     // call was handed rather than reconstructing the narrowing from the whole.

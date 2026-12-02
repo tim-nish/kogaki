@@ -30,12 +30,6 @@
     "already drifted into eight variants, which is what kogaki#982 collapsed.",
     "",
     "THE NAMES THIS FILE USES, and the spec each one names:",
-    "  the placement cover",
-    "      SPEC-terrain",
-    "  the pre-selection listing and the wait rule",
-    "      SPEC-terrain",
-    "  the post-tag-selection window",
-    "      SPEC-terrain",
     "  what `options_offered` is judged against",
     "      SPEC-gate-carrier",
     "  the Candidate gate",
@@ -89,64 +83,6 @@
   ],
   "version": "1",
   "gates": [
-    {
-      "id": "terrain-tag-selection",
-      "raised_by": "src/terrain.mjs — the executor composes this declaration and its byte-fixed gate call at its `TAG_SELECTION` wait; the harness UI renders that call, and the PreToolUse equality check admits no other payload (kogaki#1028) (SPEC-terrain, the pre-selection listing and the wait rule; kogaki#856)",
-      "host": "claude-code",
-      "medium": "selector",
-      "question": "Which tag does the survey open on?",
-      "options": [
-        {
-          "id": "other-method",
-          "label": "Use a method other than co-tags — no other method exists yet, and this option is routed nowhere"
-        }
-      ],
-      "free_text_offered": true,
-      "fork": false,
-      "requires_gate_instance_id": true,
-      "dynamic_options": "THE LARGEST SERVED TAGS, up to three, ids equal to the tag names (kogaki#1029, revising the 2026-09-04 shape on kogaki#856). The one-standing-option shape was refused by the harness's selector at the first live hook-driven run on 2026-09-09: the selector renders two to four options and nothing under two, so the gate never appeared. The format is the surface's and the values are the run's: `src/terrain.mjs` ranks this run's survey sections by Lesson count and offers the top three as options, each id the tag name so a click lands exactly where a typed tag lands; the standing option rides beside them as the premise negation the gate owes; any other tag is free text. The declaration's `tag_listing` key still holds the runtime's own pre-selection listing byte-for-byte, rendered above the question.",
-      "unrouted_options": {
-        "other-method": "No method other than co-tags exists yet, so this option is routed NOWHERE (owner ruling 1, 2026-09-04). The executor records the capture — the answer is evidence and the gate carrier owes the row — and then REFUSES the advance, naming the option, leaving the wait outstanding so the gate can be re-rendered. Routed nowhere is not the same as accepted: without this the option id lands where a tag name goes and the run dies two states later in `compose_input`, telling the owner that \"other-method\" is not in the survey's vocabulary — a refusal that misdescribes what they did. One of exactly two ways to answer deserves a refusal that names it (PR #898 round 1)."
-      }
-    },
-    {
-      "id": "terrain-trim-ratification",
-      "raised_by": "src/terrain.mjs gate --proposal + .claude/skills/terrain — a rank/trim/hide proposal record presented for ratification (SPEC-terrain, the placement cover; kogaki#17)",
-      "host": "claude-code",
-      "medium": "selector",
-      "question": "The machine proposes narrowing the candidate set — apply it?",
-      "options": [
-        {
-          "id": "decline",
-          "label": "No narrowing; the full candidate set stands"
-        }
-      ],
-      "free_text_offered": true,
-      "fork": false,
-      "requires_gate_instance_id": true,
-      "dynamic_options": "The apply-option comes per run from the *.proposal.json record being presented (item 3's contract carries Where/Why/effect-stating label and the premise negation — the standing decline option here IS that negation, standing because the premise's negation is never optional). Same run-workspace siting and the same comparison target (SPEC-gate-carrier, what `options_offered` is judged against). The recorded consult miss this sentence used to share with `terrain-strand-selection` is carried here alone since kogaki#1087 deleted that gate: consulted 2026-08-05 (product-lab@16a6dbf6, two framings), no served position discriminated declaring a run-computed option set in a static registry, recorded as a miss rather than resolved silently. fork:false deliberately: Terrain attaches no recommendation to a trim — a ranked recommendation at this gate would be the machine narrowing twice, and the comparison obligation belongs to gates that genuinely fork."
-    },
-    {
-      "id": "terrain-id-selection",
-      "raised_by": "src/terrain.mjs — the executor composes this declaration and its byte-fixed gate call at its `ID_SELECTION` wait; the harness UI renders that call, and the PreToolUse equality check admits no other payload (kogaki#1028) (SPEC-terrain, the post-tag-selection window; kogaki#890)",
-      "host": "claude-code",
-      "medium": "selector",
-      "question": "Which groups do you want to read in full?",
-      "options": [
-        {
-          "id": "enter-no-groups",
-          "label": "None of these — nothing is read in full, and the grouping stands",
-          "negates_premise": true
-        }
-      ],
-      "free_text_offered": true,
-      "fork": false,
-      "requires_gate_instance_id": true,
-      "dynamic_options": "NONE, and that is this gate's shape rather than an omission. The owner supplies a G/SG id LIST, and a list is not an option: a composed run routinely carries more groups than the selector affordance's four, and any per-group option set would either truncate the view or refuse the run outright. So exactly two ways to answer exist — the standing negation, or free-form entry of the id list — which is the shape `terrain-tag-selection` already has in this same registry and for the same reason. What the run DOES carry is not an option: the declaration's `groups_listing` key holds a BOUNDED PROJECTION of the runtime's own composed grouping — one line per Group and per SubGroup, carrying the id, the Lesson count and the name and nothing else — and `composeGateCall` puts it inside the question text above the question line, so the reading the owner answers over is part of the payload the PreToolUse equality check admits and a listing that arrives missing, paraphrased or reordered is a byte difference rather than a regret. IT CARRIED THE WHOLE `reports/CoTagGroups.md` RENDERING UNTIL kogaki#1090, and that is where the bound comes from: for the `agents` tag the whole rendering is 40,789 characters, the composed call was 42,432 bytes, the delivery channel truncated it, and the live run of 2026-09-11 wedged with this gate unrendered. The claims, the coherence lines, the disclosures and the member id lists stay in the artifact, which the listing's own header names as the full reading — a pointer BESIDE a reading rather than instead of one, which is the distinction kogaki#1087 turned on. The projection is read off that artifact's heading lines rather than recomputed from the survey, so it cannot say anything the file the owner is pointed at does not; a heading it cannot reduce is a refusal and never a dropped row. IT WAS A POINTER (`groups_artifact`, kogaki#890) UNTIL kogaki#1087: naming the artifact left the rendering to a session that might or might not open it, and on the live run of 2026-09-10 the owner was asked which groups to enter with the grouping nowhere on screen. The wording changed in the same act — \"enter\" and \"composed groups\" are executor vocabulary, and this gate is the ONE place the owner's selection now happens, kogaki#1087 having deleted the Strand-selection gate that asked a second time for a token nothing read. REGISTERED AT kogaki#890, AND THE GAP IS THE FINDING RATHER THAN AN OVERSIGHT: `ID_SELECTION` was this workflow's ONE wait that declared no gate, so its owner input arrived as a bare `--input` the model composed — the channel the 2026-09-04 ruling refuses, surviving in the one state a gate-coverage number computed over the declared gates could not see. The standing negation is the PREMISE NEGATION the gate owes: the wait is reached on the premise that the composed grouping is what the survey should enter, and a gate whose every answer shares a machine-computed premise makes it unfalsifiable at the one moment a human is present to falsify it — a free-text escape is not sufficient, because it is the option a hurried operator skips. consulted: product-lab@7e1bba09ae982ffa7e322463fdb052379c77a77d LESSONS.md:198 fork:false deliberately, and for the same reason as the other terrain gates: the runtime attaches no recommendation to which groups are worth entering, and a ranked recommendation here would be the machine narrowing the survey twice — once by composing the grouping and again by scoring it.",
-      "unrouted_options": {
-        "enter-no-groups": "Routed to a REFUSAL, not to a state. The executor records the capture — the answer is evidence and the gate carrier owes the row — and then refuses the advance, naming the option and leaving the wait outstanding so the gate can be re-rendered once the grouping changes. Routed nowhere is not the same as accepted: without this the option id would land where a G/SG id list goes and the run would die two states later in `full_report`, telling the owner that \"enter-no-groups\" is not a known id — a refusal that misdescribes what they did."
-      }
-    },
     {
       "id": "brief-thesis-adoption",
       "raised_by": "src/brief.mjs -- the executor composes this declaration and its byte-fixed gate call at its `THESIS_ADOPTION` wait, from the option set `enter` wrote onto the run state; the harness UI renders that call, and the PreToolUse equality check admits no other payload (kogaki#1028, kogaki#1108). THE ONE OWNER QUESTION BEFORE THE MINT (SPEC-draft-pipeline, the durable home and the entry point, v11, kogaki#518; re-sequenced v9, kogaki#494). The `gate-thesis` subcommand that used to raise it is DELETED and leaves no stub: under the Brief workflow table the executor composes the declaration and the harness captures the answer, so both of its modes had nothing left to do.",

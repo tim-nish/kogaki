@@ -1908,8 +1908,8 @@ whose `base` names no Base of the file, or one that does not tell the Leg.
 #### 4.14.1 The template is a runtime-read carrier, and it points at no spec
 
 `prompts/draft/write-leg.prompt` and the shared passage it names,
-`prompts/draft/_packet.prompt` (kogaki#1904), read at generation like
-`report-format.json`. **Template content is operational text only** — rules that
+`prompts/draft/_packet.prompt` (kogaki#1904), read at generation.
+**Template content is operational text only** — rules that
 change model behaviour at generation, kept minimal, a rule entering only with
 demonstrated runtime effect.
 
