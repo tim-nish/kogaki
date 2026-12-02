@@ -8,7 +8,7 @@ import { parseYaml } from "../yaml.mjs";
 import { paragraphPlanPathFor, readParagraphPlanBeside } from "../compose.mjs";
 import { REPO, relFromRepo } from "../workflow/run-record.mjs";
 import { readReaderPathJob } from "../workflow/detached-job.mjs";
-import { readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
+import { readMovesOfPlan, readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
 import { DOCUMENT_PLAN_FILE, paragraphPlanNumberOf } from "../document-plan/place.mjs";
 import { readAdoptedBrief } from "./brief.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
@@ -110,7 +110,8 @@ export function paragraphPlanView(planPath, { runDir = null } = {}) {
 }
 
 // THE VIEW OF A PARAGRAPHPLAN MADE FROM A DOCUMENTPLAN: the file `paragraph-plan-<n>.yaml` in the plan's folder, read
-// against the `document-plan.yaml` beside it and its RS files as they stand.
+// against the `document-plan.yaml` beside it and its RS files as they stand. Each Leg names the Move it was fitted
+// to, read from `paragraph-plan-<n>.moves.yaml` where that file stands.
 function viewOfPlan(planPath, runDir) {
   const path = resolve(planPath);
   const number = paragraphPlanNumberOf(basename(path));
@@ -125,24 +126,32 @@ function viewOfPlan(planPath, runDir) {
   if (plan.error) return { error: plan.error };
   const run = runDir ? viewRun(runDir, plan.record.document_plan.sha256, "document_plan_sha256", "DocumentPlan") : null;
   if (run && run.error) return { error: run.error };
+  const fitted = readMovesOfPlan(read, number);
+  if (fitted.error) return { error: fitted.error };
   return {
     lines: [
       `# ParagraphPlan view: ${plan.at}`,
       "",
       `DocumentPlan: \`${read.at}\` (sha256 \`${plan.record.document_plan.sha256}\`). ` +
         `Run: ${run ? `\`${relFromRepo(resolve(runDir))}\`` : "none given"}.`,
-      ...legBlocks(read.legs, plan.record.legs, read.sentences, run),
+      "",
+      fitted.absent ? `Moves: none recorded, \`${fitted.absent}\` does not exist.` : `Moves: \`${fitted.at}\`.`,
+      ...legBlocks(read.legs, plan.record.legs, read.sentences, run, fitted.moves || null),
     ],
   };
 }
 
-// One block per Leg: its text, each Segment with the Leg's sentence bound to it and its Edges, and, with a run, the
-// refusals the Leg met.
-function legBlocks(legs, entries, sentencesByLeg, run) {
+// One block per Leg: its text, with `moves` the Move it was fitted to, each Segment with the Leg's sentence bound to
+// it and its Edges, and, with a run, the refusals the Leg met.
+function legBlocks(legs, entries, sentencesByLeg, run, moves = null) {
   const lines = [];
   for (const [li, leg] of legs.entries()) {
     const entry = entries[li];
     lines.push("", `## Leg ${leg.leg_id}`, "", `- **Text:** ${oneLineText(leg.text)}`);
+    if (moves) {
+      const m = moves.get(leg.leg_id);
+      lines.push(`- **Move:** ${m ? `\`${m.move}\`, ${m.met} of ${m.compared} compared Edge(s) met` : "none"}`);
+    }
     if (!entry.segments) lines.push("- **Segments:** none");
     else {
       const sentences = sentencesByLeg[li];

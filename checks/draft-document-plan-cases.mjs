@@ -202,6 +202,14 @@ ok(
   JSON.stringify(claimsOf(pb)) === JSON.stringify([`- ${STATEMENT}`]),
   `(b) the claims of b's Packet are not its statement alone: ${JSON.stringify(claimsOf(pb))}`,
 );
+// THE MOVE FILE IS READ BY NO DRAFT VERB: with paragraph-plan-1.moves.yaml in the folder, holding text that is no
+// record, `resolve` renders b's Packet byte for byte as it did with none.
+writeFileSync(join(folder, "paragraph-plan-1.moves.yaml"), "legs: [not a record\n");
+const withMoves = onPlan("resolve");
+ok(
+  withMoves.status === 0 && existsSync(join(ws, "packets", "b.md")) && packet("b") === pb,
+  `(b) with a Move file in the plan's folder resolve did not render b's Packet as it did with none: ${withMoves.status} ${said(withMoves)}`,
+);
 // (c) NO BASE IS READ: the Segment of domain `apart` is a part like any other, and the Packet holds no situation.
 ok(
   pb.includes("\n1. {c_1}. Pointed to by part 2.\n") &&

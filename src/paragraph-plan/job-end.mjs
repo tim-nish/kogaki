@@ -14,7 +14,10 @@ import {
 } from "../compose.mjs";
 import {
   nextParagraphPlanNumber,
+  paragraphPlanMovesPathOfPlan,
   paragraphPlanPathOfPlan,
+  planMovesRecord,
+  planMovesText,
   planParagraphPlanRecord,
   planParagraphPlanText,
   readPlanLegs,
@@ -141,7 +144,14 @@ export function finishParagraphPlan(dir) {
     return { leg_id: leg.leg_id, ...(Array.isArray(c.segments) ? { segments: c.segments } : {}) };
   });
   const notes = units.flatMap((u) => legLines(u.candidate));
-  if (start.document_plan) return finishOfPlan(dir, start, legs, notes);
+  if (start.document_plan) {
+    // THE MOVE AND ITS FIT RIDE INTO A FILE OF THEIR OWN, which /draft does not read.
+    const moves = start.legs.map((leg, i) => {
+      const c = units[i].candidate;
+      return { leg_id: leg.leg_id, ...(c.move ? { move: c.move, met: c.fit.met, compared: c.fit.compared } : {}) };
+    });
+    return finishOfPlan(dir, start, legs, moves, notes);
+  }
   const briefPath = resolve(REPO, start.brief);
   // THE BRIEF'S THREE FILES, read again and hashed as one (kogaki#1955).
   const read = readBriefFiles(briefPath);
@@ -164,8 +174,9 @@ export function finishParagraphPlan(dir) {
 
 // A JOB STARTED FROM A DOCUMENTPLAN: the plan and its RS files are read again and hashed as one, and the file is
 // written in the plan's folder as `paragraph-plan-<n>.yaml`, `n` one more than the highest there, so no earlier file
-// is written over; a plan or an RS file changed since the start writes nothing.
-function finishOfPlan(dir, start, legs, notes) {
+// is written over; a plan or an RS file changed since the start writes nothing. Beside it stands
+// `paragraph-plan-<n>.moves.yaml`, the Move each Leg was fitted to.
+function finishOfPlan(dir, start, legs, moves, notes) {
   const read = readPlanLegs(resolve(REPO, start.document_plan));
   if (read.error) return { stopped: [`ParagraphPlan stopped: ${read.error} — nothing was written.`] };
   const now = sha256(read.text);
@@ -177,8 +188,16 @@ function finishOfPlan(dir, start, legs, notes) {
       ],
     };
   }
-  const planPath = paragraphPlanPathOfPlan(read, nextParagraphPlanNumber(read));
-  writeFileSync(planPath, planParagraphPlanText(planParagraphPlanRecord({ text: read.text, legs })));
-  writeJson(join(dir, DONE_FILE), { written: relFromRepo(planPath), at: new Date().toISOString() });
-  return { written: planPath, notes };
+  const number = nextParagraphPlanNumber(read);
+  const planPath = paragraphPlanPathOfPlan(read, number);
+  const paragraphPlanText = planParagraphPlanText(planParagraphPlanRecord({ text: read.text, legs }));
+  writeFileSync(planPath, paragraphPlanText);
+  const movesPath = paragraphPlanMovesPathOfPlan(read, number);
+  writeFileSync(movesPath, planMovesText(planMovesRecord({ paragraphPlanText, legs: moves })));
+  writeJson(join(dir, DONE_FILE), {
+    written: relFromRepo(planPath),
+    moves: relFromRepo(movesPath),
+    at: new Date().toISOString(),
+  });
+  return { written: planPath, moves: movesPath, notes };
 }

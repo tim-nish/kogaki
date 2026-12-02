@@ -53,6 +53,9 @@ export function planPathOf(given, dir = plansDir()) {
 }
 
 export const paragraphPlanFile = (n) => `paragraph-plan-${n}.yaml`;
+// The file naming the Move each Leg of `paragraph-plan-<n>.yaml` was fitted to. A person reads it; no command that
+// builds a Packet does.
+export const paragraphPlanMovesFile = (n) => `paragraph-plan-${n}.moves.yaml`;
 export const draftFile = (n, lang = "en") => (lang === "en" ? `draft-${n}.md` : `draft-${n}.${lang}.md`);
 
 // The number of a ParagraphPlan file's name, or null where the name is not `paragraph-plan-<n>.yaml`.
