@@ -1,15 +1,14 @@
-// draft/journeys — Journey text resolution, the gateway call, the Persona path and the introduce line.
+// draft/journeys — Journey text resolution, the Persona path and the introduce line.
 // Cut from src/draft.mjs at its named section (kogaki#1461); the design and
 // its rulings are stated at the entry and in the Issues each block below names.
 
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): the
 // rule lives in `src/SPEC-REFERENCES.md`. THE NAMES THIS FILE USES: none.
 //
-import { readFileSync, rmSync, openSync, closeSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { readUnits } from "../unit-address.mjs";
 import { parseReactivateEntry, parseIntroducesEntry, introducedMeaning, audienceRecord } from "../compose.mjs";
 // `introducedMeaning` lives beside `parseIntroducesEntry` (kogaki#1497), so the ParagraphPlan
 // reads a term's meaning by the same rule; re-exported for the Packet renderer.
@@ -19,8 +18,8 @@ import { settingValue } from "../workflow/judge.mjs";
 // ---------------------------------------------------------------------------
 // JOURNEY TEXT RESOLUTION (kogaki#1250, owner ruling 2026-10-04). The writer is
 // a separate `claude -p` process (kogaki#1237) that cannot reach a served
-// address, so the Packet carries each Journey's served TEXT, resolved through
-// the kit's gateway query before any writer is called. A Journey that does not
+// address, so the Packet carries each Journey's served TEXT, read by its
+// address through the kit's consult-query (kogaki#2013) before any writer is called. A Journey that does not
 // resolve refuses the whole Packet build, naming the Leg and the address.
 // THIS IS A STATED EXCEPTION to "the gateway is an enhancer, never a
 // dependency" (policy/CAPABILITIES.md): a Journey the writer cannot read is a
@@ -37,19 +36,36 @@ const JOURNEY_ADDRESS_RE = /^([A-Za-z0-9._-]+)::(lesson|journey)\/([A-Za-z0-9._-
 
 function parseJourneyCiteRef(cite) {
   const m = (cite ?? "").match(JOURNEY_IDENTITY_RE);
-  if (m) return { slug: m[1], kind: m[2] };
+  if (m) return { pkg: "coding", slug: m[1], kind: m[2] };
   const a = (cite ?? "").match(JOURNEY_ADDRESS_RE);
-  return a ? { slug: a[3], kind: a[2] } : null;
+  return a ? { pkg: a[1], slug: a[3], kind: a[2] } : null;
+}
+
+// The address a Journey cite is read at; the identity form named a file of the `coding` Package.
+function journeyCitedAddress(cite) {
+  const ref = parseJourneyCiteRef(cite);
+  return ref ? `${ref.pkg}::${ref.kind}/${ref.slug}` : null;
 }
 
 export function journeyIdentityKey(slug, kind) {
   return `${kind} ${slug}`;
 }
 
-// THE PURE HALF: cite × served survey → the Journey's text, or why it does
+// The served map `journeyTextFromSurvey` reads, from the Units a read by address answered: each Unit's text, which
+// for a Journey is its facts, with no link line and no line of the Batch block.
+export function journeysServed(units) {
+  const served = new Map();
+  for (const [address, unit] of units) {
+    const m = /^[^\s:/@]+::([^\s:/@]+)\/([^\s/@]+)$/.exec(address);
+    if (m) served.set(journeyIdentityKey(m[2], m[1]), { slug: m[2], kind: m[1], body: unit.text.join("\n").trim() });
+  }
+  return served;
+}
+
+// THE PURE HALF: cite × served map → the Journey's text, or why it does
 // not resolve. `served` is Map<journeyIdentityKey(slug, kind), record>,
-// exactly as `fetchJourneySurvey` below builds it — kept separate from the
-// transport so a fixture can drive every resolution outcome without spawning
+// exactly as `journeysServed` builds it — kept separate from the
+// read so a fixture can drive every resolution outcome without spawning
 // anything (`checks/check-brief-compose.sh` is a light member: pure calls and
 // text reads, no runtime spawn).
 export function journeyTextFromSurvey(cite, served) {
@@ -63,11 +79,12 @@ export function journeyTextFromSurvey(cite, served) {
     };
   }
   const rec = served.get(journeyIdentityKey(ref.slug, ref.kind));
-  if (!rec) return { error: `resolves nowhere — the served survey holds no record slug=${ref.slug} kind=${ref.kind}` };
+  if (!rec)
+    return { error: `resolves nowhere — a read by address answered no record slug=${ref.slug} kind=${ref.kind}` };
   const body =
     typeof rec.body === "string" && rec.body.trim() !== "" ? rec.body : typeof rec.text === "string" ? rec.text : null;
   if (body === null || body.trim() === "") {
-    return { error: `no Gloss shard the record's renderings name carries prose for slug=${ref.slug} kind=${ref.kind}` };
+    return { error: `the read of slug=${ref.slug} kind=${ref.kind} answered no text` };
   }
   return { text: body.trim() };
 }
@@ -84,99 +101,6 @@ export function journeyResolutionRefusal(legId, journey, cite, result) {
   );
 }
 
-// THE TRANSPORT — the only function in this section that spawns, following
-// the same capture-through-a-file-descriptor discipline src/terrain.mjs's own
-// `gatewayQuery` uses (kogaki#23/kogaki#597): a pipe would work under the
-// kit's drain guarantee, but a file write does not depend on it.
-function gatewayCall(tool, args) {
-  const bin = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "policy", "kit", "bin", "gateway-query.mjs");
-  const outPath = join(tmpdir(), `draft-${tool}-${process.pid}-${Date.now()}.json`);
-  const fd = openSync(outPath, "w");
-  let res;
-  try {
-    res = spawnSync(process.execPath, [bin, "--consumer", "kogaki", "--tool", tool, "--args", JSON.stringify(args)], {
-      stdio: ["ignore", fd, "pipe"],
-      encoding: "utf8",
-    });
-  } finally {
-    closeSync(fd);
-  }
-  let stdout = "";
-  try {
-    stdout = readFileSync(outPath, "utf8");
-  } catch {
-    /* nothing captured */
-  }
-  try {
-    rmSync(outPath, { force: true });
-  } catch {
-    /* best effort cleanup */
-  }
-  if (res.error)
-    return {
-      ok: false,
-      reason: `the gateway query could not be run (${res.error.code || "spawn failed"}: ${res.error.message})`,
-    };
-  if (res.status !== 0) {
-    const detail = [res.stderr, stdout]
-      .map((x) => (x || "").trim())
-      .filter(Boolean)
-      .join(" | ");
-    return { ok: false, reason: detail || `gateway-query exited ${res.status}` };
-  }
-  let payload;
-  try {
-    payload = JSON.parse(stdout);
-  } catch (e) {
-    return { ok: false, reason: `the ${tool} payload is not readable JSON (${e.message})` };
-  }
-  if (!Array.isArray(payload.lines)) return { ok: false, reason: `miss-shaped ${tool} payload — no lines array` };
-  return { ok: true, lines: payload.lines };
-}
-
-// `kind: "journey"` is the one filter declared — the manifest of every
-// Journey, bounded to the one family this Packet ever renders, never the
-// whole ELEMENTS manifest. Each record a Leg needs then has its prose read
-// by its address.
-function fetchJourneySurvey() {
-  const r = gatewayCall("element_survey", { kind: "journey" });
-  if (!r.ok) return r;
-  const served = new Map();
-  for (const l of r.lines) {
-    try {
-      const rec = JSON.parse(l.text);
-      if (typeof rec?.slug === "string" && typeof rec?.kind === "string") {
-        served.set(journeyIdentityKey(rec.slug, rec.kind), rec);
-      }
-    } catch {
-      /* an unparseable line resolves nowhere for any cite naming it, which journeyTextFromSurvey already reports */
-    }
-  }
-  return { ok: true, served };
-}
-
-// A JOURNEY'S PROSE IS READ BY ITS ADDRESS (kogaki#2005). `element_survey`
-// serves manifests only, so the record's `unit_id` is read whole through
-// `recall_query`; the prose is the lines after the one that begins
-// `<unit_id>@`, trimmed. A failed read or an empty text leaves the record
-// without prose, and `journeyTextFromSurvey` refuses it by name.
-function withServedProse(served, cite) {
-  const ref = parseJourneyCiteRef(cite);
-  const rec = ref && served.get(journeyIdentityKey(ref.slug, ref.kind));
-  if (!rec || (typeof rec.body === "string" && rec.body.trim() !== "")) return;
-  if (typeof rec.unit_id !== "string" || rec.unit_id === "") return;
-  const got = gatewayCall("recall_query", { kind: "journey", full: [rec.unit_id], include_exited: true });
-  if (!got.ok) return;
-  const texts = got.lines.map((l) => (typeof l?.text === "string" ? l.text : ""));
-  const at = texts.findIndex((t) => t.startsWith(`${rec.unit_id}@`));
-  if (at === -1) return;
-  const prose = texts
-    .slice(at + 1)
-    .join("\n")
-    .trim();
-  if (prose !== "") rec.body = prose;
-}
-
 // THE DRIVEN CALL: a Leg's declared Journeys × the Brief's own cite lines →
 // the SAME Leg with each `journeys[].resolvedText` filled, or the FIRST
 // refusal, named by Leg and address. Called once per Leg that declares any
@@ -185,7 +109,7 @@ function withServedProse(served, cite) {
 // A RE-ACTIVATED JOURNEY RESOLVES THE SAME WAY (kogaki#1261): each
 // `<leg_id> journey <strand>` entry names a Journey the depended-on Leg drew
 // on, and its scene is served text the writer restores under `Active here`,
-// so it is fetched here, by the same survey, and carried on the Leg as
+// so it is read here, by the same read, and carried on the Leg as
 // `reactivatedJourneys` — `{leg_id, strand, use, resolvedText}` per entry.
 function reactivatedJourneyEntries(leg, brief) {
   return (leg["re-activate"] || [])
@@ -201,13 +125,16 @@ function reactivatedJourneyEntries(leg, brief) {
 export function resolveLegJourneys(leg, brief) {
   const reactivated = reactivatedJourneyEntries(leg, brief);
   if (!(leg.journeys || []).length && !reactivated.length) return { leg };
-  const survey = fetchJourneySurvey();
+  const citeOf = (j) =>
+    (brief.strands.find((st) => st.id === j.strand)?.cites || []).find((c) => c.kind === "journey cite");
+  const addresses = [...(leg.journeys || []), ...reactivated].map((j) => journeyCitedAddress(citeOf(j)?.cite));
+  const read = readUnits(addresses.filter(Boolean), { soft: true });
+  const served = read.ok ? journeysServed(read.units) : null;
   const resolveOne = (j) => {
-    const cite = (brief.strands.find((st) => st.id === j.strand)?.cites || []).find((c) => c.kind === "journey cite");
-    if (survey.ok) withServedProse(survey.served, cite?.cite);
-    const result = survey.ok
-      ? journeyTextFromSurvey(cite?.cite, survey.served)
-      : { error: `the gateway could not be read — ${survey.reason}` };
+    const cite = citeOf(j);
+    const result = served
+      ? journeyTextFromSurvey(cite?.cite, served)
+      : { error: `the gateway could not be read — ${read.reason}` };
     const refusal = journeyResolutionRefusal(leg.leg_id, j, cite?.cite, result);
     return refusal ? { error: refusal } : { text: result.text };
   };

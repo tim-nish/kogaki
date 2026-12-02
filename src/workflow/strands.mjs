@@ -2,9 +2,8 @@
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { gatewayQuery } from "./run-record.mjs";
+import { journeyOf, readUnits } from "../unit-address.mjs";
 
 // ---- TAGS AND LISTS (kogaki#2005) ------------------------------------------
 // A namespace names a Kind, and a tag is read as a Query of that Kind through
@@ -75,7 +74,7 @@ function fetchHeadlines(namespace, tags, { soft = false, stats = null } = {}) {
       continue;
     }
     if (stats) stats.tagsAddressed += 1;
-    const resp = gatewayQuery("recall_query", { kind, axes: `tag=${t}` }, { soft });
+    const resp = gatewayQuery("recall_query", { kind, filter: `tag=${t}` }, { soft });
     if (stats) stats.calls += 1;
     if (!resp) continue;
     if (stats) stats.answered += 1;
@@ -280,7 +279,7 @@ export function glossFor(sug, headline, seam, namespaces = ["lessons"], unaddres
 }
 
 // ---- THE BRIEF'S STRAND SET (kogaki#1116) ---------------------------------
-// Resolves the Strand set Brief is started with against the served enumeration.
+// Resolves the Strand set Brief is started with by reading each address (kogaki#2013).
 // Brief takes its set on its own command line and never reads a Terrain run.
 // Records: kogaki#1108, kogaki#1090; product-lab#263 R1.
 // An argument is the served address `<package>::<kind>/<local-name>`; an `L<n>` token is
@@ -314,11 +313,12 @@ function composeAddressCite(unitId, contentHash) {
   return `${unitId}@${contentHash}`;
 }
 
-// Resolve a Brief run's addresses against the served enumeration; returns `{ strands }`
-// or `{ error }`. Refuses BY NAME and substitutes nothing; the refusal states the COUNT
-// searched rather than listing ~1700 rows.
-// The display id `L<n>` is minted here by argument order: a within-document token, while
-// the identity on the command line and in every cite stays the served address.
+// A Strand address: `<package>::<kind>/<local-name>`, a bare local name read as a Lesson's.
+const STRAND_ADDRESS = /^[^\s:/@]+::([^\s:/@]+)\/([^\s/@]+)$/;
+const addressOf = (entry) => (entry.includes("::") ? entry : `coding::lesson/${entry}`);
+
+// Resolve a Brief run's addresses by reading them; returns `{ strands }` or `{ error }`, refusing BY NAME.
+// The display id `L<n>` is minted by argument order; the identity in every cite stays the served address.
 export function resolveStrandAddresses(entered) {
   const list = (Array.isArray(entered) ? entered : []).map((x) => String(x).trim()).filter(Boolean);
   if (!list.length) {
@@ -332,96 +332,60 @@ export function resolveStrandAddresses(entered) {
   const terrainTokens = list.filter((x) => TERRAIN_TOKEN.test(x));
   if (terrainTokens.length) return { error: terrainTokenRefusal(terrainTokens) };
 
-  // THE TRANSPORT AND THE RESOLUTION ARE SEPARABLE, which is what keeps the
-  // Brief fixture pass SEAM-FREE (kogaki#1116). `KOGAKI_ELEMENTS_PAYLOAD` names
-  // a RECORDED `element_survey` response — the same discipline
-  // `src/cite-check.mjs` states one seam over, where the judge is pure over the
-  // transport's text so a fixture can drive it with a recording. It is a fixture
-  // route and not a second corpus: an unreadable recording REFUSES rather than
-  // falling through to the live seam, because a fixture that silently reached
-  // the network would be asserting against whatever the substrate served that
-  // day.
-  const recorded = process.env.KOGAKI_ELEMENTS_PAYLOAD;
-  let resp;
-  if (recorded) {
-    try {
-      resp = JSON.parse(readFileSync(recorded, "utf8"));
-    } catch (e) {
-      return {
-        error:
-          `KOGAKI_ELEMENTS_PAYLOAD names ${recorded}, which is not a readable ` +
-          `element_survey recording (${e.message}). A recorded enumeration that cannot be read is ` +
-          "not an empty enumeration, and falling through to the live seam would make this run's " +
-          "answer depend on a substrate the caller asked it not to read.",
-      };
-    }
-  } else {
-    resp = gatewayQuery("element_survey", {});
-  }
-  const byUnit = new Map();
-  const lessonBySlug = new Map();
-  const journeyBySlug = new Map();
-  let served = 0;
-  for (const line of resp.lines || []) {
-    let rec;
-    try {
-      rec = JSON.parse(line.text);
-    } catch {
-      return {
-        error:
-          `unparseable served record at ${line.cite} — surfaced, not skipped: a silently ` +
-          "dropped record makes an address look unserved when it is the read that failed",
-      };
-    }
-    served++;
-    if (rec.unit_id) byUnit.set(rec.unit_id, rec);
-    if (rec.kind === "lesson" && !lessonBySlug.has(rec.slug)) lessonBySlug.set(rec.slug, rec);
-    if (rec.kind === "journey" && !journeyBySlug.has(rec.slug)) journeyBySlug.set(rec.slug, rec);
-  }
+  const addresses = list.map(addressOf);
+  // An address of another Kind is refused before any read.
+  const otherKind = addresses.some((a) => {
+    const m = STRAND_ADDRESS.exec(a);
+    return m !== null && m[1] !== "lesson";
+  });
+  if (otherKind) return strandsFromReads(list, new Map());
+  const lessons = readUnits(addresses).units;
+  const journeys = readUnits([...lessons.values()].map(journeyOf).filter(Boolean)).units;
+  return strandsFromReads(list, new Map([...lessons, ...journeys]));
+}
 
+// The Strand set from the Units the reads answered, by address. Pure.
+export function strandsFromReads(entered, units) {
   const strands = [];
   const seen = new Set();
   const missing = [];
   const wrongKind = [];
-  for (const addr of list) {
-    const rec = byUnit.get(addr) || (addr.includes("::") ? null : lessonBySlug.get(addr));
-    if (!rec) {
-      missing.push(addr);
+  for (const entry of entered) {
+    const address = addressOf(entry);
+    const m = STRAND_ADDRESS.exec(address);
+    if (m && m[1] !== "lesson") {
+      wrongKind.push(`${address} (kind ${m[1]})`);
       continue;
     }
-    if (rec.kind !== "lesson") {
-      wrongKind.push(`${addr} (kind ${rec.kind})`);
+    const unit = m ? units.get(address) : undefined;
+    if (!unit) {
+      missing.push(address);
       continue;
     }
-    // Dedup preserving the entered order — the set is the unit, and a repeat is
-    // not an error the owner should be stopped for (the deleted resolver's rule,
-    // kept).
-    if (seen.has(rec.unit_id)) continue;
-    seen.add(rec.unit_id);
-    const cite = composeAddressCite(rec.unit_id, rec.content_hash);
-    if (!cite) {
-      return {
-        error:
-          `the served record for ${addr} carries no ${rec.unit_id ? "content hash" : "address"} — ` +
-          "a Strand whose cite cannot be composed is a fault to clear, never material to compose from",
-      };
-    }
-    const j = journeyBySlug.get(rec.slug);
+    // A repeat is kept once, in the entered order.
+    if (seen.has(address)) continue;
+    seen.add(address);
+    const journeyAddress = journeyOf(unit);
+    const journeyUnit = journeyAddress ? units.get(journeyAddress) : undefined;
     strands.push({
-      id: `lesson:${rec.slug}`,
+      id: `lesson:${m[2]}`,
       display_id: `L${strands.length + 1}`,
-      slug: rec.slug,
+      slug: m[2],
       family: "lesson",
-      address: rec.unit_id,
-      tags: rec.tags || [],
-      cite,
-      journey: j ? { slug: j.slug, cite: composeAddressCite(j.unit_id, j.content_hash) } : null,
+      address,
+      cite: unit.cite,
+      journey: journeyAddress
+        ? {
+            slug: journeyAddress.slice(journeyAddress.indexOf("/") + 1),
+            cite: journeyUnit ? composeAddressCite(journeyAddress, journeyUnit.hash) : null,
+          }
+        : null,
     });
   }
   if (wrongKind.length) {
     return {
       error:
-        `${wrongKind.join(", ")}: served, but not a Lesson. A Brief composes from Lessons; ` +
+        `${wrongKind.join(", ")}: not a Lesson address. A Brief composes from Lessons; ` +
         "a Journey is a Lesson's own material and rides its Strand, and a Decision is not article " +
         "material at all. Nothing was written.",
     };
@@ -429,10 +393,10 @@ export function resolveStrandAddresses(entered) {
   if (missing.length) {
     return {
       error:
-        `${missing.join(", ")}: the Package serves no such address. Searched ${served} served ` +
-        `record(s) at ${resp.pin ?? "an unnamed pin"}. An address is ` +
-        "`<package>::<kind>/<local-name>` as the Package serves it, or a bare local name resolved " +
-        "against the Lesson kind. Nothing was dropped silently — every entered address is placed or " +
+        `${missing.join(", ")}: the Package serves no such address; each was read by its address through ` +
+        "the kit's consult-query, and the read answered no Unit. An address is " +
+        "`<package>::<kind>/<local-name>` as the Package serves it, or a bare local name read as " +
+        "`coding::lesson/<local-name>`. Nothing was dropped silently — every entered address is placed or " +
         "named. Nothing was written.",
     };
   }

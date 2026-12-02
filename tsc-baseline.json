@@ -15,9 +15,6 @@
     "TS18047": 1,
     "TS2339": 5
   },
-  "src/draft/journeys.mjs": {
-    "TS2339": 1
-  },
   "src/draft/writer.mjs": {
     "TS2339": 1
   },

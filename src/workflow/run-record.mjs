@@ -197,6 +197,7 @@ export function clearOpenRunPointer() {
 // CLAUDE.md's founding rule binds it: the substrate is an ENHANCER, NEVER A
 // DEPENDENCY. A hard exit here would make a Brief unstartable whenever the
 // gateway is down, which is the dependency that rule forbids.
+// Terrain is its only caller: every other read names its Unit through `consultQuery` below (kogaki#2013).
 export function gatewayQuery(tool, toolArgs, { soft = false } = {}) {
   const bin = join(REPO, "policy/kit/bin/gateway-query.mjs");
   // Capture stdout through a file descriptor, not a pipe. The kit now drains
@@ -242,6 +243,24 @@ export function gatewayQuery(tool, toolArgs, { soft = false } = {}) {
     fail(`gateway-query failed (${res.status}): ${detail || "(no diagnostic on either stream)"}`);
   }
   return JSON.parse(res.stdout);
+}
+
+// A read through the kit's named command `consult-query` (kogaki#2013): `{ ok: true, lines }`, the printed output split
+// into lines. A failed run ends the process through `fail`, or with `soft` returns `{ ok: false, reason }`.
+export function consultQuery(args, { soft = false } = {}) {
+  const res = spawnSync(process.execPath, ["policy/kit/bin/consult-query.mjs", "--consumer", "kogaki", ...args], {
+    cwd: REPO,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.status === 0) return { ok: true, lines: String(res.stdout ?? "").split("\n") };
+  const reason =
+    [res.stderr, res.stdout, res.error?.message]
+      .map((x) => (x || "").trim())
+      .filter(Boolean)
+      .join(" | ") || `consult-query exited ${res.status}`;
+  if (soft) return { ok: false, reason };
+  fail(`consult-query failed (${res.status}): ${reason}`);
 }
 
 // The owner surface prints a REPO-RELATIVE path — no owner-facing output prints a hidden path: no owner-facing

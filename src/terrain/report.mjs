@@ -319,7 +319,7 @@ export function fetchGlossBodies(namespace, tag) {
   const tags = servedTags(kind);
   const out = new Map();
   if (!tags || !tags.includes(tag)) return out;
-  const resp = gatewayQuery("recall_query", { kind, axes: `tag=${tag}` });
+  const resp = gatewayQuery("recall_query", { kind, filter: `tag=${tag}` });
   for (const line of resp.miss ? [] : resp.lines || []) {
     const t = String(line.text ?? "");
     if (!t.includes("::")) continue;

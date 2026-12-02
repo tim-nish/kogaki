@@ -328,7 +328,7 @@ are read at the moment of reading through the gateway's `recall_query`, with
 the Kind and the pair `tag=<tag>`:
 
 ```
-policy/kit/bin/consult-query.mjs --consumer kogaki --kind lesson --axes tag=<tag>
+policy/kit/bin/consult-query.mjs --consumer kogaki --kind lesson --filter tag=<tag>
 ```
 
 Each line of the list names a Unit's address; a Unit is read whole by adding
@@ -722,7 +722,7 @@ a human wrote — and the map's own choice is the one that line prescribes:
   - *survey before acting:* the Lessons carrying the tags
     **`claude-code-ops`** and **`testing`** — headline-first, every one of
     both, before the check is written rather than at review. List each tag's
-    Lessons with `consult-query.mjs --kind lesson --axes tag=<tag>` per the
+    Lessons with `consult-query.mjs --kind lesson --filter tag=<tag>` per the
     addressing rule above.
 - **Served line (pinned):** the position spans **two** served lines, and each
   is quoted whole at its own pin rather than joined into one sentence — the
@@ -770,7 +770,7 @@ a human wrote — and the map's own choice is the one that line prescribes:
     this entry catches is a criterion that is **unimplementable** rather than
     one that is wrong, and that is invisible at review of the criterion's own
     wording. List each tag's Lessons with
-    `consult-query.mjs --kind lesson --axes tag=<tag>` per the addressing rule
+    `consult-query.mjs --kind lesson --filter tag=<tag>` per the addressing rule
     above.
 - **Served line (pinned):** "served mode = server-side access log is the
   canonical record (caller, realm, files, pin), consumer `consulted:` lines
@@ -826,7 +826,7 @@ frozen: product-lab@dec0d568dd8fc0b2df1185eac10dc1a10600f299 topics/archive/know
   - *survey before acting:* the Lessons carrying the tag
     **`knowledge-architecture`** — headline-first, every one of them,
     before the reading is written down, listed with
-    `consult-query.mjs --kind lesson --axes tag=knowledge-architecture` per the
+    `consult-query.mjs --kind lesson --filter tag=knowledge-architecture` per the
     addressing rule above — **and the carrier
     itself read WHOLE** (`gh issue view <n> --comments`, untruncated), because
     a rule that names a source is satisfied by a partial view of it: "When you

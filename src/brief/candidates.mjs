@@ -36,7 +36,7 @@ import {
   snapshotBrief,
   validateOwnerAnswer,
 } from "../compose.mjs";
-import { resolveHeadlines, resolveStrandAddresses } from "../workflow/strands.mjs";
+import { resolveStrandAddresses } from "../workflow/strands.mjs";
 import {
   componentsOf,
   composedApex,
@@ -522,11 +522,6 @@ export function cmdEnter(args) {
   const r = resolveStrandAddresses(entered);
   if (r.error) fail(r.error);
 
-  // Terrain resolves the settled members' served renderings, bounded by their
-  // own tags (kogaki#528), in the `lessons` namespace alone (kogaki#689). The
-  // seam state is consumed, never dropped (kogaki#1106): each marker
-  // `resolveHeadlines` distinguishes reaches the gate as itself.
-  const { headlines } = resolveHeadlines(r.strands);
   const runPath =
     typeof args["run-state"] === "string" && args["run-state"] !== "" ? args["run-state"] : defaultRunState();
   mkdirSync(dirname(runPath), { recursive: true });
@@ -544,8 +539,9 @@ export function cmdEnter(args) {
     // cannot otherwise tell served prose from an abnormal marker, nor which pin
     // the prose came from. `found` is false on a marker, and a marker is never
     // read as a claim (`strandClaims`).
+    // Each rendering is taken from the read that resolved its Strand, and no tag list is read (kogaki#2013).
     strand_renderings: Object.fromEntries(
-      [...headlines].map(([slug, e]) => [slug, { headline: e.headline, cite: e.cite, found: e.found === true }]),
+      r.strands.map((st) => [st.slug, { headline: st.slug, cite: st.address, found: true }]),
     ),
   };
   writeFileSync(runPath, JSON.stringify(state, null, 2) + "\n");

@@ -40,7 +40,7 @@ const TOOLS = [
     name: "recall_query",
     inputSchema: {
       type: "object",
-      properties: { kind: {}, axes: {}, count: {}, whole: {}, fields: {}, full: {}, include_exited: {}, package: {} },
+      properties: { kind: {}, filter: {}, count: {}, whole: {}, fields: {}, full: {}, include_exited: {}, package: {} },
     },
     outputSchema: {},
   },
@@ -54,7 +54,13 @@ function answers() {
 }
 
 const queryOf = (a) =>
-  [a.kind, a.axes, a.count && "--count", a.whole && "--whole", ...(Array.isArray(a.full) ? ["--full", ...a.full] : [])]
+  [
+    a.kind,
+    a.filter,
+    a.count && "--count",
+    a.whole && "--whole",
+    ...(Array.isArray(a.full) ? ["--full", ...a.full] : []),
+  ]
     .filter(Boolean)
     .join(" ");
 
