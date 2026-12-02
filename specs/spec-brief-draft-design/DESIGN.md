@@ -334,8 +334,7 @@ here.
 tracked under the same criterion its siblings are — a check asserts against it —
 and reduced to invoking the Harness entry points, because under this ruling the
 flow ordering lives in the Harness and the skill has nothing left to carry. Also
-normative and unbuilt: at this head `git ls-files .claude/skills/` returns
-`brief`, `terrain` and `consult-first` only, and #812 is the carrier.
+normative and unbuilt, and #812 is the carrier.
 
 **Placement, disclosed rather than left to accrete.** This clause is about a
 CARRIER — which file is tracked and checked — and §3's own `necessity:` line

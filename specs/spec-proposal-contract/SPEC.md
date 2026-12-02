@@ -11,7 +11,7 @@ record:
 
 `specs/SPEC.md::3. **The owner-facing proposal contract**`
 
-Ported **with** its contract, ahead of Terrain, because admitting a subsystem
+Ported **with** its contract, ahead of its first consumer, because admitting a subsystem
 without its contract is the manifest's own named failure mode
 (`specs/SPEC.md::contract is the manifest's own named failure mode:`). This spec is
 authored consumer-side, in the same shape and on the same ground as
@@ -26,9 +26,7 @@ must have — and deliberately delivers no rendering engine. The gate's
 *medium* binding (a gate renders through the selector affordance, never
 prose) is manifest item 4's, ported by kogaki#16, and is not restated here.
 
-Its first consumer is Terrain:
-`specs/spec-terrain/SPEC.md::A combination becomes a **proposal** exactly when something other than the`
-types
+The act lists are `src/record-schema.json`'s `acts`, which type
 `rank`, `trim`, and `hide` as proposals that route to this contract, and
 `enumerate`, `sort`, `filter-by-owner` as navigation that does not.
 
@@ -117,8 +115,7 @@ disagrees with its own record is a violation, not a rounding.
 
 ### 2.5 The non-member fallback
 
-An act in neither of the two lists at
-`specs/spec-terrain/SPEC.md::- **Navigation** (no proposal): enumerate, sort, filter-by-owner.`
+An act in neither of the two lists of `src/record-schema.json`'s `acts`
 is a **report**: it
 carries its reason and takes no narrowing action (`narrows: false`). It is
 never silently classified into either list. A navigation act presented as a
@@ -148,11 +145,11 @@ recorded*, never how it is computed.
 
 ## 5. Open — carried as questions, never as contract
 
-- **One implementation.** This contract is specced with Terrain as its only
+- **One implementation.** This contract was specced with a single
   consumer, which the served surface names as a hazard
   (`consulted: product-lab@924cce3b5fd2b3b17f906caa2b0c2f6a332003a6 topics/knowledge-architecture.md:20`).
   Accepted at the 2026-08-05 gate as the counter-argument to folding a
-  minimal form into Terrain. A second consumer's arrival is the
+  minimal form into that consumer. A second consumer's arrival is the
   **evaluation** of this shape, not new work.
 - **Whether the ranked-recommendation half is owed here.** The served gate
   lesson also asks a gate to carry "the machine's own comparison (a ranked
