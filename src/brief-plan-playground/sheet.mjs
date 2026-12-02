@@ -19,7 +19,8 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
-import { planFolder, planPathOf } from "../document-plan/place.mjs";
+import { planPathOf } from "../document-plan/place.mjs";
+import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
@@ -574,7 +575,7 @@ export function renderPlanPage({ name, plan, top, records }) {
 }
 
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
-// that path, and its RS files at `<root>/rs/`, the page written under `<root>/runs/brief-plan-playground/plan-<number>/`
+// that path, and its RS files at `<root>/rs/`, the page written in `page/` of the plan's folder under `<root>/runs/`
 // and titled by the folder's name. A refusal exits 1 before anything is written.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
@@ -606,8 +607,13 @@ function showPlanMain(planPath) {
     process.stderr.write(`sheet: ${unheld}\n`);
     process.exit(1);
   }
+  const runs = planRunsDir(abs);
+  if (runs.error) {
+    process.stderr.write(`sheet: ${runs.error}\n`);
+    process.exit(1);
+  }
   const html = renderPlanPage({ name, plan: read.plan, top: read.top, records });
-  const home = join(root, "runs", "brief-plan-playground", `plan-${planFolder(name).number}`);
+  const home = planPageDir(runs.dir);
   mkdirSync(home, { recursive: true });
   const out = join(home, "sheet.html");
   writeFileSync(out, html);

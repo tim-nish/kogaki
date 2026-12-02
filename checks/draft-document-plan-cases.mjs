@@ -8,6 +8,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ const { stringifyYaml } = await load("src/yaml.mjs");
 const { readPlanLegs, planParagraphPlanRecord, planParagraphPlanText, paragraphPlanPathOfPlan } =
   await load("src/document-plan/legs.mjs");
 const { sha256 } = await load("src/compose/record.mjs");
+const { enterPlanDraft, planRunsDir } = await load("src/document-plan/runs.mjs");
 
 const fails = [];
 let cases = 0;
@@ -353,6 +355,88 @@ const older = draft("resolve", "--document-plan", "1");
 ok(
   older.status === 1 && older.stderr.includes('paragraph-plan-3.yaml carries version "2", not "3"'),
   `(i) a ParagraphPlan file naming its plan's path was not refused by its version: ${older.status} ${said(older)}`,
+);
+rmSync(join(moved, "paragraph-plan-3.yaml"));
+
+// (j) WITH NO --workspace THE WORKSPACE STANDS IN THE PLAN'S OWN FOLDER UNDER runs/, `draft-<n>/` for the ParagraphPlan
+// numbered `n`: the folder under runs/ is named as the plan's folder is when it is first made, it is found by the
+// plan's number after either label is changed, a number two folders carry is refused, and the plan's workspaces
+// beyond the bound are removed, oldest first, with no other folder of the plan touched.
+const here = (...a) =>
+  spawnSync(process.execPath, [join(repo, "src", "draft.mjs"), ...a, "--document-plan", "1"], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_JUDGE_CLI: writer, KOGAKI_PLANS_DIR: join(root, "plans") },
+    timeout: 120000,
+  });
+const runsOfPlan = join(root, "runs", "001_another_label");
+const own1 = here("resolve", "--paragraph-plan", "1");
+ok(
+  own1.status === 0 &&
+    own1.stdout.includes(`workspace: ${join(runsOfPlan, "draft-1")} `) &&
+    existsSync(join(runsOfPlan, "draft-1", "packets", "b.md")) &&
+    existsSync(join(runsOfPlan, "draft-1", "run.json")) &&
+    !existsSync(join(root, "runs", "draft")),
+  `(j) resolve with no --workspace did not make draft-1 in the plan's folder under runs/: ${own1.status} ${said(own1)}`,
+);
+const ownSection = here("section", "--leg", "b", "--paragraph-plan", "1");
+ok(
+  ownSection.status === 0 &&
+    existsSync(join(runsOfPlan, "draft-1", "sections", "b.md")) &&
+    existsSync(join(runsOfPlan, "draft-1", "packets", "a.md")),
+  `(j) section with no --workspace did not record b's paragraph and render a's Packet in draft-1: ${ownSection.status} ${said(ownSection)}`,
+);
+const own2 = here("resolve");
+ok(
+  own2.status === 0 &&
+    own2.stdout.includes(`workspace: ${join(runsOfPlan, "draft-2")} `) &&
+    existsSync(join(runsOfPlan, "draft-2", "packets", "b.md")) &&
+    existsSync(join(runsOfPlan, "draft-1", "sections", "b.md")),
+  `(j) resolve of the second ParagraphPlan did not make draft-2 beside draft-1 and leave draft-1 as it was: ${own2.status} ${said(own2)}`,
+);
+// The plan's label changed back by hand: the folder under runs/ keeps its name and is found by the number.
+renameSync(moved, folder);
+const ownRenamed = here("resolve", "--paragraph-plan", "1");
+ok(
+  ownRenamed.status === 0 &&
+    ownRenamed.stdout.includes(`workspace: ${join(runsOfPlan, "draft-1")} `) &&
+    !existsSync(join(root, "runs", "001_p")),
+  `(j) after the plan's label changed, resolve did not find the plan's folder under runs/ by its number: ${ownRenamed.status} ${said(ownRenamed)}`,
+);
+// The folder under runs/ renamed by hand is found the same way.
+const runsRenamed = join(root, "runs", "001_kept_by_hand");
+renameSync(runsOfPlan, runsRenamed);
+// Two folders under runs/ carry the number: refused naming both, and nothing is written.
+mkdirSync(join(root, "runs", "001_twin"));
+const ownTwin = here("resolve", "--paragraph-plan", "1");
+ok(
+  ownTwin.status === 1 &&
+    ownTwin.stderr.includes("the number 001 names 2 folders under") &&
+    ownTwin.stderr.includes("001_kept_by_hand, 001_twin") &&
+    !existsSync(join(root, "runs", "001_twin", "draft-1")),
+  `(j) a number two folders under runs/ carry was not refused naming both: ${ownTwin.status} ${said(ownTwin)}`,
+);
+rmSync(join(root, "runs", "001_twin"), { recursive: true });
+ok(
+  planRunsDir(join(folder, "document-plan.yaml")).dir === runsRenamed &&
+    planRunsDir(join(root, "plans", "002_none_yet", "document-plan.yaml")).dir === join(root, "runs", "002_none_yet"),
+  `(j) planRunsDir does not give the folder carrying the plan's number, or, for a plan with none, the plan folder's own name: ${JSON.stringify(planRunsDir(join(folder, "document-plan.yaml")))}`,
+);
+// THE BOUND: with two kept, entering draft-3 removes the older of draft-1 and draft-2 and leaves the plan's job
+// folders and its page where they are.
+for (const d of ["paragraph-plan", "page"]) mkdirSync(join(runsRenamed, d), { recursive: true });
+utimesSync(join(runsRenamed, "draft-1"), new Date(1000), new Date(1000));
+utimesSync(join(runsRenamed, "paragraph-plan"), new Date(500), new Date(500));
+utimesSync(join(runsRenamed, "page"), new Date(500), new Date(500));
+const entered = enterPlanDraft(runsRenamed, 3, { keep: 2 });
+ok(
+  entered === join(runsRenamed, "draft-3") &&
+    existsSync(entered) &&
+    !existsSync(join(runsRenamed, "draft-1")) &&
+    existsSync(join(runsRenamed, "draft-2")) &&
+    existsSync(join(runsRenamed, "paragraph-plan")) &&
+    existsSync(join(runsRenamed, "page")),
+  `(j) entering draft-3 with two kept did not remove draft-1 alone: ${existsSync(join(runsRenamed, "draft-1"))} ${existsSync(join(runsRenamed, "draft-2"))} ${existsSync(join(runsRenamed, "paragraph-plan"))} ${existsSync(join(runsRenamed, "page"))}`,
 );
 
 rmSync(root, { recursive: true, force: true });

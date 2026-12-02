@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readParagraphPlanBeside } from "../compose.mjs";
 import { renderFigure } from "../render-figure.mjs";
+import { enterPlanDraft, planDraftDir, planRunsDir } from "../document-plan/runs.mjs";
 import { enterRun, laneDir } from "../runs.mjs";
 import { fail, argString, readBrief, sha256 } from "./brief-reader.mjs";
 import { readPlanAsBrief } from "./plan-reader.mjs";
@@ -27,21 +28,30 @@ import { readPlanAsBrief } from "./plan-reader.mjs";
 // the split `runs.mjs` and `terrain.mjs` both make, and it matters here because
 // four of the five commands call this one mid-run, when pruning would be a
 // lane act performed by a leg that owns no run.
-export function workspaceFor(args, slug) {
-  const base = typeof args.workspace === "string" && args.workspace !== "" ? args.workspace : laneDir("draft");
-  return join(base, slug);
+export function workspaceFor(args, brief) {
+  const base = namedWorkspace(args);
+  if (base === null && brief.documentPlan) return planDraftDir(planRuns(brief), brief.documentPlan.paragraphPlan);
+  return join(base ?? laneDir("draft"), brief.slug);
 }
 
 // The lane entry point, called by `resolve` alone: `resolve` is the run's first
 // act, so the keep-last-K prune belongs there and nowhere else. A `--workspace`
 // caller prunes nothing — they named the directory, so they hold it.
-export function enterWorkspace(args, slug) {
-  if (typeof args.workspace === "string" && args.workspace !== "") {
-    const ws = workspaceFor(args, slug);
+export function enterWorkspace(args, brief) {
+  if (namedWorkspace(args) !== null) {
+    const ws = workspaceFor(args, brief);
     mkdirSync(ws, { recursive: true });
     return ws;
   }
-  return enterRun("draft", slug);
+  if (brief.documentPlan) return enterPlanDraft(planRuns(brief), brief.documentPlan.paragraphPlan);
+  return enterRun("draft", brief.slug);
+}
+
+const namedWorkspace = (args) => (typeof args.workspace === "string" && args.workspace !== "" ? args.workspace : null);
+// A DocumentPlan's workspace is `draft-<n>/` in the plan's own folder under `runs/` (src/document-plan/runs.mjs).
+function planRuns(brief) {
+  const home = planRunsDir(brief.path);
+  return home.error ? fail(home.error) : home.dir;
 }
 
 // ---------------------------------------------------------------------------

@@ -21,7 +21,9 @@ import { audiencePathOf, readAdoptedBrief } from "./brief.mjs";
 import { CANDIDATES_SETTING, NAME_ROW } from "./move-choice.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { DONE_FILE, PARAGRAPH_PLAN_TABLE, START_FILE, fail, writeJson } from "./stage.mjs";
-import { planSlug, readPlanLegs } from "../document-plan/legs.mjs";
+import { readPlanLegs } from "../document-plan/legs.mjs";
+import { planPathOf } from "../document-plan/place.mjs";
+import { enterPlanJob, planJobsDir, planRunsDir } from "../document-plan/runs.mjs";
 import { legRoles, planLeg, planLegOptions, toldBefore, unitIdFor } from "./units.mjs";
 
 // ---------------------------------------------------------------------------
@@ -33,11 +35,25 @@ function runPrefix(slug) {
 }
 
 export function latestRunDir(slug, root = laneDir("brief")) {
+  return latestIn(root, runPrefix(slug));
+}
+
+function latestIn(root, prefix) {
   if (!existsSync(root)) return null;
   const names = readdirSync(root)
-    .filter((n) => n.startsWith(runPrefix(slug)))
+    .filter((n) => n.startsWith(prefix))
     .sort();
   return names.length ? join(root, names[names.length - 1]) : null;
+}
+
+// A DOCUMENTPLAN'S JOBS stand in `paragraph-plan/` of the plan's own folder under `runs/` (src/document-plan/runs.mjs),
+// each folder named by its start instant alone. `{ dir }`, the latest or null, or `{ error }` naming what was given.
+export function latestPlanRunDir(planPath) {
+  const named = planPathOf(planPath);
+  if (named.error) return { error: named.error };
+  const home = planRunsDir(named.path);
+  if (home.error) return { error: home.error };
+  return { dir: latestIn(planJobsDir(home.dir), "") };
 }
 
 export function supervisorAlive(pid) {
@@ -133,8 +149,10 @@ function briefSource(briefPath) {
   const brief = readAdoptedBrief(briefPath);
   if (brief.error) fail(brief.error);
   const rel = relFromRepo(resolve(briefPath));
+  const slug = slugOf(brief.record, briefPath);
   return {
-    slug: slugOf(brief.record, briefPath),
+    latest: () => latestRunDir(slug),
+    enter: (stamp) => enterRun("brief", `${runPrefix(slug)}${stamp}`),
     named: { brief: rel },
     shaKey: "brief_sha256",
     sha: sha256(brief.text),
@@ -156,8 +174,11 @@ function planSource(planPath) {
   const read = readPlanLegs(planPath);
   if (read.error) fail(`${read.error}. Nothing was started.`);
   const rel = relFromRepo(read.path);
+  const home = planRunsDir(read.path);
+  if (home.error) fail(`${home.error}. Nothing was started.`);
   return {
-    slug: planSlug(read),
+    latest: () => latestIn(planJobsDir(home.dir), ""),
+    enter: (stamp) => enterPlanJob(home.dir, stamp),
     named: { document_plan: rel },
     shaKey: "document_plan_sha256",
     sha: sha256(read.text),
@@ -191,8 +212,7 @@ export function startParagraphPlanOfPlan(planPath, opts = {}) {
 }
 
 function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefined } = {}) {
-  const { slug } = source;
-  const latest = priorRun !== undefined ? priorRun || null : latestRunDir(slug);
+  const latest = priorRun !== undefined ? priorRun || null : source.latest();
   const prior = runDir ? (existsSync(readerPathJobPath(runDir)) ? runDir : null) : latest;
   if (prior) {
     const job = readReaderPathJob(prior);
@@ -225,7 +245,7 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
   const declared = process.env.KOGAKI_JUDGE_CLI || table.judge.command;
   const binary = resolveJudgeBinary(String(declared), process.env.PATH);
   const model = String(settingValue(table.judge.model));
-  const dir = runDir || enterRun("brief", `${runPrefix(slug)}${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  const dir = runDir || source.enter(new Date().toISOString().replace(/[:.]/g, "-"));
   mkdirSync(dir, { recursive: true });
   const carried = carriedUnits(latest, dir, { shaKey: source.shaKey, sha: source.sha, movesDir, legs });
   const carriedIds = new Set(carried.map((u) => u.id));

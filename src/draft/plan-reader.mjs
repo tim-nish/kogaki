@@ -24,7 +24,8 @@ export function draftStructureOfRs(record) {
 // `{ error }` naming what cannot be read, or, with `error` null, the record: a Leg carries the text of each source of its RS as a claim, the structure its Packet is
 // rendered from, and the Segments the ParagraphPlan file gives it. The ParagraphPlan is the one numbered
 // `paragraphPlan` or, with no number, the highest in the plan's folder; `draftPath(lang)` is `draft-<n>.md` in that
-// folder, `n` the ParagraphPlan's number, and the run's workspace is named by the plan's number and `n`.
+// folder, `n` the ParagraphPlan's number, and the run's workspace is `draft-<n>/` in the plan's folder under `runs/`
+// (src/document-plan/runs.mjs); `slug` names it under a `--workspace` a caller hands in.
 export function readPlanAsBrief(planPath, paragraphPlan = null) {
   const read = readPlanLegs(planPath);
   if (read.error) return { error: read.error };

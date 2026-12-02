@@ -5,7 +5,17 @@
 // kept; (c) a run handed (b) as its prior run plans the refused Leg alone and writes the plan file whole; (d) a run
 // over a changed Brief, and (d2) one after a written plan, carry nothing; (f) the job report lists each Leg's five
 // reading Call Records and no sixth; (g) a fresh job writes the current record names only.
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+} from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -252,14 +262,17 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       },
       timeout: 180000,
     });
-  const hStage = (plan = hPlan, between = () => {}) => {
-    const dir = join(hRoot, `run-${++hN}`);
+  // `own`: no --run-dir is given, so the job's folder is the one the command makes in the plan's folder under runs/.
+  const hJobs = join(hRoot, "runs", "001_p", "paragraph-plan");
+  const hStage = (plan = hPlan, between = () => {}, own = false) => {
+    let dir = join(hRoot, `run-${++hN}`);
     const fixture = join(hRoot, `fixture-${hN}`);
     mkdirSync(fixture);
     writeFileSync(join(fixture, "mode"), "ok");
     writeFileSync(join(fixture, "firsts.json"), "{}");
-    const tail = ["--document-plan", plan, "--run-dir", dir];
+    const tail = ["--document-plan", plan, ...(own ? [] : ["--run-dir", dir])];
     const start = hRun(["start", ...tail, "--moves-dir", F0.MOVES, "--prior-run", ""], fixture);
+    if (own) dir = existsSync(hJobs) ? join(hJobs, readdirSync(hJobs).sort().at(-1) || "none") : join(hJobs, "none");
     between();
     const wait = start.status === 0 ? hRun(["await", ...tail, "--wait-s", "120"], fixture) : { stdout: "", stderr: "" };
     const calls = existsSync(join(fixture, "calls.jsonl"))
@@ -378,7 +391,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   writeFileSync(hMoves, hFittedText);
   // A second job, the plan named by its number: the next file is written and the first stands as it was.
   const hFirst = readFileSync(hOut, "utf8");
-  const h2 = hStage("1");
+  const h2 = hStage("1", () => {}, true);
   ok(
     h2.start.status === 0 &&
       h2.wait.status === 0 &&
@@ -386,6 +399,21 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       h2.wait.stdout.includes("paragraph-plan-2.yaml") &&
       readFileSync(hOut, "utf8") === hFirst,
     `(h) a second job did not write paragraph-plan-2.yaml and leave paragraph-plan-1.yaml as it was: ${h2.out}`,
+  );
+  // THE SECOND JOB WAS GIVEN NO --run-dir: its folder is the one folder of `paragraph-plan/` in the plan's own folder
+  // under runs/, named by its start instant, `await` and `status` find it by the plan's number, and no folder of the
+  // brief lane is made for a plan.
+  const hStatus = hRun(["status", "--document-plan", "1"], h.dir);
+  ok(
+    existsSync(hJobs) &&
+      readdirSync(hJobs).length === 1 &&
+      /^\d{4}-\d{2}-\d{2}T[\d-]+Z$/.test(readdirSync(hJobs)[0]) &&
+      h2.dir === join(hJobs, readdirSync(hJobs)[0]) &&
+      existsSync(join(h2.dir, "paragraph-plan-done.json")) &&
+      !existsSync(join(hRoot, "runs", "brief")) &&
+      hStatus.status === 0 &&
+      hStatus.stdout.includes(`runs/001_p/paragraph-plan/${readdirSync(hJobs)[0]}/`),
+    `(h) a job given no --run-dir did not stand in paragraph-plan/ of the plan's folder under runs/, found by the plan's number: ${existsSync(hJobs) ? readdirSync(hJobs) : "no folder"} ${hStatus.stdout}${hStatus.stderr} ${h2.out}`,
   );
   ok(
     existsSync(hMoves2) &&
@@ -432,6 +460,47 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
     hNone.start.status === 1 && /the RS z has no file rs\/z\.yaml/.test(hNone.start.stderr) && !existsSync(hNone.dir),
     `(h) a plan naming an RS with no file was not refused before anything started: ${hNone.out}`,
   );
+  // A plan no job was started for: `status` says so, naming the command that starts one.
+  const hUnstarted = hRun(["status", "--document-plan", "2"], h.dir);
+  ok(
+    hUnstarted.status === 1 &&
+      /no ParagraphPlan job has been started for the DocumentPlan at 2/.test(hUnstarted.stderr),
+    `(h) status of a plan no job was started for did not say so: ${hUnstarted.status} ${hUnstarted.stderr}`,
+  );
+  // THE BOUND: with two kept, entering a third job folder removes the oldest and leaves the plan's draft-1 where it is;
+  // a number two folders under runs/ carry starts nothing and names both.
+  {
+    const { enterPlanJob } = await imp("src/document-plan/runs.mjs");
+    const { latestPlanRunDir } = await imp("src/paragraph-plan/run-dir.mjs");
+    const bRuns = join(hRoot, "runs", "001_p");
+    const [bFirst] = readdirSync(hJobs);
+    mkdirSync(join(hJobs, "2000-01-01T00-00-00-000Z"));
+    mkdirSync(join(bRuns, "draft-1"));
+    utimesSync(join(hJobs, "2000-01-01T00-00-00-000Z"), new Date(1000), new Date(1000));
+    utimesSync(join(bRuns, "draft-1"), new Date(500), new Date(500));
+    const bThird = enterPlanJob(bRuns, "2099-01-01T00-00-00-000Z", { keep: 2 });
+    process.env.KOGAKI_PLANS_DIR = join(hRoot, "plans");
+    const bLatest = latestPlanRunDir("1");
+    delete process.env.KOGAKI_PLANS_DIR;
+    ok(
+      bThird === join(hJobs, "2099-01-01T00-00-00-000Z") &&
+        isDeepStrictEqual(readdirSync(hJobs).sort(), [bFirst, "2099-01-01T00-00-00-000Z"].sort()) &&
+        existsSync(join(bRuns, "draft-1")) &&
+        bLatest.dir === bThird,
+      `(h) entering a third job folder with two kept did not remove the oldest alone, or the latest is not the one entered: ${readdirSync(hJobs)} ${JSON.stringify(bLatest)}`,
+    );
+    mkdirSync(join(hRoot, "runs", "001_twin"));
+    const bTwin = hRun(["start", "--document-plan", "1", "--moves-dir", F0.MOVES, "--prior-run", ""], h.dir);
+    ok(
+      bTwin.status === 1 &&
+        bTwin.stderr.includes("the number 001 names 2 folders under") &&
+        bTwin.stderr.includes("001_p, 001_twin") &&
+        readdirSync(hJobs).length === 2 &&
+        readdirSync(join(hRoot, "runs", "001_twin")).length === 0,
+      `(h) a start over a number two folders under runs/ carry was not refused naming both: ${bTwin.status} ${bTwin.stderr}`,
+    );
+    rmSync(join(hRoot, "runs", "001_twin"), { recursive: true });
+  }
   const hBoth = hRun(["start", "--document-plan", hPlan, "--brief", newBrief()], h.dir);
   ok(
     hBoth.status === 1 && /--brief or --document-plan, not both/.test(hBoth.stderr),
