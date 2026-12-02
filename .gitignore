@@ -301,6 +301,10 @@ policy/shape.md
 /runs/*
 !/runs/README.md
 
+# PLANS: one folder for each DocumentPlan, `plans/<number>_<label>/`, holding the plan, every ParagraphPlan made from
+# it and every Draft written from one. The maintainer's working files, never committed and never pruned.
+/plans/
+
 # Move-design Corpus: temporary, private, carries copyrighted source text (kogaki#1173)
 corpus/
 

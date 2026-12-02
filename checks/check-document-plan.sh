@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-document-plan -- the DocumentPlans under document-plans/ (kogaki#1976): the `create` verb of
+# check-document-plan -- the DocumentPlans under plans/ (kogaki#1976): the `create` verb of
 # src/document-plan.mjs over RS files of the cases' own, its refusals, the reader, the `check` verb and the relation
 # list. The cases are checks/document-plan-cases.mjs, with no model call; this member compares their count with its
 # `case_floor` in both directions (kogaki#661, kogaki#970).
@@ -24,6 +24,4 @@ if (( N > FLOOR )); then
   echo "FAIL: the pass reported $N case(s) against a declared case_floor of $FLOOR — cases were ADDED and the floor was not advanced (kogaki#970). Set case_floor to $N for 'document-plan' in checks/registry.json, in this commit"
   exit 1
 fi
-FILES=$(node src/document-plan.mjs check 2>&1) || { printf '%s\n' "$FILES"; echo "FAIL: a file under document-plans/ is refused"; exit 1; }
-[[ -n "$FILES" ]] && printf '%s\n' "$FILES"
-echo "ok: check-document-plan ran ${N} case(s) clean, exactly at its floor of ${FLOOR}, and every file under document-plans/ reads"
+echo "ok: check-document-plan ran ${N} case(s) clean, exactly at its floor of ${FLOOR}"

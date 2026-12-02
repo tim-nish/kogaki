@@ -27,7 +27,7 @@
 //       SPEC-draft-pipeline
 //
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   PARAGRAPH_PLAN_FILE,
@@ -40,6 +40,7 @@ import {
 } from "./compose.mjs";
 import { relFromRepo } from "./workflow/run-record.mjs";
 import { jobHeartbeatMs, readReaderPathJob, readerPathJobPath } from "./workflow/detached-job.mjs";
+import { planFolder, planPathOf } from "./document-plan/place.mjs";
 import { readAdoptedBrief } from "./paragraph-plan/brief.mjs";
 import { finishParagraphPlan, jobStatusLines } from "./paragraph-plan/job-end.mjs";
 import {
@@ -89,13 +90,16 @@ function sleepSync(ms) {
 
 function runDirFor(args, { briefPath, planPath }) {
   if (typeof args["run-dir"] === "string" && args["run-dir"] !== "") return resolve(args["run-dir"]);
-  if (planPath)
+  if (planPath) {
+    const named = planPathOf(planPath);
+    if (named.error) fail(named.error);
     return (
-      latestRunDir(`plan-${basename(planPath, ".yaml")}`) ||
+      latestRunDir(`plan-${planFolder(basename(dirname(named.path))).number}`) ||
       fail(
         `no ParagraphPlan job has been started for the DocumentPlan at ${planPath} — run \`node src/paragraph-plan.mjs start --document-plan ${planPath}\`.`,
       )
     );
+  }
   const brief = readAdoptedBrief(briefPath);
   if (brief.error) fail(brief.error);
   return (
@@ -168,7 +172,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const args = parseArgs(process.argv.slice(2));
   if (args._cmd === "view") {
     if (typeof args.plan !== "string" || args.plan === "")
-      fail("view needs --plan <path to theses/<slug>/paragraph-plan.yaml or paragraph-plans/<name>.yaml>");
+      fail(
+        "view needs --plan <path to theses/<slug>/paragraph-plan.yaml or plans/<number>_<label>/paragraph-plan-<n>.yaml>",
+      );
     const v = paragraphPlanView(resolve(args.plan), {
       runDir: typeof args.run === "string" ? resolve(args.run) : null,
     });
@@ -187,7 +193,7 @@ function runStageCommand(args) {
   if (planPath && briefPath) fail("this command takes --brief or --document-plan, not both");
   if (!planPath && !briefPath)
     fail(
-      "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <path to document-plans/<name>.yaml>",
+      "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <a plan's number, or the path to its plans/<number>_<label>/document-plan.yaml>",
     );
   const flag = planPath ? `--document-plan ${planPath}` : `--brief ${briefPath}`;
   switch (args._cmd) {
@@ -223,7 +229,7 @@ function runStageCommand(args) {
     }
     default:
       fail(
-        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> | --document-plan <document-plans/<name>.yaml> [--moves-dir <dir>] | view --plan <theses/<slug>/paragraph-plan.yaml | paragraph-plans/<name>.yaml> [--run <dir>]",
+        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> | --document-plan <number | plans/<number>_<label>/document-plan.yaml> [--moves-dir <dir>] | view --plan <theses/<slug>/paragraph-plan.yaml | plans/<number>_<label>/paragraph-plan-<n>.yaml> [--run <dir>]",
       );
   }
 }

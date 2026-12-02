@@ -1,0 +1,71 @@
+// document-plan/place — where a DocumentPlan stands, and where the files made from it stand beside it: the folder
+// `plans/<number>_<label>/` holds `document-plan.yaml`, each `paragraph-plan-<n>.yaml` and each `draft-<n>.md`. The
+// number names the plan and the label is read by no command. No model call is made here.
+import { existsSync, readdirSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { REPO } from "../workflow/run-record.mjs";
+
+export const PLANS_DIR = "plans";
+export const DOCUMENT_PLAN_FILE = "document-plan.yaml";
+const FOLDER = /^(\d+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/;
+const PARAGRAPH_PLAN = /^paragraph-plan-([1-9]\d*)\.yaml$/;
+
+// `KOGAKI_PLANS_DIR` replaces plans/, FOR FIXTURES ONLY.
+export const plansDir = () => process.env.KOGAKI_PLANS_DIR || join(REPO, PLANS_DIR);
+
+// A folder's name read as `{ number, label }`, or null where it is not `<number>_<label>`.
+export function planFolder(name) {
+  const m = FOLDER.exec(name);
+  return m ? { number: m[1], label: m[2] } : null;
+}
+
+// The plan folders under `dir`, lowest number first: each `{ number, label, dir }`.
+export function planFolders(dir = plansDir()) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .map((n) => ({ ...planFolder(n), dir: join(dir, n) }))
+    .filter((f) => f.number !== undefined)
+    .sort((a, b) => Number(a.number) - Number(b.number));
+}
+
+// THE NUMBER `create` GIVES A NEW PLAN: one more than the highest under `dir`, three digits wide.
+export function nextPlanNumber(dir = plansDir()) {
+  const highest = planFolders(dir).reduce((n, f) => Math.max(n, Number(f.number)), 0);
+  return String(highest + 1).padStart(3, "0");
+}
+
+// THE PLAN A COMMAND IS GIVEN, its number alone or the path of its file: `{ path }`, or `{ error }` naming what was
+// given.
+export function planPathOf(given, dir = plansDir()) {
+  if (/^\d+$/.test(given)) {
+    const found = planFolders(dir).filter((f) => Number(f.number) === Number(given));
+    if (found.length === 1) return { path: join(found[0].dir, DOCUMENT_PLAN_FILE) };
+    return {
+      error: found.length
+        ? `the number ${given} names ${found.length} folders under ${dir}: ${found.map((f) => basename(f.dir)).join(", ")}`
+        : `no folder under ${dir} carries the number ${given}`,
+    };
+  }
+  const path = resolve(given);
+  if (basename(path) !== DOCUMENT_PLAN_FILE || !planFolder(basename(dirname(path))))
+    return { error: `${given} is not a plan's number or a ${PLANS_DIR}/<number>_<label>/${DOCUMENT_PLAN_FILE}` };
+  return { path };
+}
+
+export const paragraphPlanFile = (n) => `paragraph-plan-${n}.yaml`;
+export const draftFile = (n, lang = "en") => (lang === "en" ? `draft-${n}.md` : `draft-${n}.${lang}.md`);
+
+// The number of a ParagraphPlan file's name, or null where the name is not `paragraph-plan-<n>.yaml`.
+export function paragraphPlanNumberOf(name) {
+  const m = PARAGRAPH_PLAN.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+// The numbers of the ParagraphPlan files in a plan's folder, lowest first.
+export function paragraphPlanNumbers(folder) {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .map(paragraphPlanNumberOf)
+    .filter((n) => n !== null)
+    .sort((a, b) => a - b);
+}

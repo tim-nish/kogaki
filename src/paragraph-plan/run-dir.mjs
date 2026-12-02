@@ -21,7 +21,7 @@ import { audiencePathOf, readAdoptedBrief } from "./brief.mjs";
 import { CANDIDATES_SETTING, NAME_ROW } from "./move-choice.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { DONE_FILE, PARAGRAPH_PLAN_TABLE, START_FILE, fail, writeJson } from "./stage.mjs";
-import { readPlanLegs } from "../document-plan/legs.mjs";
+import { planSlug, readPlanLegs } from "../document-plan/legs.mjs";
 import { legRoles, planLeg, planLegOptions, toldBefore, unitIdFor } from "./units.mjs";
 
 // ---------------------------------------------------------------------------
@@ -157,7 +157,7 @@ function planSource(planPath) {
   if (read.error) fail(`${read.error}. Nothing was started.`);
   const rel = relFromRepo(read.path);
   return {
-    slug: `plan-${read.name}`,
+    slug: planSlug(read),
     named: { document_plan: rel },
     shaKey: "document_plan_sha256",
     sha: sha256(read.text),

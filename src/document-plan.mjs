@@ -1,8 +1,8 @@
-// document-plan — the command that joins RS files under rs/ into one DocumentPlan under document-plans/ (kogaki#1976):
-// the RSs in reading order and each connection's Satellite, relation and Nucleus, as the maintainer settled them with
-// the Session, and the shared Roles `share` adds (kogaki#1981). It calls no model. The file's reader is
-// src/document-plan/file.mjs.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+// document-plan — the command that joins RS files under rs/ into one DocumentPlan (kogaki#1976), the file
+// plans/<number>_<label>/document-plan.yaml: the RSs in reading order and each connection's Satellite, relation and
+// Nucleus, as the maintainer settled them with the Session, and the shared Roles `share` adds (kogaki#1981). It calls
+// no model. The file's reader is src/document-plan/file.mjs.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,31 +13,34 @@ import {
   SHARED_ROLES,
   topsOf,
 } from "./document-plan/file.mjs";
+import { DOCUMENT_PLAN_FILE, nextPlanNumber, planFolders, planPathOf, plansDir } from "./document-plan/place.mjs";
 import { membersRefusal, PLAN_HEADER, roles, share, unshare } from "./document-plan/shared-roles.mjs";
 import { readRs, sentenceOf, SNAKE_WORD } from "./rs/file.mjs";
 import { REPO, relFromRepo } from "./workflow/run-record.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
-// `KOGAKI_RS_DIR` replaces rs/ and `KOGAKI_DOCUMENT_PLANS_DIR` replaces document-plans/, FOR FIXTURES ONLY.
+// `KOGAKI_RS_DIR` replaces rs/, and `KOGAKI_PLANS_DIR` (src/document-plan/place.mjs) plans/, FOR FIXTURES ONLY.
 const rsDir = () => process.env.KOGAKI_RS_DIR || join(REPO, "rs");
-const plansDir = () => process.env.KOGAKI_DOCUMENT_PLANS_DIR || join(REPO, "document-plans");
 const USAGE =
-  "usage: node src/document-plan.mjs create --name <name> --order <rs>[,<rs> ...] " +
+  "usage: node src/document-plan.mjs create --label <label> --order <rs>[,<rs> ...] " +
   "--connect <satellite>:<relation>:<nucleus> [--connect ...]\n" +
-  "       node src/document-plan.mjs share --plan <file> --name <name> --member <rs>:<role id> --member ... \n" +
-  "       node src/document-plan.mjs unshare --plan <file> --name <name>\n" +
-  "       node src/document-plan.mjs roles --plan <file>\n" +
+  "       node src/document-plan.mjs share --plan <number | file> --name <name> --member <rs>:<role id> --member ... \n" +
+  "       node src/document-plan.mjs unshare --plan <number | file> --name <name>\n" +
+  "       node src/document-plan.mjs roles --plan <number | file>\n" +
   "       node src/document-plan.mjs check [<file> ...]";
 const CONNECT = /^([^:]+):([^:]+):([^:]+)$/;
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
 
-// CREATE (kogaki#1976): `{ status, lines }`; nothing is written unless `written:` is printed.
-export function create({ name, order, connects }) {
-  if (name === null) return refused("no --name is given");
-  if (!SNAKE_WORD.test(name)) return refused(`--name ${JSON.stringify(name)} is not one snake_case word`);
-  const path = join(plansDir(), `${name}.yaml`);
-  if (existsSync(path)) return refused(`${relFromRepo(path)} exists`);
+// CREATE (kogaki#1976): `{ status, lines }`; nothing is written unless `written:` is printed. The plan takes the next
+// number under plans/ and the label given, which names a folder and is read by no command afterwards.
+export function create({ label, order, connects }) {
+  if (label === null) return refused("no --label is given");
+  if (!SNAKE_WORD.test(label)) return refused(`--label ${JSON.stringify(label)} is not one snake_case word`);
+  const taken = planFolders().find((f) => f.label === label);
+  if (taken) return refused(`the label ${label} is held by ${relFromRepo(taken.dir)}`);
+  const folder = join(plansDir(), `${nextPlanNumber()}_${label}`);
+  const path = join(folder, DOCUMENT_PLAN_FILE);
   const badOrder = orderRefusal(order, "--order");
   if (badOrder) return refused(badOrder);
   const records = new Map();
@@ -62,7 +65,7 @@ export function create({ name, order, connects }) {
   if (refusal) return refused(refusal);
   const [top] = topsOf(plan);
   const { record, apex } = records.get(top);
-  mkdirSync(plansDir(), { recursive: true });
+  mkdirSync(folder, { recursive: true });
   writeFileSync(path, stringifyYaml(plan, { header: PLAN_HEADER }));
   return {
     status: 0,
@@ -75,17 +78,13 @@ export function create({ name, order, connects }) {
   };
 }
 
-// CHECK (kogaki#1976): every file named, or every file under document-plans/; `{ status, lines }`.
+// CHECK (kogaki#1976): every file named, or the DocumentPlan of every folder under plans/; `{ status, lines }`.
 export function check(files) {
-  const dir = plansDir();
   const paths = files.length
     ? files.map((f) => resolve(f))
-    : existsSync(dir)
-      ? readdirSync(dir)
-          .filter((f) => f.endsWith(".yaml"))
-          .sort()
-          .map((f) => join(dir, f))
-      : [];
+    : planFolders()
+        .map((f) => join(f.dir, DOCUMENT_PLAN_FILE))
+        .filter((p) => existsSync(p));
   let status = 0;
   const lines = [];
   for (const path of paths) {
@@ -125,7 +124,9 @@ function sharedVerb(verb, rest) {
   }
   if (stray !== null) return refused(`the argument ${JSON.stringify(stray)} is not declared`);
   if (!plan) return refused("no --plan is given");
-  const path = resolve(plan);
+  const named = planPathOf(plan);
+  if (named.error) return refused(named.error);
+  const { path } = named;
   const at = relFromRepo(path);
   if (!existsSync(path)) return refused(`${at} does not exist`);
   if (verb === "share") return share({ path, at, name, members, rsDir: rsDir() });
@@ -137,12 +138,12 @@ function main(argv) {
   const [verb, ...rest] = argv;
   let r;
   if (verb === "create") {
-    let name = null;
+    let label = null;
     let order = [];
     const connects = [];
     let stray = null;
     for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--name") name = rest[++i] ?? "";
+      if (rest[i] === "--label") label = rest[++i] ?? "";
       else if (rest[i] === "--order") order = (rest[++i] ?? "").split(",").filter((s) => s !== "");
       else if (rest[i] === "--connect") connects.push(rest[++i] ?? "");
       else stray ??= rest[i];
@@ -150,7 +151,7 @@ function main(argv) {
     r =
       stray !== null
         ? refused(`the argument ${JSON.stringify(stray)} is not declared`)
-        : create({ name, order, connects });
+        : create({ label, order, connects });
   } else if (verb === "share" || verb === "unshare" || verb === "roles") r = sharedVerb(verb, rest);
   else if (verb === "check") r = check(rest);
   else {

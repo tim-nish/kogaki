@@ -1,6 +1,6 @@
-// document-plan/file — the one reader of a DocumentPlan under document-plans/ (kogaki#1976): RS names in reading order
-// and the connections joining each Satellite to its Nucleus, and the shared Roles where the file carries them
-// (kogaki#1981). The top Nucleus is derived, never stored.
+// document-plan/file — the one reader of a DocumentPlan, plans/<number>_<label>/document-plan.yaml (kogaki#1976): RS
+// names in reading order and the connections joining each Satellite to its Nucleus, and the shared Roles where the
+// file carries them (kogaki#1981). The top Nucleus is derived, never stored.
 import { readFileSync } from "node:fs";
 import { parseYaml } from "../yaml.mjs";
 import { SNAKE_WORD } from "../rs/file.mjs";
