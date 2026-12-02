@@ -2,11 +2,10 @@
 // one Leg for each RS in the plan's order, the article's title what the top Nucleus was read from. No Base is read.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readParagraphPlanOfPlan, readPlanLegs, structureOfRs } from "../document-plan/legs.mjs";
+import { planSlug, readParagraphPlanOfPlan, readPlanLegs, structureOfRs } from "../document-plan/legs.mjs";
+import { draftFile } from "../document-plan/place.mjs";
 import { nameOf } from "../rs/file.mjs";
 import { NO_SURVEY_PIN, sha256 } from "./brief-reader.mjs";
-
-export const DRAFTS_DIR = "drafts";
 
 const oneLine = (s) => String(s).replace(/\s+/g, " ").trim();
 const wordsOf = (role) => role.target.flatMap((e) => e.words).join(", ");
@@ -23,11 +22,13 @@ export function draftStructureOfRs(record) {
 }
 
 // `{ error }` naming what cannot be read, or, with `error` null, the record: a Leg carries the text of each source of its RS as a claim, the structure its Packet is
-// rendered from, and the Segments the ParagraphPlan file gives it. `draftPath(lang)` is `<root>/drafts/<name>.md`.
-export function readPlanAsBrief(planPath) {
+// rendered from, and the Segments the ParagraphPlan file gives it. The ParagraphPlan is the one numbered
+// `paragraphPlan` or, with no number, the highest in the plan's folder; `draftPath(lang)` is `draft-<n>.md` in that
+// folder, `n` the ParagraphPlan's number, and the run's workspace is named by the plan's number and `n`.
+export function readPlanAsBrief(planPath, paragraphPlan = null) {
   const read = readPlanLegs(planPath);
   if (read.error) return { error: read.error };
-  const made = readParagraphPlanOfPlan(read);
+  const made = readParagraphPlanOfPlan(read, paragraphPlan);
   if (made.absent)
     return {
       error: `${read.at} has no ParagraphPlan file ${made.absent} — run /paragraph-plan on this DocumentPlan first`,
@@ -45,8 +46,8 @@ export function readPlanAsBrief(planPath) {
   });
   return {
     error: null,
-    slug: `plan-${read.name}`,
-    documentPlan: { name: read.name, at: read.at },
+    slug: `${planSlug(read)}-${made.number}`,
+    documentPlan: { name: read.name, at: read.at, paragraphPlan: made.number },
     path: read.path,
     text: read.text,
     thesis: texts(read.plan.order.indexOf(read.top)).join(" "),
@@ -56,6 +57,6 @@ export function readPlanAsBrief(planPath) {
     refusals: [],
     record: {},
     paragraphPlan: { path: made.path, sha256: sha256(readFileSync(made.path, "utf8")) },
-    draftPath: (lang) => join(read.root, DRAFTS_DIR, lang === "en" ? `${read.name}.md` : `${read.name}.${lang}.md`),
+    draftPath: (lang) => join(read.folder, draftFile(made.number, lang)),
   };
 }

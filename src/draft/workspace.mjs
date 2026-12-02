@@ -96,16 +96,27 @@ export function loadBrief(args) {
     if (args.brief !== undefined) fail("this command takes --brief or --document-plan, not both");
     if (args["moves-dir"] !== undefined)
       fail("--moves-dir is no longer taken: /draft opens no Move file (kogaki#1311)");
+    // `--paragraph-plan <n>` names the ParagraphPlan file the article is written from; absent, the highest is read.
+    const numbered = args["paragraph-plan"];
+    if (numbered !== undefined && !/^[1-9]\d*$/.test(String(numbered)))
+      fail("--paragraph-plan needs the number <n> of a paragraph-plan-<n>.yaml in the plan's folder");
     const plan = readPlanAsBrief(
-      argString(args, "document-plan", "--document-plan needs <path to document-plans/<name>.yaml>"),
+      argString(
+        args,
+        "document-plan",
+        "--document-plan needs a plan's number, or the path to its plans/<number>_<label>/document-plan.yaml",
+      ),
+      numbered === undefined ? null : Number(numbered),
     );
     if (plan.error === null) return plan;
     fail(plan.error);
   }
+  if (args["paragraph-plan"] !== undefined)
+    fail("--paragraph-plan is taken with --document-plan alone: a Brief has one ParagraphPlan beside it");
   const path = argString(
     args,
     "brief",
-    "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <path to document-plans/<name>.yaml>",
+    "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <a plan's number, or the path to its plans/<number>_<label>/document-plan.yaml>",
   );
   const brief = readBrief(path);
   if (brief.refusals.length) fail(brief.refusals[0]);

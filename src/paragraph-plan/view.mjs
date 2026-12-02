@@ -8,7 +8,8 @@ import { parseYaml } from "../yaml.mjs";
 import { paragraphPlanPathFor, readParagraphPlanBeside } from "../compose.mjs";
 import { REPO, relFromRepo } from "../workflow/run-record.mjs";
 import { readReaderPathJob } from "../workflow/detached-job.mjs";
-import { PARAGRAPH_PLANS_DIR, readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
+import { readParagraphPlanOfPlan, readPlanLegs } from "../document-plan/legs.mjs";
+import { DOCUMENT_PLAN_FILE, paragraphPlanNumberOf } from "../document-plan/place.mjs";
 import { readAdoptedBrief } from "./brief.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { START_FILE } from "./stage.mjs";
@@ -108,24 +109,27 @@ export function paragraphPlanView(planPath, { runDir = null } = {}) {
   return { lines };
 }
 
-// THE VIEW OF A PARAGRAPHPLAN MADE FROM A DOCUMENTPLAN: the file at `<root>/paragraph-plans/<name>.yaml`, read against
-// the plan at `<root>/document-plans/<name>.yaml` and its RS files as they stand.
+// THE VIEW OF A PARAGRAPHPLAN MADE FROM A DOCUMENTPLAN: the file `paragraph-plan-<n>.yaml` in the plan's folder, read
+// against the `document-plan.yaml` beside it and its RS files as they stand.
 function viewOfPlan(planPath, runDir) {
   const path = resolve(planPath);
-  const read = readPlanLegs(join(dirname(dirname(path)), "document-plans", basename(path)));
-  if (read.error) return { error: read.error };
-  const plan = readParagraphPlanOfPlan(read);
-  if (plan.absent || plan.error || plan.path !== path)
+  const number = paragraphPlanNumberOf(basename(path));
+  if (number === null)
     return {
-      error: plan.error || `${planPath} is not a ${PARAGRAPH_PLANS_DIR}/<name>.yaml beside its document-plans/`,
+      error: `${planPath} is not a paragraph-plan-<n>.yaml in a plan's folder beside its ${DOCUMENT_PLAN_FILE}`,
     };
+  const read = readPlanLegs(join(dirname(path), DOCUMENT_PLAN_FILE));
+  if (read.error) return { error: read.error };
+  const plan = readParagraphPlanOfPlan(read, number);
+  if (plan.absent) return { error: `${plan.absent} does not exist` };
+  if (plan.error) return { error: plan.error };
   const run = runDir ? viewRun(runDir, plan.record.document_plan.sha256, "document_plan_sha256", "DocumentPlan") : null;
   if (run && run.error) return { error: run.error };
   return {
     lines: [
-      `# ParagraphPlan view: ${PARAGRAPH_PLANS_DIR}/${read.name}.yaml`,
+      `# ParagraphPlan view: ${plan.at}`,
       "",
-      `DocumentPlan: \`${plan.record.document_plan.path}\` (sha256 \`${plan.record.document_plan.sha256}\`). ` +
+      `DocumentPlan: \`${read.at}\` (sha256 \`${plan.record.document_plan.sha256}\`). ` +
         `Run: ${run ? `\`${relFromRepo(resolve(runDir))}\`` : "none given"}.`,
       ...legBlocks(read.legs, plan.record.legs, read.sentences, run),
     ],

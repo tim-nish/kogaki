@@ -1,6 +1,15 @@
 // The cases of check-draft-document-plan.sh: `node src/draft.mjs resolve|section|emit --document-plan` over a
-// DocumentPlan of two RS files, the ParagraphPlan made from it and a stand-in Writer. No model call is made.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// DocumentPlan of two RS files, the ParagraphPlans made from it and a stand-in Writer. No model call is made.
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +30,8 @@ const ok = (cond, msg) => {
 };
 
 const root = mkdtempSync(join(tmpdir(), "draft-document-plan-"));
-for (const d of ["rs", "document-plans", "paragraph-plans"]) mkdirSync(join(root, d));
+const folder = join(root, "plans", "001_p");
+for (const d of [join(root, "rs"), folder]) mkdirSync(d, { recursive: true });
 const cite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
 const role = (id, name, words, text = "S1") => ({
   id,
@@ -89,22 +99,22 @@ const B = {
 const rsFile = (n) => join(root, "rs", `${n}.yaml`);
 writeFileSync(rsFile("a"), stringifyYaml(A));
 writeFileSync(rsFile("b"), stringifyYaml(B));
-const plan = join(root, "document-plans", "p.yaml");
+const plan = join(folder, "document-plan.yaml");
 writeFileSync(
   plan,
   stringifyYaml({ order: ["b", "a"], connections: [{ satellite: "b", relation: "evidence", nucleus: "a" }] }),
 );
 
-// The ParagraphPlan made from the plan: the first Segment of `b` carries the domain `apart`, which a Brief's Leg is
-// given a Base for.
+// The ParagraphPlans made from the plan, numbered: in each the first Segment of `b` carries the domain `apart`, which
+// a Brief's Leg is given a Base for, and the second's Leg `a` carries a Segment the first's does not.
 const read = readPlanLegs(plan);
-const planFile = paragraphPlanPathOfPlan(plan);
-const writePlanFile = () =>
+const planFileOf = (n) => paragraphPlanPathOfPlan(read, n);
+const planFile = planFileOf(1);
+const writePlanFile = (n = 1) =>
   writeFileSync(
-    planFile,
+    planFileOf(n),
     planParagraphPlanText(
       planParagraphPlanRecord({
-        at: read.at,
         text: read.text,
         legs: [
           {
@@ -114,7 +124,13 @@ const writePlanFile = () =>
               { bind: 3, domain: "own", edges: [{ sense: "Conjunction", to: [1] }] },
             ],
           },
-          { leg_id: "a", segments: [{ bind: 3, domain: "own", edges: [] }] },
+          {
+            leg_id: "a",
+            segments: [
+              { bind: 3, domain: "own", edges: [] },
+              ...(n > 1 ? [{ bind: 1, domain: "own", edges: [{ sense: "Conjunction", to: [1] }] }] : []),
+            ],
+          },
         ],
       }),
     ),
@@ -135,12 +151,12 @@ const c = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end"
 );
 chmodSync(writer, 0o755);
 const wsRoot = join(root, "ws");
-const ws = join(wsRoot, "plan-p");
+const ws = join(wsRoot, "plan-001-1");
 const draft = (...a) =>
   spawnSync(process.execPath, [join(repo, "src", "draft.mjs"), ...a, "--workspace", wsRoot], {
     cwd: repo,
     encoding: "utf8",
-    env: { ...process.env, KOGAKI_JUDGE_CLI: writer },
+    env: { ...process.env, KOGAKI_JUDGE_CLI: writer, KOGAKI_PLANS_DIR: join(root, "plans") },
     timeout: 120000,
   });
 const onPlan = (...a) => draft(...a, "--document-plan", plan);
@@ -158,7 +174,7 @@ const claimsOf = (text) => {
 const none = onPlan("resolve");
 ok(
   none.status === 1 &&
-    none.stderr.includes("paragraph-plans/p.yaml") &&
+    none.stderr.includes("plans/001_p/paragraph-plan-<n>.yaml") &&
     none.stderr.includes("/paragraph-plan") &&
     !existsSync(ws),
   `(a) resolve with no ParagraphPlan file was not refused naming the file and /paragraph-plan: ${none.status} ${said(none)}`,
@@ -209,21 +225,24 @@ ok(
   `(d) a's Packet does not hold one claim for each of its sources and b's paragraph as the article so far: ${JSON.stringify(claimsOf(pa))}`,
 );
 
-// (e) EMIT: one article under drafts/, titled by what the top Nucleus was read from, both paragraphs in the plan's
-// order, its head naming the DocumentPlan and the two hashes, and nothing written under theses/.
+// (e) EMIT: one article in the plan's folder, numbered as its ParagraphPlan, titled by what the top Nucleus was read
+// from, both paragraphs in the plan's order, its head naming the DocumentPlan, the ParagraphPlan and the two hashes,
+// and nothing written under theses/.
 const early = onPlan("emit");
 ok(
-  early.status === 1 && early.stderr.includes("leg(s) a") && !existsSync(join(root, "drafts")),
+  early.status === 1 && early.stderr.includes("leg(s) a") && !existsSync(join(folder, "draft-1.md")),
   `(e) emit before a's section was not refused naming a: ${early.status} ${said(early)}`,
 );
 const sa = onPlan("section", "--leg", "a");
 const emitted = onPlan("emit");
-const out = join(root, "drafts", "p.md");
+const out = join(folder, "draft-1.md");
 const article = existsSync(out) ? readFileSync(out, "utf8") : "";
 const body = article.slice(article.indexOf("\n---\n", 4) + 5);
 ok(
-  sa.status === 0 && emitted.status === 0 && emitted.stdout.includes(`CanonicalDraft: ${out} (one per DocumentPlan,`),
-  `(e) section --leg a or emit did not exit 0 naming drafts/p.md: ${said(sa)} ${said(emitted)}`,
+  sa.status === 0 &&
+    emitted.status === 0 &&
+    emitted.stdout.includes(`CanonicalDraft: ${out} (one per ParagraphPlan of the DocumentPlan,`),
+  `(e) section --leg a or emit did not exit 0 naming draft-1.md in the plan's folder: ${said(sa)} ${said(emitted)}`,
 );
 ok(
   body.trim().split(/\n\n+/).length === 3 &&
@@ -233,12 +252,14 @@ ok(
   `(e) the article is not the title and the two paragraphs, b's before a's: ${body}`,
 );
 ok(
-  article.includes("\ndocument_plan: ../document-plans/p.yaml\n") &&
+  article.includes("\ndocument_plan: document-plan.yaml\n") &&
+    article.includes("\nparagraph_plan: paragraph-plan-1.yaml\n") &&
     article.includes(`\ndocument_plan_pin: sha256:${sha256(read.text)}\n`) &&
     article.includes(`\nplan_pin: sha256:${sha256(readFileSync(planFile, "utf8"))}\n`) &&
     !/^brief(_pin)?:/m.test(article) &&
-    !existsSync(join(root, "theses")),
-  `(e) the article's head does not name the DocumentPlan and the two hashes, or names a Brief: ${article.slice(0, 500)}`,
+    !existsSync(join(root, "theses")) &&
+    !existsSync(join(root, "drafts")),
+  `(e) the article's head does not name the DocumentPlan, the ParagraphPlan and the two hashes, or names a Brief: ${article.slice(0, 500)}`,
 );
 
 // (f) A CHANGED RS FILE: the ParagraphPlan was made from another state, and `resolve` says so.
@@ -246,7 +267,7 @@ const aText = readFileSync(rsFile("a"), "utf8");
 writeFileSync(rsFile("a"), `${aText}# a later note\n`);
 const stale = onPlan("resolve");
 ok(
-  stale.status === 1 && stale.stderr.includes("paragraph-plans/p.yaml was made from another state"),
+  stale.status === 1 && stale.stderr.includes("plans/001_p/paragraph-plan-1.yaml was made from another state"),
   `(f) resolve after an RS file changed was not refused naming the ParagraphPlan file: ${stale.status} ${said(stale)}`,
 );
 writeFileSync(rsFile("a"), aText);
@@ -256,6 +277,74 @@ const both = draft("resolve", "--brief", join(root, "theses", "x", "brief.yaml")
 ok(
   both.status === 1 && both.stderr.includes("--brief or --document-plan, not both"),
   `(g) resolve with both a Brief and a DocumentPlan was not refused: ${both.status} ${said(both)}`,
+);
+
+// (h) A SECOND PARAGRAPHPLAN: with no number given the highest is read, into a workspace and an article of its own, and
+// the article written from the first stands as it was; a number names the earlier one, and one no file carries is
+// refused.
+writePlanFile(2);
+const ws2 = join(wsRoot, "plan-001-2");
+const second = onPlan("resolve");
+ok(
+  second.status === 0 && existsSync(join(ws2, "packets", "b.md")) && second.stdout.includes(`workspace: ${ws2} `),
+  `(h) resolve with two ParagraphPlans did not read the second into its own workspace: ${second.status} ${said(second)}`,
+);
+onPlan("section", "--leg", "b");
+onPlan("section", "--leg", "a");
+const emitted2 = onPlan("emit");
+const out2 = join(folder, "draft-2.md");
+ok(
+  emitted2.status === 0 &&
+    existsSync(out2) &&
+    readFileSync(out2, "utf8").includes("\nparagraph_plan: paragraph-plan-2.yaml\n") &&
+    readFileSync(out, "utf8") === article,
+  `(h) emit did not write draft-2.md from the second ParagraphPlan and leave draft-1.md as it was: ${said(emitted2)}`,
+);
+const first = onPlan("resolve", "--paragraph-plan", "1");
+ok(
+  first.status === 0 && first.stdout.includes(`workspace: ${ws} `),
+  `(h) resolve --paragraph-plan 1 did not read the first ParagraphPlan in its own workspace: ${first.status} ${said(first)}`,
+);
+const fifth = onPlan("resolve", "--paragraph-plan", "5");
+ok(
+  fifth.status === 1 && fifth.stderr.includes("plans/001_p/paragraph-plan-5.yaml"),
+  `(h) resolve --paragraph-plan 5 was not refused naming the file: ${fifth.status} ${said(fifth)}`,
+);
+const withBrief = draft("resolve", "--brief", join(root, "theses", "x", "brief.yaml"), "--paragraph-plan", "1");
+ok(
+  withBrief.status === 1 && withBrief.stderr.includes("--paragraph-plan is taken with --document-plan alone"),
+  `(h) --paragraph-plan beside --brief was not refused: ${withBrief.status} ${said(withBrief)}`,
+);
+
+// (i) THE NUMBER NAMES THE PLAN, AND ITS LABEL IS READ BY NO COMMAND: `--document-plan 1` reads the plan, and after the
+// folder's label is changed it reads the same ParagraphPlans, made from the same state.
+const byNumber = draft("resolve", "--document-plan", "1");
+ok(
+  byNumber.status === 0 && byNumber.stdout.includes(`document plan: ${plan}\n`),
+  `(i) resolve --document-plan 1 did not read the plan: ${byNumber.status} ${said(byNumber)}`,
+);
+const moved = join(root, "plans", "001_another_label");
+renameSync(folder, moved);
+const renamed = draft("resolve", "--document-plan", "1");
+ok(
+  renamed.status === 0 &&
+    renamed.stdout.includes(`document plan: ${join(moved, "document-plan.yaml")}\n`) &&
+    renamed.stdout.includes(`workspace: ${ws2} `),
+  `(i) resolve --document-plan 1 after the label changed did not read the plan and its second ParagraphPlan: ${renamed.status} ${said(renamed)}`,
+);
+// A file of the form the command wrote before, naming the plan's path: refused naming its version.
+writeFileSync(
+  join(moved, "paragraph-plan-3.yaml"),
+  stringifyYaml({
+    version: "2",
+    document_plan: { path: "document-plans/p.yaml", sha256: sha256(read.text) },
+    legs: [],
+  }),
+);
+const older = draft("resolve", "--document-plan", "1");
+ok(
+  older.status === 1 && older.stderr.includes('paragraph-plan-3.yaml carries version "2", not "3"'),
+  `(i) a ParagraphPlan file naming its plan's path was not refused by its version: ${older.status} ${said(older)}`,
 );
 
 rmSync(root, { recursive: true, force: true });

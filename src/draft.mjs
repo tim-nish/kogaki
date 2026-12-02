@@ -610,6 +610,7 @@ function cmdEmit(args) {
     "---",
     `${brief.documentPlan ? "document_plan" : "brief"}: ${relative(dirname(outPath), brief.path)}`,
     `${brief.documentPlan ? "document_plan_pin" : "brief_pin"}: sha256:${sha256(brief.text)}`,
+    ...(brief.documentPlan ? [`paragraph_plan: ${relative(dirname(outPath), brief.paragraphPlan.path)}`] : []),
     `plan_pin: sha256:${brief.paragraphPlan.sha256}`,
     `survey_pin: ${brief.surveyPin}`,
     `generated_by: ${JSON.stringify(generatedBy)}`,
@@ -676,7 +677,7 @@ function cmdEmit(args) {
     ) + "\n",
   );
   process.stdout.write(
-    `CanonicalDraft: ${outPath} (one per ${brief.documentPlan ? "DocumentPlan" : "Brief"}, fixed human name, overwritten on re-run)\n`,
+    `CanonicalDraft: ${outPath} (one per ${brief.documentPlan ? "ParagraphPlan of the DocumentPlan" : "Brief"}, fixed human name, overwritten on re-run)\n`,
   );
 }
 
@@ -711,7 +712,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       break;
     default:
       fail(
-        "usage: draft.mjs resolve|material|packet|section|figure|emit --brief <path> | --document-plan <path> [--workspace <dir>] [--strand <L-id>] [--leg <id>]",
+        "usage: draft.mjs resolve|material|packet|section|figure|emit --brief <path> | --document-plan <number | path> [--paragraph-plan <n>] [--workspace <dir>] [--strand <L-id>] [--leg <id>]",
       );
   }
 }

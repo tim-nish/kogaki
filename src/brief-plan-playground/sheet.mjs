@@ -19,6 +19,7 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
+import { planFolder, planPathOf } from "../document-plan/place.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
@@ -572,17 +573,19 @@ export function renderPlanPage({ name, plan, top, records }) {
   );
 }
 
-// `show --plan` (kogaki#1977): the plan at `<root>/document-plans/<name>.yaml` and its RS files at `<root>/rs/`, the page
-// written under `<root>/runs/brief-plan-playground/plan-<name>/`. A refusal exits 1 before anything is written.
+// `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
+// that path, and its RS files at `<root>/rs/`, the page written under `<root>/runs/brief-plan-playground/plan-<number>/`
+// and titled by the folder's name. A refusal exits 1 before anything is written.
 function showPlanMain(planPath) {
-  const abs = resolve(planPath);
-  if (!abs.endsWith(".yaml") || basename(dirname(abs)) !== "document-plans") {
-    process.stderr.write(`sheet: ${planPath} is not a document-plans/<name>.yaml\n`);
+  const named = planPathOf(planPath);
+  if (named.error) {
+    process.stderr.write(`sheet: ${named.error}\n`);
     process.exit(2);
   }
-  const root = dirname(dirname(abs));
+  const abs = named.path;
+  const root = dirname(dirname(dirname(abs)));
   const at = (p) => relative(root, p).split("\\").join("/");
-  const name = basename(abs, ".yaml");
+  const name = basename(dirname(abs));
   const read = existsSync(abs) ? readDocumentPlan(abs, at(abs)) : { error: `${at(abs)} does not exist` };
   if (read.error) {
     process.stderr.write(`sheet: ${read.error}\n`);
@@ -604,7 +607,7 @@ function showPlanMain(planPath) {
     process.exit(1);
   }
   const html = renderPlanPage({ name, plan: read.plan, top: read.top, records });
-  const home = join(root, "runs", "brief-plan-playground", `plan-${name}`);
+  const home = join(root, "runs", "brief-plan-playground", `plan-${planFolder(name).number}`);
   mkdirSync(home, { recursive: true });
   const out = join(home, "sheet.html");
   writeFileSync(out, html);
@@ -614,7 +617,7 @@ function showPlanMain(planPath) {
 const BRIEF_USAGE =
   "usage: node src/brief-plan-playground/sheet.mjs brief --brief <theses/<slug>/brief.yaml> --out <dir>\n" +
   "       node src/brief-plan-playground/sheet.mjs show --brief <theses/<slug>/brief.yaml>\n" +
-  "       node src/brief-plan-playground/sheet.mjs show --plan <document-plans/<name>.yaml>";
+  "       node src/brief-plan-playground/sheet.mjs show --plan <number | plans/<number>_<label>/document-plan.yaml>";
 
 // Reads and renders the Brief at `briefPath`; a refusal exits 1 before anything is written.
 function renderOrExit(briefPath) {

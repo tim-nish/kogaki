@@ -3,8 +3,8 @@
 // block below names.
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): the rule lives in
 // `src/SPEC-REFERENCES.md`. This module names no spec content, so its names table is empty.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   paragraphPlanPathFor,
   paragraphPlanRecord,
@@ -13,6 +13,7 @@ import {
   sha256,
 } from "../compose.mjs";
 import {
+  nextParagraphPlanNumber,
   paragraphPlanPathOfPlan,
   planParagraphPlanRecord,
   planParagraphPlanText,
@@ -162,7 +163,8 @@ export function finishParagraphPlan(dir) {
 }
 
 // A JOB STARTED FROM A DOCUMENTPLAN: the plan and its RS files are read again and hashed as one, and the file is
-// written at `<root>/paragraph-plans/<name>.yaml`; a plan or an RS file changed since the start writes nothing.
+// written in the plan's folder as `paragraph-plan-<n>.yaml`, `n` one more than the highest there, so no earlier file
+// is written over; a plan or an RS file changed since the start writes nothing.
 function finishOfPlan(dir, start, legs, notes) {
   const read = readPlanLegs(resolve(REPO, start.document_plan));
   if (read.error) return { stopped: [`ParagraphPlan stopped: ${read.error} — nothing was written.`] };
@@ -175,9 +177,8 @@ function finishOfPlan(dir, start, legs, notes) {
       ],
     };
   }
-  const planPath = paragraphPlanPathOfPlan(read.path);
-  mkdirSync(dirname(planPath), { recursive: true });
-  writeFileSync(planPath, planParagraphPlanText(planParagraphPlanRecord({ at: read.at, text: read.text, legs })));
+  const planPath = paragraphPlanPathOfPlan(read, nextParagraphPlanNumber(read));
+  writeFileSync(planPath, planParagraphPlanText(planParagraphPlanRecord({ text: read.text, legs })));
   writeJson(join(dir, DONE_FILE), { written: relFromRepo(planPath), at: new Date().toISOString() });
   return { written: planPath, notes };
 }

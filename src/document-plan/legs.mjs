@@ -1,17 +1,17 @@
 // document-plan/legs — a DocumentPlan read as Legs, one for each RS in its order, and the ParagraphPlan file
 // /paragraph-plan writes from them (kogaki#1996). No model call is made here.
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { planLegEntries, planLegRefusal, sha256 } from "../compose/record.mjs";
 import { nameOf, readRs, sentenceOf } from "../rs/file.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { parseYaml, stringifyYaml } from "../yaml.mjs";
 import { readDocumentPlan } from "./file.mjs";
+import { paragraphPlanFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
 
-export const PARAGRAPH_PLANS_DIR = "paragraph-plans";
 const KEYS = ["version", "document_plan", "legs"];
 const HEADER = [
-  "The paragraph plan for one article. Under every RS of the DocumentPlan named below, in its order: the Leg's",
+  "The paragraph plan for one article. Under every RS of the DocumentPlan in this folder, in its order: the Leg's",
   "Segments -- for each, the number of the Leg's sentence bound to it or null, its domain, and its Edges. A Leg's",
   "sentences are those of what its RS's top Relation stands over, then the top Relation's own. A Leg given no",
   "Segments carries its id alone. /paragraph-plan writes it from the DocumentPlan and its RS files and names the one",
@@ -29,16 +29,19 @@ export const structureOfRs = (record) => ({
   })),
 });
 
-// READ A DOCUMENTPLAN AS LEGS, the plan at `<root>/document-plans/<name>.yaml` and its RS files at `<root>/rs/`:
-// `{ name, root, path, at, text, plan, top, legs, sentences, structures, records }` or `{ error }`. A Leg is one RS:
-// its id the RS's name, its relation the RS's top Relation, its text that Relation's sentence. `text` is the plan
-// file's text and each RS file's, in the plan's order, the one text the ParagraphPlan's hash is taken over. `records`
-// holds each RS file's record, and `top` names the top Nucleus.
+// READ A DOCUMENTPLAN AS LEGS, the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or
+// by that path, and its RS files at `<root>/rs/`:
+// `{ name, number, folder, root, path, at, text, plan, top, legs, sentences, structures, records }` or `{ error }`.
+// `name` is the folder's name and `number` its number. A Leg is one RS: its id the RS's name, its relation the RS's
+// top Relation, its text that Relation's sentence. `text` is the plan file's text and each RS file's, in the plan's
+// order, the one text the ParagraphPlan's hash is taken over. `records` holds each RS file's record, and `top` names
+// the top Nucleus.
 export function readPlanLegs(planPath) {
-  const path = resolve(planPath);
-  if (!path.endsWith(".yaml") || basename(dirname(path)) !== "document-plans")
-    return { error: `${planPath} is not a document-plans/<name>.yaml` };
-  const root = dirname(dirname(path));
+  const named = planPathOf(planPath);
+  if (named.error) return { error: named.error };
+  const { path } = named;
+  const folder = dirname(path);
+  const root = dirname(dirname(folder));
   const at = (p) => relative(root, p).split("\\").join("/");
   if (!existsSync(path)) return { error: `${at(path)} does not exist` };
   const read = readDocumentPlan(path, at(path));
@@ -61,7 +64,9 @@ export function readPlanLegs(planPath) {
     records.push(r.record);
   }
   return {
-    name: basename(path, ".yaml"),
+    name: basename(folder),
+    number: planFolder(basename(folder)).number,
+    folder,
     root,
     path,
     at: at(path),
@@ -75,27 +80,32 @@ export function readPlanLegs(planPath) {
   };
 }
 
-// The ParagraphPlan file of the DocumentPlan at `planPath`: `<root>/paragraph-plans/<name>.yaml`.
-export function paragraphPlanPathOfPlan(planPath) {
-  const path = resolve(planPath);
-  return join(dirname(dirname(path)), PARAGRAPH_PLANS_DIR, basename(path));
-}
-
-// THE FILE'S RECORD: `version` "2", `document_plan` (the plan's path under its root and the one hash), and `legs`,
-// one per RS in the plan's order, each `leg_id` and, where a Move was fitted, `segments`.
-export function planParagraphPlanRecord({ at, text, legs }) {
-  return { version: "2", document_plan: { path: at, sha256: sha256(text) }, legs: planLegEntries(legs) };
+// THE FILE'S RECORD: `version` "3", `document_plan` (the one hash, and no path: the file stands in the plan's folder),
+// and `legs`, one per RS in the plan's order, each `leg_id` and, where a Move was fitted, `segments`.
+export function planParagraphPlanRecord({ text, legs }) {
+  return { version: "3", document_plan: { sha256: sha256(text) }, legs: planLegEntries(legs) };
 }
 
 export function planParagraphPlanText(record) {
   return stringifyYaml(record, { width: 120, header: HEADER });
 }
 
-// THE READ OF THAT FILE against the DocumentPlan read as `read` (`readPlanLegs`): `{ path, record, segments }`,
-// `{ absent }` where no file stands, or `{ error }` naming both files where the two disagree.
-export function readParagraphPlanOfPlan(read) {
-  const path = paragraphPlanPathOfPlan(read.path);
-  const rel = `${PARAGRAPH_PLANS_DIR}/${read.name}.yaml`;
+// THE NAME A PLAN'S RUN FOLDERS CARRY under runs/: its number, which a change of label leaves standing.
+export const planSlug = (read) => `plan-${read.number}`;
+
+// The ParagraphPlan file numbered `n` of the plan read as `read`, and the number the next one written takes.
+export const paragraphPlanPathOfPlan = (read, n) => join(read.folder, paragraphPlanFile(n));
+export const nextParagraphPlanNumber = (read) => (paragraphPlanNumbers(read.folder).at(-1) || 0) + 1;
+
+// THE READ OF A PARAGRAPHPLAN FILE of the DocumentPlan read as `read` (`readPlanLegs`), the one numbered `n` or, with
+// no number, the highest in the folder: `{ number, path, at, record, segments }`, `{ absent }` where no such file
+// stands, or `{ error }` naming both files where the two disagree.
+export function readParagraphPlanOfPlan(read, n = null) {
+  const number = n ?? paragraphPlanNumbers(read.folder).at(-1) ?? null;
+  const folderAt = dirname(read.at);
+  if (number === null) return { absent: `${folderAt}/${paragraphPlanFile("<n>")}` };
+  const path = paragraphPlanPathOfPlan(read, number);
+  const rel = `${folderAt}/${paragraphPlanFile(number)}`;
   if (!existsSync(path)) return { absent: rel };
   let record;
   try {
@@ -107,18 +117,18 @@ export function readParagraphPlanOfPlan(read) {
     return { error: `the ParagraphPlan file ${rel} is not a YAML map` };
   const extra = Object.keys(record).find((k) => !KEYS.includes(k));
   if (extra) return { error: `the ParagraphPlan file ${rel} carries \`${extra}\`, which its record does not declare` };
-  if (String(record.version) !== "2")
-    return { error: `the ParagraphPlan file ${rel} carries version ${JSON.stringify(record.version)}, not "2"` };
+  if (String(record.version) !== "3")
+    return { error: `the ParagraphPlan file ${rel} carries version ${JSON.stringify(record.version)}, not "3"` };
   const d = record.document_plan;
-  if (!d || typeof d.path !== "string" || typeof d.sha256 !== "string")
+  if (!d || typeof d.sha256 !== "string" || Object.keys(d).length !== 1)
     return {
-      error: `the ParagraphPlan file ${rel} names no DocumentPlan — \`document_plan\` carries the \`path\` and the \`sha256\` of the plan it was made from`,
+      error: `the ParagraphPlan file ${rel} does not carry \`document_plan\` as the \`sha256\` of the plan it was made from and nothing else`,
     };
   const want = sha256(read.text);
-  if (d.path !== read.at || d.sha256 !== want)
+  if (d.sha256 !== want)
     return {
       error:
-        `the ParagraphPlan file ${rel} was made from another state: it names ${d.path} at sha256 ${d.sha256}, and ` +
+        `the ParagraphPlan file ${rel} was made from another state: it names sha256 ${d.sha256}, and ` +
         `${read.at} with its RS files is sha256 ${want} — run /paragraph-plan on this DocumentPlan again`,
     };
   const ids = read.legs.map((l) => l.leg_id);
@@ -136,5 +146,11 @@ export function readParagraphPlanOfPlan(read) {
     const bad = planLegRefusal(l, `the ParagraphPlan file ${rel}, leg ${l.leg_id}`);
     if (bad) return { error: bad };
   }
-  return { path, record, segments: new Map(record.legs.map((l) => [l.leg_id, l.segments || null])) };
+  return {
+    number,
+    path,
+    at: rel,
+    record,
+    segments: new Map(record.legs.map((l) => [l.leg_id, l.segments || null])),
+  };
 }

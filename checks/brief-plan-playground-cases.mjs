@@ -939,7 +939,7 @@ ok(!existsSync(nHome) && !existsSync(join(nRoot, "out-bad")), "(n) a refused sat
 const { PLAN_PARTS, TOP_NUCLEUS, SHARED_COLOURS } = await load("src/brief-plan-playground/sheet.mjs");
 const oRoot = join(root, "plan");
 mkdirSync(join(oRoot, "rs"), { recursive: true });
-mkdirSync(join(oRoot, "document-plans"));
+mkdirSync(join(oRoot, "plans", "001_p"), { recursive: true });
 const oCite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
 // The RS files are in the engine's form (kogaki#1991), each Role's name apart from its words.
 const oRole = (id, name, words, text = "S1") => ({
@@ -1016,7 +1016,7 @@ for (const [n, r] of [
   ["c", oC],
 ])
   writeFileSync(join(oRoot, "rs", `${n}.yaml`), stringifyYaml(r));
-const oPlan = join(oRoot, "document-plans", "p.yaml");
+const oPlan = join(oRoot, "plans", "001_p", "document-plan.yaml");
 const oReader = {
   name: "reader",
   members: [
@@ -1038,10 +1038,10 @@ writeFileSync(oFailing, "#!/bin/sh\necho called >&2\nexit 3\n", { mode: 0o755 })
 const oRun = (args) =>
   spawnSync(process.execPath, ["src/brief-plan-playground/sheet.mjs", ...args], {
     encoding: "utf8",
-    env: { ...process.env, KOGAKI_JUDGE_CLI: oFailing },
+    env: { ...process.env, KOGAKI_JUDGE_CLI: oFailing, KOGAKI_PLANS_DIR: join(oRoot, "plans") },
     timeout: 60000,
   });
-const oHome = join(oRoot, "runs", "brief-plan-playground", "plan-p");
+const oHome = join(oRoot, "runs", "brief-plan-playground", "plan-001");
 const oShow = (shared) => {
   rmSync(oHome, { recursive: true, force: true });
   writeFileSync(oPlan, oPlanOf(["a", "b", "c"], shared));
@@ -1054,6 +1054,18 @@ ok(
   o.status === 0 && o.stdout === `${pathToFileURL(join(oHome, "sheet.html")).href}\n` && o.stderr === "",
   `(o) show --plan did not exit 0 printing the page's file:// URL as its one line: ${o.status} ${o.stdout} ${o.stderr}`,
 );
+// The plan named by its number draws the same page, titled by the folder's name.
+{
+  const byNumber = oRun(["show", "--plan", "1"]);
+  const again = existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "";
+  ok(
+    byNumber.status === 0 &&
+      byNumber.stdout === o.stdout &&
+      again === oPage &&
+      oPage.includes("<h1>BriefPlanPlayground — 001_p</h1>"),
+    `(o) show --plan 1 did not draw the page of the plan numbered 1 under its folder's name: ${byNumber.status} ${byNumber.stdout} ${byNumber.stderr}`,
+  );
+}
 const oH2 = [...oPage.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 ok(
   isDeepStrictEqual(oH2, ["ReaderPath", "Shared Roles", "RS files"]) &&
@@ -1246,7 +1258,8 @@ ok(
 
 // (p) THE STATEMENTS OF THE READERPATH TABLE CARRY THE SHARED ROLES' COLOURS, AND THE PAGE READS NO PARAGRAPHPLAN: the
 // read from cell of b marks each Role's words as its card does, a line above the table names each shared Role beside
-// its colour, a plan with no shared Role carries no such line, and a file under paragraph-plans/ changes nothing.
+// its colour, a plan with no shared Role carries no such line, and a ParagraphPlan file in the plan's folder changes
+// nothing.
 {
   const pMarks = oMarksOf(oByRs("b").cells[2]);
   ok(
@@ -1272,13 +1285,11 @@ ok(
     { bind: 1, domain: "own", edges: [] },
     { bind: 3, domain: "own", edges: [{ sense: "Cause", to: [1] }] },
   ];
-  const pFile = paragraphPlanPathOfPlan(oPlan);
-  mkdirSync(join(oRoot, "paragraph-plans"), { recursive: true });
+  const pFile = paragraphPlanPathOfPlan(pRead, 1);
   writeFileSync(
     pFile,
     planParagraphPlanText(
       planParagraphPlanRecord({
-        at: pRead.at,
         text: pRead.text,
         legs: [{ leg_id: "a", segments: pSegments }, { leg_id: "b", segments: pSegments }, { leg_id: "c" }],
       }),
@@ -1287,7 +1298,7 @@ ok(
   const { r: p, page: pPage } = oShow([oReader]);
   ok(
     p.status === 0 && pPage === pBefore && !pPage.includes("Segments"),
-    `(p) with a file under paragraph-plans/ the page is not the page drawn with none, or it carries Segments: ${p.stderr}`,
+    `(p) with a ParagraphPlan file in the plan's folder the page is not the page drawn with none, or it carries Segments: ${p.stderr}`,
   );
   rmSync(pFile);
 }
