@@ -5144,7 +5144,7 @@ subsystem per PR through the gate above:
 
 1. **Terrain** — the survey/selection surface; completeness as a cover
    counted in placements; presentation-only grouping; the second-proposer
-   boundary.
+   boundary. Its program left Kogaki at kogaki#2014 (2026-12-02).
 2. **The Brief and its four gates** (thesis, journey incorporation,
    structure composed from the Brief's own state, plain register with
    round-trip concessions) — the design/realization boundary test.

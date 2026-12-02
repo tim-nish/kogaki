@@ -404,7 +404,7 @@ Thesis + Strands is the ratified article-design substrate; the Framework
 family is retired at the generator.
 `consulted: product-lab@f918c5158c718394b3a0e4f10239d75bbb451b74 topics/articles.md:13`
 
-The Thesis and the selected Strands arrive from Terrain's selection. **This
+The Thesis and the selected Strands arrive as the Lesson addresses `/brief` is started with. **This
 pipeline neither generates them nor re-opens the owner's selection.**
 
 **The completeness rider follows the selected set into composition.** A
@@ -413,7 +413,7 @@ the count is taken **after** composition — because a composer that cannot omit
 in principle can still omit in fact.
 
 `necessity:` a boundary on what may be invented. Nothing in a Brief's bytes
-distinguishes a Thesis read from Terrain from one the composer wrote, so the
+distinguishes a Thesis read from the settled set from one the composer wrote, so the
 rule cannot be a validation and has to be a stated prohibition.
 
 ## 4. A Leg, the Move it binds, and what neither may be
@@ -1909,7 +1909,7 @@ whose `base` names no Base of the file, or one that does not tell the Leg.
 
 `prompts/draft/write-leg.prompt` and the shared passage it names,
 `prompts/draft/_packet.prompt` (kogaki#1904), read at generation like
-`report-format.json` and `terrain-workflow.json`. **Template content is operational text only** — rules that
+`report-format.json`. **Template content is operational text only** — rules that
 change model behaviour at generation, kept minimal, a rule entering only with
 demonstrated runtime effect.
 
@@ -2442,7 +2442,7 @@ after the Brief, with its own owner command `/paragraph-plan`
 (`.claude/skills/paragraph-plan/SKILL.md`), its own module
 `src/paragraph-plan.mjs` and its own workflow rows
 (`src/paragraph-plan-workflow.json`), and it runs on an adopted Brief before
-`/draft`: `/terrain → /brief → /paragraph-plan → /draft`.
+`/draft`: `/brief → /paragraph-plan → /draft`.
 
 **One unit per Leg.** `/paragraph-plan` keeps one job unit for each Leg, in the
 order of the Reader Path, on the shared supervisor
@@ -3624,7 +3624,7 @@ higher-order relation the apex reaches, each Leg's text its relation's
    (kogaki#1773); a component of ordinary relations alone is recorded on the
    run state as unconnected material and named above the Thesis question,
    and a set with no candidate stops before the gate with that report and
-   the route back through Terrain. A component with ONE top-level
+   the route of starting again with another set of Lessons. A component with ONE top-level
    higher-order relation takes that relation as its apex, and its Thesis is
    the relation's `holds` with its Roles named; one Call writes an apex for
    each component with several tops, `{ component, name, relates, holds,
@@ -3753,7 +3753,7 @@ as lists of maps, each reader state as a five-key map, `introduces` as a list
   prior-knowledge line and the Reader target heading renders the Thesis,
   which the `reaches_target` Leg attains (kogaki#1330, §4.12.2); a Candidate
   carrying either key is refused by name.
-- **`thesis`** — read from Terrain (§3), never invented here.
+- **`thesis`** — taken from the candidates composed from the settled set (§3), never invented here.
 - **`defined_terms`** — the article's **Defined Terms** (kogaki#1331, owner
   decision 2026-10-10): every noun of the Thesis and of each Strand's claim,
   one `{ term, class }` entry per term, where a term is one or more words in
@@ -4005,13 +4005,10 @@ Package does not serve. **A start with no argument refuses and names the
 argument form.** Nothing in this lane reads a Terrain run record, a survey
 record, or anything under `runs/terrain`.
 
-**A human-facing reference is resolved BEFORE the skill is invoked.** `G<n>`,
-`L<n>` and `D<n>` are Full Report coordinates — Terrain mints them by **position
-in the served enumeration at survey time**, so the same token names a different
-Lesson after a pin advance, and the identity the Package serves is the address
-(product-lab#263 R1, which declined a per-kind number). The **Model** translates
-a report coordinate into addresses from the Full Report; the runtime **refuses
-such a token by name** and says so.
+**A human-facing reference is resolved BEFORE the skill is invoked.** The
+session finds the Lessons through the kit's `consult-query` and invokes the
+skill with the addresses it printed (kogaki#2014); an entry the Package serves no
+Lesson for is refused by name.
 
 **This reverses v36's ground rather than drifting from it.** kogaki#1108 removed
 the argv because an id list a Model retypes is one a Model can retype wrong. The
@@ -4061,7 +4058,7 @@ option would be a second judgment ratified with only the first actually asked.
 
 **The Thesis is one of the candidates composed from the settled set
 (kogaki#1749).** The gate offers no free text. An owner-authored Thesis is
-reached by changing the settled set through Terrain, never typed at this gate.
+reached by starting again with another set of Lessons, never typed at this gate.
 A captured answer carrying free text and no option is refused, naming the
 gate; the wait stays outstanding and the gate is re-offered. The owner's
 ruling, 2026-11-08: "We still do not know what negative effects choosing a
@@ -4211,8 +4208,7 @@ pointer names a run that is not done, not abandoned and not at a wait (one
 killed mid-advance, for instance at the hook's time bound), `start` mints no
 run directory. It raises `brief-state-retry` for that run's first incomplete
 state and stops there, so a Thesis answer a run already holds is never asked
-for again by any route. The gate is the flow's own, named on its binding, so the Terrain
-lane is unchanged until it declares one.
+for again by any route. The gate is the flow's own, named on its binding.
 
 **A gate already answered is never re-asked by hand.** The open-gate hook denies
 a question byte-equal to a gate call whose raising already has a capture row,
@@ -4402,8 +4398,8 @@ arbitrary prose is unlocked by anything.
 
 **The thesis-determination gate refuses free text on the same reading
 (kogaki#1749).** Its answer is a selection among composed candidates too, and
-an owner-authored Thesis is reached by changing the settled set through
-Terrain.
+an owner-authored Thesis is reached by starting again with another set of
+Lessons.
 
 **An answer carrying both an option and free text is a selection with a
 comment beside it** and adopts normally — the refusal reads the option's

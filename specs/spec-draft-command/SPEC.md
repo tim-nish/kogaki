@@ -100,9 +100,9 @@ sibling filename is not a collision with it.
 somewhere, and the narrowing that makes it honest is a judgment about which
 existing uses are exempt.
 
-## 2. Position: the third of four owner acts
+## 2. Position: the second of three owner acts
 
-`/terrain → /brief → /draft → /variant`. **Every arrow is an owner act and never
+`/brief → /draft → /variant`. **Every arrow is an owner act and never
 an automatic launch.**
 `consulted: product-lab@8906f20752e27d1935c62f24c8ba41ea1d55dba0 topics/articles.md:90`
 
@@ -140,7 +140,7 @@ difference is not observable in the tree.
 served renderings at the survey pin. Nothing else.** No Strand fetch, no
 repository harvest.
 
-Growing the set is an owner act that routes back through Terrain. **A `/draft`
+Growing the set is an owner act that starts a new Brief. **A `/draft`
 run that fetched one more Strand would look exactly like one that was given
 it** — which is why this is a rule rather than a check.
 

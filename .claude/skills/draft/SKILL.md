@@ -1,6 +1,6 @@
 ---
 name: draft
-description: Realize an adopted Brief into its CanonicalDraft. Use when the owner wants the article written from a filled Brief — "draft it", "run /draft", "realize the brief for <slug>". The third owner act of the pipeline (/terrain → /brief → /draft → /variant), invoked by the owner and never launched by /brief. Runs to completion — the run ends when the CanonicalDraft exists; there is no default mid-workflow stop, and the only legitimate earlier stop is a named inspection-need. Reads only the Brief plus its pinned Strand renderings; never fetches Strands.
+description: Realize an adopted Brief into its CanonicalDraft. Use when the owner wants the article written from a filled Brief — "draft it", "run /draft", "realize the brief for <slug>". The second owner act of the pipeline (/brief → /draft → /variant), invoked by the owner and never launched by /brief. Runs to completion — the run ends when the CanonicalDraft exists; there is no default mid-workflow stop, and the only legitimate earlier stop is a named inspection-need. Reads only the Brief plus its pinned Strand renderings; never fetches Strands.
 ---
 
 # Draft — invoking the Harness
