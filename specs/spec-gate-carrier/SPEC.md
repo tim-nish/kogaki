@@ -472,7 +472,7 @@ it. The owner selected that arm for this repository on 2026-09-05.
 
 ### 10.1 The writer is a harness carrier, and the flags are removed
 
-A capture row for a Terrain gate is written by
+A capture row for a declared gate is written by
 `.claude/hooks/write-gate-capture.py`, a PostToolUse carrier on
 `AskUserQuestion`, at the moment the owner answers — from the harness's own
 payload, which carries the real `tool_use_id` and the label the owner actually
@@ -597,7 +597,7 @@ comparison clause and `checks/registry.json` cites it by that number; a second
 §5 would be a synonym in a join key, which is the defect this repository refuses
 one layer down from where it usually meets it.
 
-This binds the **Terrain** gates. The brief lane's three gates
+This bound the **Terrain** gates, which left with Terrain at kogaki#2014. The brief lane's three gates
 (`brief-thesis-adoption`, `brief-candidate-selection`,
 `brief-specialization-ratification`) still take `--capture --tool-use-id`
 composed by the session: kogaki#891 and kogaki#893 closed on the structural
