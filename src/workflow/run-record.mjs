@@ -240,7 +240,7 @@ export function repoRoot() {
 }
 
 // THE ENUMERATION FOR A RESOLVED TARGET SET — extracted from the retired `cmdNeighborhood`
-// (SPEC-terrain, the settled-strand-set input v20, story 1.69, kogaki#473). Reuse, never
+// (story 1.69, kogaki#473). Reuse, never
 // re-derive.
 // THE JUDGMENT LAYER'S INPUT (kogaki#686): a session-composed FILE, as `--classification`
 // is; no model call happens here. The level vocabulary is CLOSED and checked here.

@@ -13,12 +13,6 @@
 //       specs/SPEC.md
 //   Where machine state lives
 //       specs/SPEC.md
-//   Location and naming
-//       SPEC-terrain
-//   Identity — the quadruple
-//       SPEC-terrain
-//   Semantic subdivision — a judged substrate one level down
-//       SPEC-terrain
 //
 // Every lane's machine state — survey records, proposal records, gate
 // declarations, captures, Brief and Draft workspaces, snapshots, packets, run
@@ -168,9 +162,7 @@ function requireEntryName(entry) {
 // lane's K comes from here and none is restated at a call site.
 //
 // A MISSING OR MALFORMED BLOCK FAILS LOUDLY rather than returning a permissive
-// default, exactly as `subdivisionLimits` does for the subdivision caps
-// [see: SPEC-terrain "Semantic subdivision — a judged substrate one level
-// down"]: a default here
+// default: a default here
 // would silently delete the bound the owner ruled, and unbounded growth is the
 // condition this whole change exists to end — a silent K of Infinity would
 // restore it while every check stayed green.

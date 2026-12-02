@@ -8,7 +8,7 @@ The start act's self-declared executor kind is only worth reading because this
 route is closed. Fails CLOSED (`hook-dispatch.py`'s family table). It reads
 TOKENS, not a shell grammar: a command built at runtime or inside a `$(...)` it
 never splits is outside it, and where it errs it errs toward refusing.
-Contract: specs/spec-terrain/SPEC.md §16.
+Contract: specs/spec-terrain/SPEC.md, "The ownership definition, and what it forecloses".
 """
 
 import json

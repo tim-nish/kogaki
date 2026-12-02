@@ -3,10 +3,6 @@
 // src/brief.mjs at its named sections (kogaki#1466); the design and its rulings
 // are stated in the Issues each block below names.
 
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): the
-// rule lives in `src/SPEC-REFERENCES.md`. THE NAMES THIS FILE USES:
-//   SPEC-terrain: the Full Report
-//
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

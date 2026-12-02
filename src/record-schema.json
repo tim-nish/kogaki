@@ -5,8 +5,6 @@
     "checks/check-proposal-contract.sh READS these lists rather than",
     "restating them — this file is the single carrier, so amending the",
     "contract is one edit and never a two-copy divergence.",
-    "The act lists are Terrain's second-proposer enumeration, inherited",
-    "unamended from SPEC-terrain, the placement cover.",
     "",
     "SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982).",
     "The rule these entries are written under -- what a copy is, what the two",
@@ -16,8 +14,6 @@
     "already drifted into eight variants, which is what kogaki#982 collapsed.",
     "",
     "THE NAMES THIS FILE USES, and the spec each one names:",
-    "  the placement cover",
-    "      SPEC-terrain",
     "  the proposal contract",
     "      specs/spec-proposal-contract/SPEC.md"
   ],
