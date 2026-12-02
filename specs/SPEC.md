@@ -83,7 +83,7 @@ caches, journals, and resumable state live in machine-state dirs."*
 
 **Recording that the position was already served is the uncomfortable half and
 is kept deliberately.** Kogaki ratified the opposite for its Full Report
-(kogaki#129/#131, `specs/spec-terrain/SPEC.md` §12.2) *and declared it as a
+(kogaki#129/#131) *and declared it as a
 divergence*, which is the discipline working — the entry was written, the
 register was countable. What the register could not do is notice that the
 divergence contradicted a portfolio lesson nobody consulted at that sitting.
@@ -273,7 +273,7 @@ sitting that measures the experience and finds the close was wrong.
 
 ### 2.6.4 The evidence, including this issue's own — the reflexive edge, discharged
 
-**The diagnosis that earned the clause.** The Terrain co-tag display defect
+**The diagnosis that earned the clause.** The co-tag display defect
 survived **five prior resolving issues** (kogaki#128 → #147/#148/#149 →
 #162/#163/#164 → #167 → #168). All five were symptom-sliced — each repaired a
 different artifact, none asked which hop had no carrier — and the answer was
@@ -323,7 +323,7 @@ reader meeting only the outcome would not know they were considered:
    **PARKED at the operator's request** — folding a live remedy into a parked
    carrier parks the remedy.
 2. **Scope to `specs/spec-terrain/SPEC.md` only.** Narrowest and best-evidenced
-   — every specimen so far is Terrain's. **Declined** because it leaves
+   — every specimen so far is that file's. **Declined** because it leaves
    owner-surface contract N+1 uncovered by default, which is the enumeration
    shape this repository has ratified against: a rule scoped to the members that
    supplied its evidence stops covering the next member silently, and the
@@ -3575,7 +3575,7 @@ declared measurement input for that class — never the policy system's
   them binds the boundary and the remedy is the ordinary one: record a
   receipt, `uncovered-after-N-framings` being a conforming answer. That was
   ratified at story 1.11 against an anticipated cost; kogaki#126 supplies the
-  first measured one (PR #123 / `da638af`, diff `terrain/terrain.mjs` only,
+  first measured one (PR #123 / `da638af`, a one-file diff,
   matched on the PR body, discharged with one genuine consultation), and the
   measurement is recorded in `checks/check-boundary-receipts.sh`'s header
   beside the decline it tests, not restated here. Two candidate narrowings
@@ -5142,9 +5142,6 @@ An entry lands here in the same amendment that declares the baseline.
 Admitted from writing-assistant, each with its contract; ported one
 subsystem per PR through the gate above:
 
-1. **Terrain** — the survey/selection surface; completeness as a cover
-   counted in placements; presentation-only grouping; the second-proposer
-   boundary. Its program left Kogaki at kogaki#2014 (2026-12-02).
 2. **The Brief and its four gates** (thesis, journey incorporation,
    structure composed from the Brief's own state, plain register with
    round-trip concessions) — the design/realization boundary test.
@@ -5175,11 +5172,10 @@ subsystem per PR through the gate above:
    contract, citing the clause; plus the citation resolve check.
 
 **The list is a manifest, not an order — except where a member's contract
-depends on another's** (kogaki#14, 2026-08-05). Terrain's displays present
-selections, so item 1 is sequenced **after** items 3 and 4: the owner-facing
-proposal contract and the gate carrier port first, each as its own PR with
-its own contract. The alternative — folding a "minimal form" of 3 and 4 into
-the Terrain port — is refused, because admitting a subsystem without its
+depends on another's** (kogaki#14, 2026-08-05). A member whose contract depends
+on another's is sequenced **after** it, and each ports as its own PR with its own
+contract. The alternative — folding a "minimal form" of the other into the
+dependent's port — is refused, because admitting a subsystem without its
 contract is the manifest's own named failure mode:
 
 > "the PORT MANIFEST is the load-bearing artifact: a subsystem is admitted

@@ -44,7 +44,7 @@ out: an owner reading a rendered surface cannot check a number that has moved.
 ## The section-number half is MECHANICAL (kogaki#991)
 
 The rule above was carried by reading alone, and two `src/` sites named a
-section number anyway — `src/terrain-workflow.json` and `src/terrain.mjs`, both writing
+section number anyway — a workflow table and its executor, both writing
 `SPEC-terrain v36 \u00a715.6.3` beside the very heading the number pointed at
 — the specimen is written **escaped** here, on the convention
 `src/assemble.mjs` set at its own, because a file quoting the defect verbatim
@@ -288,5 +288,5 @@ composer and the Detached Job supervisor — run every lane's flow, and their
 tables carry SPEC-terrain names because the control plane was first specified
 there. **A name records where a contract was written, not which command owns
 the file.** A Brief file citing a SPEC-terrain name cites that contract; it
-does not depend on a Terrain file, and the rule that it may not is
+does not depend on a file named for another command, and the rule that it may not is
 SPEC-draft-pipeline's "The Brief flow names no other command's file".

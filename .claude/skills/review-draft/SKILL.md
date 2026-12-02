@@ -94,8 +94,8 @@ against. The first kind is the bulk of the calls and the cheap
 half; the second is where a weaker model costs the run its meaning.
 
 **The Harness names no model of its own, and verifies none.** It invokes no
-judge, so a pin is something you DECLARE — the same reading terrain's judge pin
-carries. What the Harness does is **record what served**: every verdict is
+judge, so a pin is something you DECLARE.
+What the Harness does is **record what served**: every verdict is
 `{leg_id, item, pair?, verdict, reason, model}` and one with no `model` is
 **refused by name**, the id rides both the verdict and the `model_calls` log in
 `join.json` and `check.json`, and each pass emits

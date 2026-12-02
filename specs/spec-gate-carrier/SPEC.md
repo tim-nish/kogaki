@@ -21,7 +21,7 @@ name that now has one definition site.
 /ship-cycle gate) — **§10 binds WHO WRITES a capture, which v1–v5 never said.**
 Every clause before this one binds a capture's SHAPE — its rows, its evidence
 fields, what `options_offered` is judged against — and a shape is satisfiable
-by anyone. The Terrain runtime satisfied all of it while taking the answer from
+by anyone. The first runtime satisfied all of it while taking the answer from
 the session: `--capture-option`, `--capture-free-text` and `--tool-use-id` were
 composed by the model after it rendered the gate, and `tool_use_id` was stored
 under the key `evidence` without ever being resolved against anything. §10 names
@@ -69,7 +69,7 @@ record:
 
 `specs/SPEC.md::4. **The gate carrier** (declared gate registry`
 
-Ported **with** its contract, ahead of Terrain, on the same ground as item 3
+Ported **with** its contract, ahead of its first consumer, on the same ground as item 3
 (`specs/SPEC.md::contract is the manifest's own named failure mode:`). Authored
 consumer-side, in the same shape as `specs/spec-proposal-contract/SPEC.md` and
 `specs/spec-terrain/SPEC.md` — whose consumer-side preamble, the ground both
@@ -109,7 +109,7 @@ optional — and an optional admission field is precisely the gap kogaki#6 was
 filed to close. Same coverage discipline, different admission economics, so
 two artifacts. The registry is currently **empty**, and the check renders
 that zero explicitly rather than passing silently: the carrier ports ahead of
-its first consumer, Terrain (`specs/SPEC.md::The list is a manifest, not an order`).
+its first consumer (`specs/SPEC.md::The list is a manifest, not an order`).
 
 The machine-readable shape is `src/gate-schema.json`.
 `checks/check-gate-carrier.sh` reads its field lists rather than restating
@@ -340,9 +340,9 @@ must still fail. A single fixture cannot discriminate the two readings, so
 neither is admissible alone.
 
 **v5 owes its own discriminating pair, and for the same reason.**
-`conforming/entry-7f3a.terrain-dynamic.*` is a run-state-keyed capture and its
+The pair is a run-state-keyed capture and its
 declaration, placed in the directory that already holds ANOTHER run's
-`terrain-dynamic.run-declaration.json`, with options matching neither that
+run declaration, with options matching neither that
 declaration nor the fixture registry. It is admitted only under the derived
 name; under v4's it resolves the other run's declaration and reports
 `CAPTURE_PAYLOAD_OPTIONS_MISMATCH`. A pair in a directory holding one
@@ -448,8 +448,8 @@ Also out: any gate-raising runtime. This contract binds how a gate is
 ## 9. Open — carried as questions, never as contract
 
 - **Zero declared gates.** The registry is empty at authoring and the check
-  says so rather than reporting a vacuous pass. The first consumer (Terrain,
-  kogaki#14) is the evaluation of this shape.
+  says so rather than reporting a vacuous pass. The first consumer
+  (kogaki#14) is the evaluation of this shape.
 - **One host binding.** `claude-code` is the only host with a declared
   binding, as the served line intends ("Additional hosts get their own
   bindings"). A second host is an amendment to `hosts` in the schema, not a
@@ -477,12 +477,6 @@ A capture row for a declared gate is written by
 `AskUserQuestion`, at the moment the owner answers — from the harness's own
 payload, which carries the real `tool_use_id` and the label the owner actually
 clicked.
-
-`src/terrain.mjs`'s `--capture-option`, `--capture-free-text` and
-`--tool-use-id` are **REMOVED and refused by name**. Removed rather than
-deprecated: a deprecated channel is a channel, and the finding was that this
-one existed at all. Refused **by name** rather than ignored, because an ignored
-flag is a session quietly getting a different act than the one it asked for.
 
 **What was already real, and why it was not enough.** The option bound — an
 answer naming an option the declaration did not offer is refused — was genuine
@@ -597,7 +591,7 @@ comparison clause and `checks/registry.json` cites it by that number; a second
 §5 would be a synonym in a join key, which is the defect this repository refuses
 one layer down from where it usually meets it.
 
-This bound the **Terrain** gates, which left with Terrain at kogaki#2014. The brief lane's three gates
+The brief lane's three gates
 (`brief-thesis-adoption`, `brief-candidate-selection`,
 `brief-specialization-ratification`) still take `--capture --tool-use-id`
 composed by the session: kogaki#891 and kogaki#893 closed on the structural
