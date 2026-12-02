@@ -13,10 +13,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = resolve(HERE, "../..");
 export const GATE_SCHEMA = readJson(join(REPO, "src/gate-schema.json"));
 export const GATES_REGISTRY = readJson(join(REPO, "src/gate-registry.json"));
-// the carrier rule's single carrier of the RENDERED FORM. Resolved from this module's own
-// location, like every schema above it — the emit-time refusal must not depend
-// on the cwd a run happens to start in.
-export const REPORT_FORMAT = join(REPO, "src/report-format.json");
 
 export function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
