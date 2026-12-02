@@ -40,20 +40,6 @@
   "src/review-draft/join.mjs": {
     "TS2339": 2
   },
-  "src/terrain/cotags.mjs": {
-    "TS2339": 6
-  },
-  "src/terrain/neighborhood.mjs": {
-    "TS2365": 1
-  },
-  "src/terrain/subdivide.mjs": {
-    "TS2339": 3
-  },
-  "src/terrain/survey.mjs": {
-    "TS2339": 2,
-    "TS2362": 1,
-    "TS2363": 1
-  },
   "src/workflow/detached-job.mjs": {
     "TS2339": 1,
     "TS2353": 1

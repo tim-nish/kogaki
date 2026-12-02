@@ -5,7 +5,7 @@
 // use the other playgrounds (kogaki#1776). This file is the rule's only
 // carrier; checks/check-dependency-rules.sh runs it.
 const lane = (names) => `^src/(${names})(/|\\.mjs$|-[^/]*$)`;
-const PRODUCTION = "terrain|brief|paragraph-plan|draft|review-draft";
+const PRODUCTION = "brief|paragraph-plan|draft|review-draft";
 const BENCHES = "move-extraction-playground|structure-mapping-playground|paragraph-plan-playground|brief-plan-playground";
 const ALL = `${PRODUCTION}|${BENCHES}`;
 

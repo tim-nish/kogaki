@@ -21,8 +21,6 @@ import sys
 # (kogaki#1314). `PATH_TOKEN` below is built from these keys, so a lane joins
 # the deny by adding its row and by nothing else.
 EXECUTORS = {
-    "terrain.mjs": ("Terrain", "terrain", ".claude/hooks/advance-terrain.py",
-                    ("node src/terrain.mjs run --status --run-dir <dir>",)),
     "brief.mjs": ("Brief", "brief", ".claude/hooks/advance-brief.py",
                   ("node src/brief.mjs run --status --job await --run-dir <dir>",
                    "node src/brief.mjs run --status --job status --run-dir <dir>")),
@@ -79,9 +77,9 @@ def segments(command):
 # THE INVOCATION SHAPE (kogaki#1063).
 #
 # A PATH TOKEN is a token that IS a path ending in the executor's filename --
-# not a token that merely contains it. `src/terrain.mjs`, `./src/terrain.mjs`,
-# `/abs/wt1063/src/terrain.mjs` are path tokens; `files=src/terrain.mjs`,
-# `files=src/terrain.mjs,src/terrain-workflow.json` and `"terrain.mjs"` inside a longer
+# not a token that merely contains it. `src/brief.mjs`, `./src/brief.mjs`,
+# `/abs/wt1063/src/brief.mjs` are path tokens; `files=src/brief.mjs`,
+# `files=src/brief.mjs,src/brief-workflow.json` and `"brief.mjs"` inside a longer
 # `--plan-cell` value are not, because a token carrying `=` or `,` is a data
 # cell rather than a command. That exclusion is what makes an Issue whose work
 # is in the executor admissible at all.
@@ -91,7 +89,7 @@ PATH_TOKEN = re.compile(r"^[^\s=,]*(?:^|/)(?:"
 # INTERPRETERS. The tokens after which a path is being RUN. Node's own spellings
 # plus the runners that reach it; the version-suffixed forms (`node20`) are
 # covered by the pattern rather than by enumeration. The SHELLS are here so that
-# `sh -c 'src/terrain.mjs run'` -- whose payload carries no interpreter of its
+# `sh -c 'src/brief.mjs run'` -- whose payload carries no interpreter of its
 # own -- lands in command position; `sh <a .mjs file>` is not a real invocation,
 # and refusing it is this hook's declared direction rather than a cost.
 INTERPRETER = re.compile(
@@ -118,7 +116,7 @@ DURATION = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
 def _unquote(token):
     """Strip the shell quoting a split on whitespace leaves attached.
 
-    A quote character is not part of a path, and `bash -c "node src/terrain.mjs
+    A quote character is not part of a path, and `bash -c "node src/brief.mjs
     start"` hands us `"node` as one token. Stripping is what lets the
     interpreter behind a quote still read as an interpreter. A `$` is stripped
     with them (kogaki#1314), so the `$(node` a command substitution leaves

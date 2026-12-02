@@ -142,19 +142,16 @@ policy/shape.md
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/brief/
-!.claude/skills/terrain/
 !.claude/skills/draft/
 !.claude/skills/review-draft/
 !.claude/skills/project/
 !.claude/skills/paragraph-plan/
 .claude/skills/brief/*
-.claude/skills/terrain/*
 .claude/skills/draft/*
 .claude/skills/review-draft/*
 .claude/skills/project/*
 .claude/skills/paragraph-plan/*
 !.claude/skills/brief/SKILL.md
-!.claude/skills/terrain/SKILL.md
 !.claude/skills/draft/SKILL.md
 !.claude/skills/review-draft/SKILL.md
 !.claude/skills/project/SKILL.md
@@ -224,14 +221,12 @@ policy/shape.md
 !.claude/hooks/
 .claude/hooks/*
 !.claude/hooks/write-gate-capture.py
-# THE TERRAIN EXECUTOR'S INVOCATION BOUNDARY (kogaki#1027), re-included on the
-# block's own criterion above: `checks/check-terrain-hook-invocation.sh` is the
-# named reader of both files, so they are repository material and not private
-# ones. The REGISTRATION stays machine-local exactly as write-gate-capture.py's
+# THE EXECUTOR INVOCATION BOUNDARY (kogaki#1027), re-included on the
+# block's own criterion above: `checks/check-brief-hook-invocation.sh` is the
+# named reader of the file, so it is repository material and not a private
+# one. The REGISTRATION stays machine-local exactly as write-gate-capture.py's
 # does, which is why that check asserts the files and not their wiring.
 !.claude/hooks/gate-executor-invocation.py
-!.claude/hooks/gate-terrain-executor.py
-!.claude/hooks/advance-terrain.py
 # THE OPEN-GATE INTERVAL (kogaki#1028), re-included on the same criterion:
 # `checks/check-open-gate-exclusivity.sh` is its named reader, so it is
 # repository material. Its REGISTRATION is the one departure from the split
@@ -240,7 +235,6 @@ policy/shape.md
 # nothing enforces looks exactly like a gate nobody reached -- so it is
 # registered in the committed `.claude/settings.json` and asserted there.
 !.claude/hooks/gate-open-gate.py
-!.claude/hooks/gate-open-terrain-gate.py
 # THE BRIEF LANE'S ADVANCE HOOK (kogaki#1108), re-included on the same
 # criterion: `checks/check-brief-compose.sh` case (n) copies the whole hooks
 # directory into a reduced tree and drives the Brief span through this file, so
@@ -248,8 +242,7 @@ policy/shape.md
 # `advance-terrain.py`'s split rather than `gate-open-gate.py`'s -- the
 # absence of an advance IS observable from inside a session, since the run
 # simply does not move -- except that the committed `.claude/settings.json`
-# already carries the PostToolUse chain this hook is appended to, and
-# `check-terrain-hook-invocation.sh` reads that registration from HEAD.
+# already carries the PostToolUse chain this hook is appended to.
 !.claude/hooks/advance-brief.py
 
 # THE SELF-GATING DISPATCH DENY (kogaki#1154), re-included on the same

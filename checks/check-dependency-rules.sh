@@ -85,7 +85,7 @@ if not DEPCRUISE.exists():
 
 baseline = json.loads((ROOT / BASELINE).read_text())
 violations = cruise(ROOT)
-CROSSING = 'import {} from "../terrain/survey.mjs";\n'
+CROSSING = 'import {} from "../draft/workspace.mjs";\n'
 failed = []
 
 
@@ -102,8 +102,8 @@ with tempfile.TemporaryDirectory() as tmp:
     target.write_text(CROSSING + target.read_text())
 
     got = judge(cruise(tree), baseline)
-    case("(c1) a new import from src/brief/ into src/terrain/ fails naming the edge",
-         any("src/brief/run-state.mjs → src/terrain/survey.mjs" in m
+    case("(c1) a new import from src/brief/ into src/draft/ fails naming the edge",
+         any("src/brief/run-state.mjs → src/draft/workspace.mjs" in m
              for m in got))
 
     row = baseline[0]
@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     ran = hook(tree, "src/brief/run-state.mjs", True)
     case("(c4) the edit hook returns the new edge for an edited src/ file",
-         ran.returncode == 2 and "src/terrain/survey.mjs" in ran.stderr)
+         ran.returncode == 2 and "src/draft/workspace.mjs" in ran.stderr)
 
     ran = hook(tree, "README.md", False)
     case("(c5) the edit hook runs nothing for a path outside src/**/*.mjs",

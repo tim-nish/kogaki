@@ -207,7 +207,6 @@ export const savedPrompt = (name) => readFileSync(join(HERE, `${name}.txt`), "ut
 const TABLE_FOLDERS = {
   "src/brief-workflow.json": "brief",
   "src/paragraph-plan-workflow.json": "paragraph-plan",
-  "src/terrain-workflow.json": "terrain",
   "src/structure-mapping-playground/playground-workflow.json": "structure-mapping-playground",
   "src/move-extraction-playground/extraction-workflow.json": "move-extraction-playground",
 };
@@ -224,7 +223,6 @@ const TABLE_ROWS = {
     "renderings_unit",
   ],
   "src/paragraph-plan-workflow.json": ["paragraph_plan_name_senses"],
-  "src/terrain-workflow.json": ["J2_subdivision", "thesis_candidates", "J3_neighborhood"],
   "src/structure-mapping-playground/playground-workflow.json": [
     "smp_bind_move",
     "smp_correspondence",

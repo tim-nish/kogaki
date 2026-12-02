@@ -594,16 +594,14 @@ const c = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end"
 // (v7) NO `rerun` OPTION AND NO `job-rerun-unit` VERB REMAINS.
 {
   const brief = briefRuntimeText();
-  // The Terrain runtime is the entry and every module it was split into (kogaki#1259).
-  const terrain = ["src/terrain.mjs", ...["src/terrain", "src/workflow"].flatMap((d) => readdirSync(d)
-    .filter((f) => f.endsWith(".mjs")).map((f) => join(d, f)))].map((p) => readFileSync(p, "utf8")).join("\n");
+  // The workflow engine every lane's executor runs on (kogaki#1259).
+  const engine = readdirSync("src/workflow")
+    .filter((f) => f.endsWith(".mjs")).map((f) => readFileSync(join("src/workflow", f), "utf8")).join("\n");
   if (/id:\s*"rerun"/.test(brief)) fails.push("(v7) the Brief runtime still offers a `rerun` option");
-  if (/capOption === "rerun"/.test(terrain)) fails.push("(v7) the Terrain runtime still answers a `rerun` click");
-  if (terrain.includes("job-rerun-unit") || terrain.includes("cmdJobRerunUnit") || terrain.includes("startReaderPathUnitRerun")) {
-    fails.push("(v7) the Terrain runtime still carries the `job-rerun-unit` verb or its starter");
+  if (/capOption === "rerun"/.test(engine)) fails.push("(v7) the workflow engine still answers a `rerun` click");
+  if (engine.includes("job-rerun-unit") || engine.includes("cmdJobRerunUnit") || engine.includes("startReaderPathUnitRerun")) {
+    fails.push("(v7) the workflow engine still carries the `job-rerun-unit` verb or its starter");
   }
-  const flowTable = JSON.parse(readFileSync("src/terrain-workflow.json", "utf8"));
-  if ((flowTable.non_flow_entry_points || {})["job-rerun-unit"]) fails.push("(v7) src/terrain-workflow.json still accounts for a `job-rerun-unit` entry point");
   const registry = readFileSync("src/gate-registry.json", "utf8");
   if (registry.includes('{id:\\"rerun\\"')) fails.push("(v7) src/gate-registry.json still composes a `rerun` option for the reader-path gate");
 }

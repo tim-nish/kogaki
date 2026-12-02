@@ -171,7 +171,7 @@
       "strands": {
         "required": true,
         "filled_at": "mint",
-        "caption": "The Strand set is closed at mint. Adding a Strand is your act, taken by going back through Terrain; a Brief never reaches for material on its own.",
+        "caption": "The Strand set is closed at mint. Adding a Strand is your act, taken by starting a new Brief with it; a Brief never reaches for material on its own.",
         "entry_keys": ["id", "slug", "cite", "journey_cite", "journey_uncited"],
         "description": "The closed set the article may draw on, in the order it was settled: each entry's `id` (L1, L2, ...), its `slug`, its served `cite` at the content hash, its `journey_cite` where its served record carries Journey material, or `journey_uncited` where a Journey exists that the served record carries no cite for."
       },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse carrier for a Terrain gate's captured answer (kogaki#890).
+"""PostToolUse carrier for a declared gate's captured answer (kogaki#890).
 
 Design: kogaki#890, and the owner's selection at the /ship-cycle gate on
 2026-09-05. Contract: specs/spec-gate-carrier/SPEC.md §10. Read them there —
@@ -79,7 +79,7 @@ from pathlib import Path
 # gate class.
 POINTER_TTL = timedelta(hours=12)
 
-# The label `src/terrain.mjs`'s `composeGateCall` gives the free-text row it
+# The label `src/workflow/gate.mjs`'s `composeGateCall` gives the free-text row it
 # composes (GATE_CALL_FREE_TEXT_LABEL there). Two copies of one string, for the
 # reason `POINTER_TTL` is copied into the exclusivity hook: a hook is one file.
 FREE_TEXT_ROW_LABEL = "Answer in your own words instead"

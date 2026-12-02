@@ -4,9 +4,8 @@
 // directory (kogaki#1259, kogaki#1302).
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
 import { spawnSync, execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, existsSync, openSync, closeSync, rmSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { laneDir } from "../runs.mjs";
 
@@ -102,7 +101,7 @@ export function fail(msg) {
   throwIfStateWindow(msg);
   persistPendingRun();
   // The prefix names the lane of the act that failed, and no lane where none is bound (kogaki#1741).
-  process.stderr.write(`${(FLOW || DEFAULT_FLOW)?.lane ?? "kogaki"}: ${msg}\n`);
+  process.stderr.write(`${FLOW?.lane ?? "kogaki"}: ${msg}\n`);
   process.exit(1);
 }
 
@@ -115,15 +114,10 @@ export function fail(msg) {
 // invocation is one act of one flow, set by `runWorkflow`. THERE IS NO DEFAULT LANE
 // (kogaki#1741): a caller binds its own flow, or an entry point registers one.
 let FLOW = null;
-let DEFAULT_FLOW = null;
 export function flow() {
-  const bound = FLOW || DEFAULT_FLOW;
-  if (!bound)
+  if (!FLOW)
     throw new Error("no flow is bound: the caller binds its own with `bindFlow` or `runWorkflow` (kogaki#1741).");
-  return bound;
-}
-export function setDefaultFlow(binding) {
-  DEFAULT_FLOW = binding;
+  return FLOW;
 }
 export function bindFlow(binding) {
   const held = FLOW;
@@ -187,62 +181,6 @@ export function clearOpenRunPointer() {
   } catch {
     /* a stale pointer costs a refusal, never a run */
   }
-}
-
-// `soft` callers get a NULL instead of a process exit when the seam is
-// unavailable (kogaki#528). Terrain's own calls stay HARD and must: "Terrain
-// without served renderings has nothing to survey", so degrading there would
-// compose a survey out of nothing. The Brief lane is the opposite case — its
-// set is already settled and the rendering enriches material it holds — and
-// CLAUDE.md's founding rule binds it: the substrate is an ENHANCER, NEVER A
-// DEPENDENCY. A hard exit here would make a Brief unstartable whenever the
-// gateway is down, which is the dependency that rule forbids.
-// Terrain is its only caller: every other read names its Unit through `consultQuery` below (kogaki#2013).
-export function gatewayQuery(tool, toolArgs, { soft = false } = {}) {
-  const bin = join(REPO, "policy/kit/bin/gateway-query.mjs");
-  // Capture stdout through a file descriptor, not a pipe. The kit now drains
-  // stdout before exiting (kogaki#23), so a pipe would work — but this call
-  // deliberately does not depend on that: a file write is synchronous
-  // regardless of what the other side of the seam does, and element_survey is
-  // ~500KB, the size at which the difference stops being theoretical.
-  const outPath = join(tmpdir(), `terrain-seam-${process.pid}-${Date.now()}.json`);
-  const fd = openSync(outPath, "w");
-  let res;
-  try {
-    res = spawnSync(
-      process.execPath,
-      [bin, "--consumer", "kogaki", "--tool", tool, "--args", JSON.stringify(toolArgs)],
-      {
-        stdio: ["ignore", fd, "pipe"],
-        encoding: "utf8",
-      },
-    );
-  } finally {
-    closeSync(fd);
-  }
-  res.stdout = readFileSync(outPath, "utf8");
-  rmSync(outPath, { force: true });
-  if (res.status !== 0 && soft) return null;
-  if (res.status === 11) {
-    // The seam is an enhancer elsewhere; here it is the material itself.
-    // Degrade with the one-line idiom and stop — Terrain without served
-    // renderings has nothing to survey, and inventing material would cross
-    // the repository-invisible boundary, not soften a failure.
-    process.stderr.write("policy_source unavailable: Terrain has no material without the seam — no survey composed\n");
-    process.exit(11);
-  }
-  if (res.status !== 0) {
-    // BOTH STREAMS. The transport's address refusal (exit 13) is a diagnostic
-    // on stderr, but stdout is captured to a file here and would otherwise be
-    // discarded — so a failure whose whole content sat in one stream printed
-    // an empty tail. Report what both carried (round-1 finding on PR #372).
-    const detail = [res.stderr, res.stdout]
-      .map((x) => (x || "").trim())
-      .filter(Boolean)
-      .join(" | ");
-    fail(`gateway-query failed (${res.status}): ${detail || "(no diagnostic on either stream)"}`);
-  }
-  return JSON.parse(res.stdout);
 }
 
 // A read through the kit's named command `consult-query` (kogaki#2013): `{ ok: true, lines }`, the printed output split

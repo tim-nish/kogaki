@@ -294,9 +294,8 @@ export function entryInputs(args) {
       "`start` was given no Strand address. A Brief is started with the served Lesson addresses " +
         "it composes from, space-separated: `/brief coding::lesson/<local-name> " +
         "coding::lesson/<local-name>` (a bare local name resolves against the Lesson kind). A " +
-        "human-facing reference — a Full Report coordinate like `G1` or `L101`, or a description in " +
-        "prose — is resolved into served addresses from the Full Report BEFORE the skill is invoked, " +
-        "and this runtime refuses such a token by name. Nothing was written.",
+        "description in prose is resolved into served addresses through the kit's consult-query " +
+        "BEFORE the skill is invoked. Nothing was written.",
     );
   }
   return { entered, via: "supplied on the command line" };
