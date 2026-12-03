@@ -326,18 +326,72 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       ? JSON.parse(readFileSync(f, "utf8")).sentences.map((x) => x.sentence)
       : hInput(unit).sentences;
   };
+  // A LEG OF A DOCUMENTPLAN IS READ IN SYMBOLS BESIDE ITS TABLE, by the row written for that.
+  const hCall = (dir, unit) => {
+    const d = join(dir, "calls", unit, "reading-1", "1");
+    const read = (f) => JSON.parse(readFileSync(join(d, f), "utf8"));
+    return existsSync(join(d, "input.json"))
+      ? { input: read("input.json"), row: read("row.json").row.id, prompt: readFileSync(join(d, "prompt.md"), "utf8") }
+      : { input: {}, row: null, prompt: "" };
+  };
   ok(
     isDeepStrictEqual(hSentences("leg-2"), [
-      "The inspector looks only at a place.",
-      "The inspector never sees the skipped.",
-      "The sentence 1 is why the sentence 2.",
+      "The {r_1} looks only at a {r_2}.",
+      "The {r_1} never sees the {r_3}.",
+      "The {c_1} is why the {c_2}.",
     ]) &&
       isDeepStrictEqual(hSentences("leg-1"), [
-        "A kind of collection.",
-        "A kind of allowance.",
-        "The collection stays under its allowance.",
+        "suite: A kind of collection.",
+        "budget: A kind of allowance.",
+        "The {r_1} stays under its {r_2}.",
       ]),
-    `(h) the sentences read for an RS are not those under its top Relation and then its own: ${JSON.stringify([hSentences("leg-1"), hSentences("leg-2")])}`,
+    `(h) the sentences read for an RS are not those under its top Relation and then its own, each as the file writes it in braces: ${JSON.stringify([hSentences("leg-1"), hSentences("leg-2")])}`,
+  );
+  const hRead = hCall(h.dir, "leg-2");
+  const hSymbolLine = "A name in braces in a sentence is a symbol.";
+  ok(
+    hRead.row === "paragraph_plan_name_senses_symbols" &&
+      hRead.prompt.includes(hSymbolLine) &&
+      isDeepStrictEqual(
+        (hRead.input.sentences || []).map((x) => [x.number, x.symbol]),
+        [
+          [1, "{c_1}"],
+          [2, "{c_2}"],
+          [3, "{c_3}"],
+        ],
+      ) &&
+      Object.keys(hRead.input).join() === "sentences,table,senses",
+    `(h) the reading of an RS was not sent by the row for symbols, each sentence under its symbol, with the table: ${hRead.row} ${JSON.stringify(Object.keys(hRead.input))}`,
+  );
+  ok(
+    isDeepStrictEqual(
+      (hRead.input.table || []).map((x) => x.symbol),
+      ["{r_1}", "{r_2}", "{r_3}", "{c_1}", "{c_2}", "{c_3}"],
+    ) &&
+      isDeepStrictEqual(hRead.input.table[0], {
+        symbol: "{r_1}",
+        name: "inspector",
+        kind: "Role",
+        arguments: "",
+        sentence: "A check: A kind of inspector.",
+      }) &&
+      isDeepStrictEqual(hRead.input.table[5], {
+        symbol: "{c_3}",
+        name: "so",
+        kind: "Relation",
+        arguments: "{c_1}, {c_2}",
+        sentence: "The {c_1} is why the {c_2}.",
+      }),
+    `(h) the table handed to the reading does not hold every Role and Relation of the Leg under its symbol, name, kind, what it is over and its sentence: ${JSON.stringify(hRead.input.table)}`,
+  );
+  // A Brief's Leg is read as before: the first row, its sentences alone, and no line about symbols.
+  const hBriefRead = hCall(c.dir, "leg-2");
+  ok(
+    hBriefRead.row === "paragraph_plan_name_senses" &&
+      Object.keys(hBriefRead.input).join() === "sentences,senses" &&
+      hBriefRead.input.sentences.every((x) => Object.keys(x).join() === "number,sentence") &&
+      !hBriefRead.prompt.includes(hSymbolLine),
+    `(h) the reading of a Brief's Leg was sent a table or by the row for symbols: ${hBriefRead.row} ${JSON.stringify(Object.keys(hBriefRead.input))}`,
   );
   ok(
     hStart.document_plan !== undefined &&

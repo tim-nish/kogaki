@@ -32,5 +32,16 @@
       "senses": "part"
     },
     "prompt_file": "structure-mapping/name-senses"
+  },
+  "paragraph_plan_name_senses_symbols": {
+    "id": "paragraph_plan_name_senses_symbols",
+    "note": "A Leg's Senses read from symbols (the Issue that hands the reading a Leg's sentences in symbols beside its table, built on 2026-12-04 before it had a number): one of the five readings `/paragraph-plan` makes for every Leg of a DocumentPlan. The input's `sentences` are the Leg's two Arguments and its CentralClaim as the RS file writes them, in braces, and its `table` is the table the Leg's Packet carries. Validated by `nameRefusal` of src/structure-mapping/edges.mjs, as `paragraph_plan_name_senses` is, which a Brief's Leg and the Structure-Mapping Playground still send. An answer refused is asked again once; a reading refused twice stops the Leg. A changed wording is a further row and a further run, never an edit of this row.",
+    "governing": "specs/spec-draft-pipeline/SPEC.md, the ParagraphPlan stage and A Leg's Senses; kogaki#1849, kogaki#1865",
+    "refusal_reach": {
+      "shape": "part",
+      "pairs": "part",
+      "senses": "part"
+    },
+    "prompt_file": "structure-mapping/name-senses-symbols"
   }
 }

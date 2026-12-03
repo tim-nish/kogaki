@@ -6,26 +6,13 @@ import {
   planSlug,
   readMovesOfPlan,
   readParagraphPlanOfPlan,
+  packetStructureOfRs,
   readPlanLegs,
-  structureOfRs,
 } from "../document-plan/legs.mjs";
 import { draftFile } from "../document-plan/place.mjs";
-import { nameOf } from "../rs/file.mjs";
 import { NO_SURVEY_PIN, sha256 } from "./brief-reader.mjs";
 
 const oneLine = (s) => String(s).replace(/\s+/g, " ").trim();
-const wordsOf = (role) => role.target.flatMap((e) => e.words).join(", ");
-
-// THE STRUCTURE A LEG'S PACKET IS RENDERED FROM: the RS file's, as /paragraph-plan read it, each Role's sentence opening
-// with the words its sources have for the Role, and each Relation under its name.
-export function draftStructureOfRs(record) {
-  const structure = structureOfRs(record);
-  return {
-    ...structure,
-    roles: structure.roles.map((r, i) => ({ ...r, context: `${wordsOf(record.roles[i])}: ${r.context}` })),
-    relations: structure.relations.map((c, i) => ({ ...c, name: nameOf(record.relations[i]) })),
-  };
-}
 
 // `{ error }` naming what cannot be read, or, with `error` null, the record: a Leg carries the text of each source of its RS as a claim, the structure its Packet is
 // rendered from, and the Segments the ParagraphPlan file gives it. The ParagraphPlan is the one numbered
@@ -50,7 +37,7 @@ export function readPlanAsBrief(planPath, paragraphPlan = null) {
     return {
       ...leg,
       claims: texts(i).map((proposition) => ({ proposition })),
-      structure: draftStructureOfRs(read.records[i]),
+      structure: packetStructureOfRs(read.records[i]),
       ...(segments ? { segments } : {}),
     };
   });

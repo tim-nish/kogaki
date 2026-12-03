@@ -12,6 +12,8 @@
 import { canonicalAnswer, candidatesOf } from "../structure-mapping/edges.mjs";
 
 export const NAME_ROW = "paragraph_plan_name_senses";
+// The row a Leg of a DocumentPlan is read by: its sentences in symbols, beside the table its Packet carries.
+export const SYMBOLS_ROW = "paragraph_plan_name_senses_symbols";
 export const CANDIDATES_SETTING = "paragraph_plan.leg_edge_candidates";
 
 const answerKey = (a) => `${a.sense}|${a.played_by}`;

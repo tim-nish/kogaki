@@ -259,6 +259,17 @@ ok(
   JSON.stringify(claimsOf(pb)) === JSON.stringify([`- ${STATEMENT}`]),
   `(b) the claims of b's Packet are not its statement alone: ${JSON.stringify(claimsOf(pb))}`,
 );
+// THE TABLE A READING OF THE LEG'S SENSES IS HANDED IS THE PACKET'S: every row /paragraph-plan hands a reading of b is a
+// line of b's Packet, and the Packet's table holds no other row.
+{
+  const handed = read.error ? [] : read.readings[read.legs.findIndex((l) => l.leg_id === "b")].table;
+  const lines = handed.map((r) => `| ${r.symbol} | ${r.name} | ${r.kind} | ${r.arguments} | ${r.sentence} |`);
+  const packetRows = pb.split("\n").filter((l) => /^\| \{[rc]_\d+\} \|/.test(l));
+  ok(
+    handed.length === 6 && JSON.stringify(lines) === JSON.stringify(packetRows),
+    `(b) the table a reading of b is handed is not the table of b's Packet, row for row: ${JSON.stringify(lines)} against ${JSON.stringify(packetRows)}`,
+  );
+}
 // NO PACKET IS RENDERED FROM THE MOVE FILE: with paragraph-plan-1.moves.yaml in the folder, holding text that is no
 // record, `resolve` renders b's Packet byte for byte as it did with none.
 writeFileSync(join(folder, "paragraph-plan-1.moves.yaml"), "legs: [not a record\n");
