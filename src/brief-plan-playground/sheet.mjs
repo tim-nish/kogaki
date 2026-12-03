@@ -19,6 +19,7 @@ import { readSatellites, rolesFirstUsed, wholeReaderPath } from "../compose/sate
 import { relationsAmongRelations, relationsAmongRoles } from "../structure-mapping/structure.mjs";
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
+import { roleTreeHeldRefusal, roleTreeOf } from "../document-plan/role-tree-file.mjs";
 import { planPathOf } from "../document-plan/place.mjs";
 import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
 import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
@@ -28,7 +29,7 @@ import { unitTexts } from "../unit-address.mjs";
 export const BRIEF_PARTS = ["Thesis", "Claims", "Structure Mapping", "Legs"];
 // THE PARTS OF A DOCUMENTPLAN'S PAGE, in order (kogaki#1977, kogaki#1982); the last holds the text of the Units the
 // plan's RS files cite, below everything read first.
-export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RS files", "Units"];
+export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RoleTree", "RS files", "Units"];
 // THE PART DRAWN BETWEEN STRUCTURE MAPPING AND LEGS where satellites.yaml holds an entry (kogaki#1964).
 export const ADDED_PART = "Added structures";
 // THE ONLY HEADINGS THE SHEET CARRIES: the parts, and these, and one per entry of satellites.yaml.
@@ -42,6 +43,8 @@ export const BRIEF_HEADINGS = [
   "Higher-order relations",
   "Not connected",
   "Roles not shared",
+  "Roles in the graph",
+  "Roles outside the graph",
 ];
 // THE LINE ABOVE THE LEGS TABLE (kogaki#1964).
 export const FIRST_USED_LINE = "A Role first used at a Leg is what a Background placed before that Leg would explain.";
@@ -70,6 +73,10 @@ export const BRIEF_COLUMNS = [
   "words",
   "over",
   "over relations",
+  "Role",
+  "attached under",
+  "the Attachment in words",
+  "appears as",
 ];
 // THE WORDS THE BRIEFPLANPLAYGROUND NEVER PRINTS: the owner was never given their meaning (kogaki#1776).
 export const BRIEF_RETIRED_WORDS = ["Trial", "Move", "Round"];
@@ -375,7 +382,8 @@ const PLAN_CSS =
   // The inherited stylesheet holds a graph's box to 220px; a taller graph would run under the line below it (kogaki#1995).
   ".diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}" +
   ".unit{margin:0 0 1.4em}.unit-address{overflow-wrap:anywhere;font-weight:600}" +
-  ".unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}";
+  ".unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}" +
+  ".role-tree-roles td{vertical-align:top}.role-tree-roles code{margin-right:.4em}";
 
 // A Role's words in each source, as the engine's Target holds them (kogaki#1991).
 const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
@@ -596,6 +604,95 @@ function sharedRolesPart(plan, records, shared) {
   );
 }
 
+// THE LINES OF THE ROLE TREE PART.
+export const NO_ATTACHMENT_LINE = "The plan puts no Role under another.";
+export const STATEMENT_ONLY = "in the statement, no Role";
+export const IN_NO_TEXT = "in no text";
+
+// THE DEEPEST TREE OF A PLAN'S ROLETREE: the root with the longest chain of Attachments under it, and of two as long
+// the one holding more Roles; null where no Role stands under another.
+export function deepestTree(nodes) {
+  const depth = (n) => 1 + Math.max(0, ...n.children.map(depth));
+  const size = (n) => 1 + n.children.reduce((s, c) => s + size(c), 0);
+  const roots = nodes.filter((n) => !n.parent && n.children.length);
+  return roots.reduce((best, r) => {
+    if (!best) return r;
+    const d = depth(r) - depth(best);
+    return d > 0 || (d === 0 && size(r) > size(best)) ? r : best;
+  }, null);
+}
+
+// THE DEEPEST TREE'S GRAPH: one node for each Role of the tree labelled with its short name, one arrow from a Role to
+// each Role attached under it, top down, a shared Role's node edged in its colour.
+export function roleTreeGraphText(root, short, colourOf) {
+  const id = (n) => `t${n.index}`;
+  const lines = ["flowchart TD"];
+  const walk = (n) => {
+    lines.push(`  ${id(n)}[${quote(short(n))}]`);
+    if (colourOf(n)) lines.push(`  style ${id(n)} stroke:${colourOf(n)},stroke-width:3px`);
+    for (const c of n.children) {
+      lines.push(`  ${id(n)} --> ${id(c)}`);
+      walk(c);
+    }
+  };
+  walk(root);
+  return lines.join("\n");
+}
+
+// THE ROLETREE PART: the deepest tree drawn as a graph of short names, then two tables of the same columns, the Roles
+// in the graph and the Roles outside it. A row is one Role: its short name, the Role it is attached under, the
+// Attachment's sentence, and every place it appears -- a Role of an RS file by its id and words, and words a statement
+// carries where its RS file holds no such Role. A shared Role is one row.
+function roleTreePart(plan, records) {
+  const heads = new Map(plan.order.map((rs, i) => [rs, `${i + 1} · ${rs}`]));
+  const rolesOf = (rs) =>
+    records.get(rs).record.roles.map((r) => ({ id: r.id, name: nameOf(r), words: r.target.flatMap((e) => e.words) }));
+  const nodes = roleTreeOf(plan, rolesOf);
+  const byName = new Map(nodes.map((n) => [n.name, n]));
+  const base = (n) => n.label || n.name;
+  const twice = new Set(nodes.map(base).filter((b, i, all) => all.indexOf(b) !== i));
+  const short = (n) =>
+    n.kind === "rs" && twice.has(base(n)) ? `${base(n)} · ${plan.order.indexOf(n.stands[0].rs) + 1}` : base(n);
+  const colourOf = (n) => (n.kind === "shared" ? SHARED_COLOURS[n.index % SHARED_COLOURS.length] : null);
+  const idsOf = (n) =>
+    n.kind === "shared"
+      ? plan.shared_roles.find((s) => s.name === n.name).members.map((m) => m.role)
+      : n.kind === "rs"
+        ? [n.name.split(":")[1]]
+        : [];
+  const appears = (n) => {
+    const ids = idsOf(n);
+    const held = n.stands.map((s, i) =>
+      ids[i]
+        ? `<code>${esc(ids[i])}</code>“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))}</span>`
+        : `“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))} · ${STATEMENT_ONLY}</span>`,
+    );
+    const said = n.mentioned.map(
+      (s) => `“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))} · ${STATEMENT_ONLY}</span>`,
+    );
+    return [...held, ...said].join("<br>") || `<span class="muted">${IN_NO_TEXT}</span>`;
+  };
+  const under = (n) => (n.parent ? esc(short(byName.get(n.parent))) : "");
+  const rowOf = (n) =>
+    row([`${colourOf(n) ? swatch(colourOf(n)) : ""}${esc(short(n))}`, under(n), esc(n.holds || ""), appears(n)]);
+  const walk = (n) => [n, ...n.children.flatMap(walk)];
+  const root = deepestTree(nodes);
+  const inside = root ? walk(root) : [];
+  const outside = [
+    ...nodes.filter((n) => !n.parent && n.children.length && n !== root).flatMap(walk),
+    ...nodes.filter((n) => !n.parent && !n.children.length),
+  ];
+  const roles = (ns) =>
+    `<div class="role-tree-roles">${table(["Role", "attached under", "the Attachment in words", "appears as"], ns.map(rowOf))}</div>`;
+  return (
+    (root
+      ? graphDiv(roleTreeGraphText(root, short, colourOf)) + heading(3, "Roles in the graph") + roles(inside)
+      : line(NO_ATTACHMENT_LINE, "muted")) +
+    heading(3, root ? "Roles outside the graph" : "Roles") +
+    roles(outside)
+  );
+}
+
 // `records` maps each RS of the plan to what readRs returned for it; `served` is what `unitTexts` returned for the
 // Units the RS files cite.
 export function renderPlanPage({ name, plan, top, records, served }) {
@@ -628,6 +725,7 @@ export function renderPlanPage({ name, plan, top, records, served }) {
   const parts = [
     part("ReaderPath", graphDiv(readerPathGraphText(plan, top)) + legend + readerPath),
     part("Shared Roles", sharedRolesPart(plan, records, shared)),
+    part("RoleTree", roleTreePart(plan, records)),
     part(
       "RS files",
       `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared)).join("")}</div>`,
@@ -673,7 +771,8 @@ function showPlanMain(planPath) {
     }
     records.set(rs, r);
   }
-  const unheld = unheldMemberRefusal(read.plan, records);
+  const unheld =
+    unheldMemberRefusal(read.plan, records) ?? roleTreeHeldRefusal(read.plan, at(abs), (rs) => records.get(rs));
   if (unheld) {
     process.stderr.write(`sheet: ${unheld}\n`);
     process.exit(1);

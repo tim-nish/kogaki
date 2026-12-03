@@ -1,9 +1,11 @@
 // document-plan/file — the one reader of a DocumentPlan, plans/<number>_<label>/document-plan.yaml (kogaki#1976): RS
-// names in reading order and the connections joining each Satellite to its Nucleus, and the shared Roles where the
-// file carries them (kogaki#1981). The top Nucleus is derived, never stored.
+// names in reading order and the connections attaching each Satellite to its Nucleus, the shared Roles where the file
+// carries them (kogaki#1981), and the RoleTree where it carries one (src/document-plan/role-tree-file.mjs). The top
+// Nucleus is derived, never stored.
 import { readFileSync } from "node:fs";
 import { parseYaml } from "../yaml.mjs";
 import { SNAKE_WORD } from "../rs/file.mjs";
+import { ROLE_TREE, roleTreeRefusal } from "./role-tree-file.mjs";
 
 export const FILE_KEYS = Object.freeze(["order", "connections"]);
 export const SHARED_ROLES = "shared_roles";
@@ -83,7 +85,7 @@ export function sharedRolesRefusal(shared, order, at) {
 // THE REFUSAL OF A PLAN (kogaki#1976), the first one met, or null.
 export function documentPlanRefusal(plan, at) {
   if (!isMap(plan)) return `${at} is not a record of ${FILE_KEYS.join(", ")}`;
-  const stray = Object.keys(plan).find((k) => !FILE_KEYS.includes(k) && k !== SHARED_ROLES);
+  const stray = Object.keys(plan).find((k) => !FILE_KEYS.includes(k) && k !== SHARED_ROLES && k !== ROLE_TREE);
   if (stray !== undefined) return `${at} carries the key \`${stray}\`, which it does not declare`;
   const missing = FILE_KEYS.find((k) => !Object.hasOwn(plan, k));
   if (missing !== undefined) return `${at} carries no \`${missing}\``;
@@ -112,7 +114,19 @@ export function documentPlanRefusal(plan, at) {
     return tops.length
       ? `${at}: the RSs ${tops.join(", ")} are each the Satellite of no connection; one is`
       : `${at}: every RS is the Satellite of a connection; one is not`;
-  return Object.hasOwn(plan, SHARED_ROLES) ? sharedRolesRefusal(plan[SHARED_ROLES], plan.order, at) : null;
+  const shared = Object.hasOwn(plan, SHARED_ROLES) ? sharedRolesRefusal(plan[SHARED_ROLES], plan.order, at) : null;
+  if (shared) return shared;
+  return Object.hasOwn(plan, ROLE_TREE) ? roleTreeRefusal(plan, at) : null;
+}
+
+// A plan's keys in the order its file holds them: the order, the connections, the shared Roles, the RoleTree, then
+// any other key the plan holds, in the order it holds them. Every key is carried: a list of the keys to keep would
+// drop, at the next write, each key added to a plan after it.
+export function planInFileOrder(plan) {
+  const out = {};
+  for (const k of [...FILE_KEYS, SHARED_ROLES, ROLE_TREE]) if (Object.hasOwn(plan, k)) out[k] = plan[k];
+  for (const k of Object.keys(plan)) if (!Object.hasOwn(out, k)) out[k] = plan[k];
+  return out;
 }
 
 // READ ONE DOCUMENTPLAN FILE: `{ plan, top }` or `{ error }`, the error naming the file and the entry.
