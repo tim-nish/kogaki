@@ -26,8 +26,9 @@ import { unitTexts } from "../unit-address.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
 export const BRIEF_PARTS = ["Thesis", "Claims", "Structure Mapping", "Legs"];
-// THE PARTS OF A DOCUMENTPLAN'S PAGE, in order (kogaki#1977, kogaki#1982).
-export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RS files"];
+// THE PARTS OF A DOCUMENTPLAN'S PAGE, in order (kogaki#1977, kogaki#1982); the last holds the text of the Units the
+// plan's RS files cite, below everything read first.
+export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RS files", "Units"];
 // THE PART DRAWN BETWEEN STRUCTURE MAPPING AND LEGS where satellites.yaml holds an entry (kogaki#1964).
 export const ADDED_PART = "Added structures";
 // THE ONLY HEADINGS THE SHEET CARRIES: the parts, and these, and one per entry of satellites.yaml.
@@ -36,7 +37,6 @@ export const BRIEF_HEADINGS = [
   ADDED_PART,
   ...PLAN_PARTS,
   "Read from",
-  "Units",
   "Roles",
   "Relations",
   "Higher-order relations",
@@ -374,7 +374,7 @@ const PLAN_CSS =
   "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}mark sub{font-size:.7em;margin-left:.15em}" +
   // The inherited stylesheet holds a graph's box to 220px; a taller graph would run under the line below it (kogaki#1995).
   ".diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}" +
-  ".unit summary{cursor:pointer;overflow-wrap:anywhere}.unit-address{overflow-wrap:anywhere}" +
+  ".unit{margin:0 0 1.4em}.unit-address{overflow-wrap:anywhere;font-weight:600}" +
   ".unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}";
 
 // A Role's words in each source, as the engine's Target holds them (kogaki#1991).
@@ -461,68 +461,88 @@ export function markedStatement(rs, record, text, shared) {
   return out + esc(text.slice(pos));
 }
 
-// THE LINES OF A CARD'S UNITS PART.
-export const NO_UNITS_LINE = "This RS file rests on no Unit.";
-export const UNIT_AS_CITED_LINE = "The gateway serves this Unit at the hash this file cites.";
+// THE LINES OF THE UNITS PART.
+export const NO_PLAN_UNITS_LINE = "The RS files of this plan cite no Unit.";
+export const UNIT_AS_CITED_LINE = "The gateway serves this Unit at the hash cited.";
 export const UNIT_NOT_SERVED_LINE = "Its text could not be read: the gateway serves no Unit at this address.";
 export const unitMovedLine = (hash) =>
-  `The gateway now serves this Unit at the hash ${hash}, which is not the hash this file cites; the text below is the one served now.`;
+  `The gateway now serves this Unit at the hash ${hash}, which is not the hash cited; the text below is the one served now.`;
 export const unitsNotReadLine = (reason) =>
   `Its text could not be read: the read through the gateway failed (${reason}).`;
+// The RS files citing a Unit, each as its card's heading prints it.
+export const unitCitedByLine = (cards) => `Cited by ${cards.join(", ")}`;
 
 // The cites of the Units an RS file rests on: those under `rests_on`, or each source's where the file was read from
 // Units.
 const citesOf = (record) =>
   Object.hasOwn(record, RESTS_ON) ? record[RESTS_ON] : record.sources.map((s) => s.cite).filter(Boolean);
 const addressOf = (cite) => String(cite).split("@")[0];
+// An RS file's card as its heading names it.
+const cardName = (rs, i) => `${i + 1} · ${rs}`;
 
-// THE UNITS PART OF A CARD: under each cite the Unit's text as the gateway serves it now, folded until opened; a cite
-// whose text was not read stands unfolded with the reason. `served` is what `unitTexts` returned; with none the part
-// is not drawn.
-function unitsPart(record, served) {
-  if (!served) return "";
-  const cites = citesOf(record);
-  if (!cites.length) return heading(4, "Units") + line(NO_UNITS_LINE);
-  const unread = (cite, why) => `<p class="line unit-address">${esc(cite)}</p>${line(why, "muted")}`;
-  return (
-    heading(4, "Units") +
-    cites
-      .map((cite) => {
-        if (!served.ok) return unread(cite, unitsNotReadLine(String(served.reason).split("\n")[0].slice(0, 300)));
-        const unit = served.units.get(addressOf(cite));
-        if (!unit) return unread(cite, UNIT_NOT_SERVED_LINE);
-        const cited = String(cite).split("@")[1] ?? "";
-        return (
-          `<details class="unit"><summary>${esc(cite)}</summary>` +
-          line(unit.hash === cited ? UNIT_AS_CITED_LINE : unitMovedLine(unit.hash), "muted") +
-          (unit.gloss ? line(`In plain words: ${unit.gloss}`) : "") +
-          `<div class="unit-text">${esc(unit.text)}</div></details>`
-        );
-      })
-      .join("")
-  );
+// THE UNITS PART: each Unit the plan's RS files cite, once, in the order first cited down the plan's order. Under each
+// cite of its address stand the RS files citing it and, where the Unit was read, whether the hash cited is the one
+// served now; then the Unit's plain words where it has them and its text as the gateway serves it now, not folded. A
+// Unit whose text was not read stands with the reason. `served` is what `unitTexts` returned.
+function unitsPart(plan, records, served) {
+  const byAddress = new Map();
+  plan.order.forEach((rs, i) => {
+    for (const cite of citesOf(records.get(rs).record)) {
+      const address = addressOf(cite);
+      if (!byAddress.has(address)) byAddress.set(address, new Map());
+      const cites = byAddress.get(address);
+      if (!cites.has(cite)) cites.set(cite, []);
+      if (!cites.get(cite).includes(cardName(rs, i))) cites.get(cite).push(cardName(rs, i));
+    }
+  });
+  if (!byAddress.size) return line(NO_PLAN_UNITS_LINE);
+  return [...byAddress]
+    .map(([address, cites]) => {
+      const unit = served.ok ? served.units.get(address) : null;
+      const why = served.ok
+        ? UNIT_NOT_SERVED_LINE
+        : unitsNotReadLine(String(served.reason).split("\n")[0].slice(0, 300));
+      const cited = [...cites]
+        .map(
+          ([cite, cards]) =>
+            `<p class="line unit-address">${esc(cite)}</p>` +
+            line(unitCitedByLine(cards)) +
+            line(
+              !unit
+                ? why
+                : unit.hash === (String(cite).split("@")[1] ?? "")
+                  ? UNIT_AS_CITED_LINE
+                  : unitMovedLine(unit.hash),
+              "muted",
+            ),
+        )
+        .join("");
+      return (
+        `<div class="unit">${cited}` +
+        (unit
+          ? (unit.gloss ? line(`In plain words: ${unit.gloss}`) : "") + `<div class="unit-text">${esc(unit.text)}</div>`
+          : "") +
+        "</div>"
+      );
+    })
+    .join("");
 }
 
-// ONE RS FILE'S CARD: its heading and join, what it was read from, the Units it rests on, its graph, its Roles and its
-// Relations.
-function rsCard(rs, i, { record, apex }, join, shared, served) {
+// ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations. A file read
+// from a statement shows the statement alone; the Units it rests on stand in the Units part, named by this card.
+function rsCard(rs, i, { record, apex }, join, shared) {
   const statement = Object.hasOwn(record, RESTS_ON);
   const readFrom = statement
-    ? `<p class="line">${markedStatement(rs, record, record.sources[0].text, shared)}</p>` +
-      table(
-        ["cite"],
-        record[RESTS_ON].map((c) => row([esc(c)])),
-      )
+    ? `<p class="line">${markedStatement(rs, record, record.sources[0].text, shared)}</p>`
     : table(
         ["id", "cite"],
         record.sources.map((s) => row([esc(s.id), esc(s.cite)])),
       );
   return (
-    `<article class="rs-card"><h3>${esc(`${i + 1} · ${rs}`)}</h3>` +
+    `<article class="rs-card"><h3>${esc(cardName(rs, i))}</h3>` +
     line(join ? `${join.relation} → ${join.nucleus}` : TOP_NUCLEUS) +
     heading(4, "Read from") +
     readFrom +
-    unitsPart(record, served) +
     graphDiv(rsGraphText(rs, record, apex, shared)) +
     heading(4, "Roles") +
     table(
@@ -577,8 +597,8 @@ function sharedRolesPart(plan, records, shared) {
 }
 
 // `records` maps each RS of the plan to what readRs returned for it; `served` is what `unitTexts` returned for the
-// Units the RS files cite, and with none no card carries a Units part.
-export function renderPlanPage({ name, plan, top, records, served = null }) {
+// Units the RS files cite.
+export function renderPlanPage({ name, plan, top, records, served }) {
   const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
   const shared = sharedOfPlan(plan);
   // A statement is marked as its card marks it, so each shared Role's words carry one colour down the whole ReaderPath.
@@ -610,8 +630,9 @@ export function renderPlanPage({ name, plan, top, records, served = null }) {
     part("Shared Roles", sharedRolesPart(plan, records, shared)),
     part(
       "RS files",
-      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared, served)).join("")}</div>`,
+      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared)).join("")}</div>`,
     ),
+    part("Units", unitsPart(plan, records, served)),
   ];
   return (
     `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -626,7 +647,7 @@ export function renderPlanPage({ name, plan, top, records, served = null }) {
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
 // that path, and its RS files at `<root>/rs/`, the page written in `page/` of the plan's folder under `<root>/runs/`
 // and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
-// through the gateway for each card's Units part; no model is called.
+// through the gateway for the Units part; no model is called.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
   if (named.error) {
