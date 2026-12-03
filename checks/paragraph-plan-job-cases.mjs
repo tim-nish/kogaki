@@ -534,6 +534,124 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       hBlock(hView3.stdout, "a").includes("- **Move:** none"),
     `(h) the view does not name each Leg's own Move, and none for a Leg fitted to none: ${hView3.stdout}${hView3.stderr}`,
   );
+  // (i) A MOVE NAMED FOR A LEG AT THE START: `--move a=a_more` fits the RS `a` to that Move in place of the one chosen
+  // for it, after the same five readings, and the Move file and the view say which Leg's Move was named. A Leg is
+  // carried from an unfinished run only where the same Move, or none, was named for it then.
+  {
+    const iFolder = join(hRoot, "plans", "003_pin");
+    mkdirSync(iFolder);
+    const iPlan = join(iFolder, "document-plan.yaml");
+    writeFileSync(iPlan, hPlanText);
+    let iN = 0;
+    const iStage = (extra, prior = "") => {
+      const dir = join(hRoot, `pin-run-${++iN}`);
+      const fixture = join(hRoot, `pin-fixture-${iN}`);
+      mkdirSync(fixture);
+      writeFileSync(join(fixture, "mode"), "ok");
+      writeFileSync(join(fixture, "firsts.json"), "{}");
+      const tail = ["--document-plan", iPlan, "--run-dir", dir];
+      const start = hRun(["start", ...tail, "--moves-dir", F0.MOVES, "--prior-run", prior, ...extra], fixture);
+      const wait =
+        start.status === 0 ? hRun(["await", ...tail, "--wait-s", "120"], fixture) : { stdout: "", stderr: "" };
+      const calls = existsSync(join(fixture, "calls.jsonl"))
+        ? readFileSync(join(fixture, "calls.jsonl"), "utf8").split("\n").filter(Boolean).length
+        : 0;
+      return { start, wait, dir, calls, out: `${start.stdout}${start.stderr}${wait.stdout}${wait.stderr}` };
+    };
+    const iMovesOf = (n) => {
+      const f = join(iFolder, `paragraph-plan-${n}.moves.yaml`);
+      return existsSync(f) ? parseYaml(readFileSync(f, "utf8"), f).legs : null;
+    };
+    const iStartOf = (dir) => JSON.parse(readFileSync(join(dir, "paragraph-plan-start.json"), "utf8"));
+    const i1 = iStage(["--move", "a=a_more"]);
+    ok(
+      i1.start.status === 0 &&
+        i1.wait.status === 0 &&
+        i1.calls === 10 &&
+        isDeepStrictEqual(iStartOf(i1.dir).pins, { a: "a_more" }) &&
+        isDeepStrictEqual(iMovesOf(1), [
+          { leg_id: "b", move: "z_fewer", met: 1, compared: 1 },
+          { leg_id: "a", move: "a_more", met: 1, compared: 2, pinned: true },
+        ]) &&
+        !/pinned|a_more/.test(readFileSync(join(iFolder, "paragraph-plan-1.yaml"), "utf8")),
+      `(i) a start naming a Move for one RS did not fit that RS to it after five calls for each RS, mark it in the Move file alone, or leave the other RS its chosen Move: ${i1.calls} call(s), ${JSON.stringify(iMovesOf(1))} ${i1.out}`,
+    );
+    const iView = hRun(["view", "--plan", join(iFolder, "paragraph-plan-1.yaml")], h.dir);
+    ok(
+      iView.status === 0 &&
+        hBlock(iView.stdout, "a").includes(
+          "- **Move:** `a_more`, named for this Leg at the start, 1 of 2 compared Edge(s) met",
+        ) &&
+        hBlock(iView.stdout, "b").includes("- **Move:** `z_fewer`, 1 of 1 compared Edge(s) met"),
+      `(i) the view does not say which Leg's Move was named at the start: ${iView.stdout}${iView.stderr}`,
+    );
+    // An unfinished run of the same plan, both of its Legs done: the first job's folder less its end record.
+    const iPrior = join(hRoot, "pin-prior");
+    cpSync(i1.dir, iPrior, { recursive: true });
+    rmSync(join(iPrior, "paragraph-plan-done.json"));
+    const i2 = iStage(["--move", "a=a_more"], iPrior);
+    ok(
+      i2.wait.status === 0 &&
+        i2.calls === 0 &&
+        isDeepStrictEqual(iMovesOf(2), iMovesOf(1)) &&
+        (iStartOf(i2.dir).carried || []).length === 2,
+      `(i) a start naming the same Move did not carry both Legs with no call: ${i2.calls} call(s), ${JSON.stringify(iMovesOf(2))} ${i2.out}`,
+    );
+    const i3 = iStage([], iPrior);
+    ok(
+      i3.wait.status === 0 &&
+        i3.calls === 5 &&
+        iStartOf(i3.dir).pins === undefined &&
+        isDeepStrictEqual(
+          (iStartOf(i3.dir).carried || []).map((c) => c.leg_id),
+          ["b"],
+        ) &&
+        isDeepStrictEqual(iMovesOf(3), [
+          { leg_id: "b", move: "z_fewer", met: 1, compared: 1 },
+          { leg_id: "a", move: "z_fewer", met: 1, compared: 1 },
+        ]),
+      `(i) a start naming no Move carried the Leg a Move was named for, or did not read it again and choose its Move: ${i3.calls} call(s), ${JSON.stringify(iMovesOf(3))} ${i3.out}`,
+    );
+    // What starts nothing: each exits 1 saying so, and writes no run folder.
+    for (const [value, said] of [
+      ["a", /"a" is not written <RS>=<Move>/],
+      ["z=a_more", /the plan orders no RS "z"; it orders b, a/],
+      ["a=a_more,a=z_fewer", /the RS a is named twice/],
+      ["a=nope", /the Move library holds no Move "nope"/],
+    ]) {
+      const r = iStage(["--move", value]);
+      ok(
+        r.start.status === 1 &&
+          said.test(r.start.stderr) &&
+          /Nothing was started/.test(r.start.stderr) &&
+          !existsSync(r.dir),
+        `(i) --move ${value} was not refused before anything started: ${r.start.status} ${r.start.stderr}`,
+      );
+    }
+    const iBare = hRun(["start", "--document-plan", iPlan, "--moves-dir", F0.MOVES, "--move"], h.dir);
+    ok(
+      iBare.status === 1 && /--move: names no Leg/.test(iBare.stderr),
+      `(i) --move with no value was not refused: ${iBare.status} ${iBare.stderr}`,
+    );
+    const iBrief = hRun(["start", "--brief", newBrief(), "--move", "s1=a_more"], h.dir);
+    ok(
+      iBrief.status === 1 && /--move is taken with --document-plan/.test(iBrief.stderr),
+      `(i) --move with a Brief was not refused: ${iBrief.status} ${iBrief.stderr}`,
+    );
+    const iStatus = hRun(["status", "--document-plan", iPlan, "--move", "a=a_more"], h.dir);
+    ok(
+      iStatus.status === 1 && /--move is taken by start alone/.test(iStatus.stderr),
+      `(i) --move on status was not refused: ${iStatus.status} ${iStatus.stderr}`,
+    );
+    // A Move file whose `pinned` is not `true` is refused by its reader.
+    const iFile = join(iFolder, "paragraph-plan-1.moves.yaml");
+    writeFileSync(iFile, readFileSync(iFile, "utf8").replace(/^(?<pad> +)pinned: true$/m, "$<pad>pinned: yes please"));
+    const iBad = hRun(["view", "--plan", join(iFolder, "paragraph-plan-1.yaml")], h.dir);
+    ok(
+      iBad.status === 1 && /does not carry one entry per RS/.test(iBad.stderr) && /pinned: true/.test(iBad.stderr),
+      `(i) a Move file whose pinned is not true was not refused: ${iBad.status} ${iBad.stderr}`,
+    );
+  }
 }
 
 if (fails.length) {

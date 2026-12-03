@@ -21,7 +21,7 @@ export const READING = "reading";
 export const READING_CALLS = 2;
 
 // The job's own record of one Leg, kept in the run directory, refused naming the place, or null (kogaki#1876).
-export const LEG_KEYS = ["leg_id", "move", "fit", "segments", "note"];
+export const LEG_KEYS = ["leg_id", "move", "pinned", "fit", "segments", "note"];
 export function validateParagraphPlanLeg(record) {
   if (!record || typeof record !== "object" || Array.isArray(record)) return { error: "the Leg's record is not a map" };
   const extra = Object.keys(record).find((k) => !LEG_KEYS.includes(k));
@@ -139,6 +139,29 @@ export class ParagraphPlanLegSteps {
     const u = this.units.get(unitId);
     const n = u.sentences.length;
     const counted = countPairs(u.readings, n, this.names, this.inputs.keep);
+    // A MOVE NAMED FOR THE LEG at the start is the one Move tried, fitted as a chosen Move is.
+    const pin = (this.inputs.pins || {})[u.leg.leg_id];
+    if (pin) {
+      const one = chooseMove(
+        this.inputs.moves.filter((m) => m.id === pin),
+        counted,
+        n,
+        this.names,
+      );
+      if (!one)
+        return {
+          stopped: `Leg ${u.leg.leg_id}: the Move ${pin} named for it gives the CentralClaim to no Segment under any filling, and the Leg stops`,
+        };
+      return {
+        done: {
+          leg_id: u.leg.leg_id,
+          move: one.move.id,
+          pinned: true,
+          fit: { met: one.met, compared: one.compared },
+          segments: fittedSegments(one.move, one.filling),
+        },
+      };
+    }
     const taken = chooseMove(this.inputs.moves, counted, n, this.names);
     if (!taken)
       return {

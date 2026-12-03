@@ -91,7 +91,7 @@ function positiveSetting(row, key) {
 // prior run whose plan file was already written carries nothing, as does one over a
 // different Brief or library. A job started from a DocumentPlan carries alike, by the one hash of the plan and its RS
 // files.
-function carriedUnits(source, dir, { shaKey, sha, movesDir, legs }) {
+function carriedUnits(source, dir, { shaKey, sha, movesDir, legs, pins }) {
   if (!source || resolve(source) === resolve(dir)) return [];
   if (existsSync(join(source, DONE_FILE)) || !existsSync(join(source, START_FILE))) return [];
   const job = readReaderPathJob(source);
@@ -103,7 +103,11 @@ function carriedUnits(source, dir, { shaKey, sha, movesDir, legs }) {
     return [];
   }
   if (start[shaKey] !== sha || start.moves_dir !== movesDir) return [];
-  const ids = new Set(legs.map((_, i) => unitIdFor(i)));
+  // A Leg is carried only where the Move named for it is the one named for it then, or none was named either time.
+  const then = start.pins || {};
+  const ids = new Set(
+    legs.map((leg, i) => ((then[leg.leg_id] ?? null) === (pins[leg.leg_id] ?? null) ? unitIdFor(i) : null)),
+  );
   return job.units
     .filter((u) => u.status === "done" && u.candidate && ids.has(u.id))
     .map((u) => {
@@ -211,7 +215,7 @@ export function startParagraphPlanOfPlan(planPath, opts = {}) {
   return startJob(planSource(planPath), opts);
 }
 
-function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefined } = {}) {
+function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefined, pins: pinsText = null } = {}) {
   const latest = priorRun !== undefined ? priorRun || null : source.latest();
   const prior = runDir ? (existsSync(readerPathJobPath(runDir)) ? runDir : null) : latest;
   if (prior) {
@@ -240,6 +244,7 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
   const keep = Number(settingValue({ setting: CANDIDATES_SETTING }));
   if (!Number.isInteger(keep) || keep <= 0)
     fail(`kogaki.settings.json's \`${CANDIDATES_SETTING}\` is not a positive integer. Nothing was started.`);
+  const pins = pinsOf(pinsText, legs, library.moves);
   const callLimitS = positiveSetting(table.job, "call_limit_s");
   const unitRounds = positiveSetting(table.job, "unit_rounds");
   const declared = process.env.KOGAKI_JUDGE_CLI || table.judge.command;
@@ -247,13 +252,14 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
   const model = String(settingValue(table.judge.model));
   const dir = runDir || source.enter(new Date().toISOString().replace(/[:.]/g, "-"));
   mkdirSync(dir, { recursive: true });
-  const carried = carriedUnits(latest, dir, { shaKey: source.shaKey, sha: source.sha, movesDir, legs });
+  const carried = carriedUnits(latest, dir, { shaKey: source.shaKey, sha: source.sha, movesDir, legs, pins });
   const carriedIds = new Set(carried.map((u) => u.id));
   writeJson(join(dir, START_FILE), {
     ...source.named,
     [source.shaKey]: source.sha,
     started_at: new Date().toISOString(),
     moves_dir: movesDir,
+    ...(Object.keys(pins).length ? { pins } : {}),
     legs,
     ...(carried.length
       ? {
@@ -298,8 +304,35 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
           })),
         })),
         keep,
+        pins,
       },
     },
   });
   return dir;
+}
+
+// THE MOVES NAMED FOR LEGS, read from `--move <RS>=<Move>[,<RS>=<Move>...]`: a map from a Leg's id to a Move's id, empty
+// where the flag is not given. A pair that is not `<RS>=<Move>`, an RS the plan does not order, an RS named twice and
+// a Move the library does not hold each start nothing.
+function pinsOf(text, legs, moves) {
+  const pins = {};
+  if (text === null) return pins;
+  const refuse = (what) => fail(`--move: ${what}. Nothing was started.`);
+  const pairs = String(text)
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!pairs.length) refuse("names no Leg, and is written <RS>=<Move>[,<RS>=<Move>...]");
+  for (const pair of pairs) {
+    const at = pair.indexOf("=");
+    const leg = at > 0 ? pair.slice(0, at).trim() : "";
+    const move = at > 0 ? pair.slice(at + 1).trim() : "";
+    if (!leg || !move) refuse(`${JSON.stringify(pair)} is not written <RS>=<Move>`);
+    if (!legs.some((l) => l.leg_id === leg))
+      refuse(`the plan orders no RS ${JSON.stringify(leg)}; it orders ${legs.map((l) => l.leg_id).join(", ")}`);
+    if (Object.hasOwn(pins, leg)) refuse(`the RS ${leg} is named twice`);
+    if (!moves.some((m) => m.id === move)) refuse(`the Move library holds no Move ${JSON.stringify(move)}`);
+    pins[leg] = move;
+  }
+  return pins;
 }
