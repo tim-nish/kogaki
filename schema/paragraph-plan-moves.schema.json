@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "paragraph-plan-moves",
+  "title": "Move file",
+  "description": "plans/<number>_<label>/paragraph-plan-<n>.moves.yaml: the hash of the ParagraphPlan file beside it, and for each RS in the plan's order the Move its Leg was fitted to. paragraph-plan-moves.rules.json names what this schema does not state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "paragraph_plan", "legs"],
+  "properties": {
+    "version": {
+      "enum": ["1", 1]
+    },
+    "paragraph_plan": {
+      "type": "object",
+      "required": ["sha256"],
+      "properties": {
+        "sha256": {
+          "type": "string"
+        }
+      }
+    },
+    "legs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["leg_id"],
+        "properties": {
+          "leg_id": {
+            "type": "string"
+          },
+          "move": {
+            "type": "string",
+            "minLength": 1
+          },
+          "met": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "compared": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pinned": {
+            "const": true
+          }
+        },
+        "dependentRequired": {
+          "move": ["met", "compared"],
+          "met": ["move"],
+          "compared": ["move"],
+          "pinned": ["move"]
+        }
+      }
+    }
+  }
+}

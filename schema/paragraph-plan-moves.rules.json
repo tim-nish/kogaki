@@ -1,0 +1,10 @@
+[
+  {
+    "name": "written-with-this-paragraph-plan",
+    "says": "The file's hash is the hash of the ParagraphPlan file beside it."
+  },
+  {
+    "name": "one-leg-for-each-rs-in-order",
+    "says": "The file holds one entry for each RS of the plan, in the plan's order."
+  }
+]

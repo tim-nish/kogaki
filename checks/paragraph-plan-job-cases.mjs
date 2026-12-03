@@ -432,7 +432,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       hBare.stdout.includes("| 1 | 1. The inspector looks only at a place. |"),
     `(h) the view of a ParagraphPlan with no Move file does not say so and show its Legs: ${hBare.status} ${hBare.stdout}${hBare.stderr}`,
   );
-  writeFileSync(hMoves, hFittedText.replace(hFitted.paragraph_plan.sha256, "0".repeat(64)));
+  writeFileSync(hMoves, hFittedText.replace(hFitted.paragraph_plan.sha256, "f".repeat(64)));
   const hOther = hRun(["view", "--plan", hOut], h.dir);
   ok(
     hOther.status === 1 &&
@@ -701,7 +701,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
     writeFileSync(iFile, readFileSync(iFile, "utf8").replace(/^(?<pad> +)pinned: true$/m, "$<pad>pinned: yes please"));
     const iBad = hRun(["view", "--plan", join(iFolder, "paragraph-plan-1.yaml")], h.dir);
     ok(
-      iBad.status === 1 && /does not carry one entry per RS/.test(iBad.stderr) && /pinned: true/.test(iBad.stderr),
+      iBad.status === 1 && /the `legs` entry 2: `pinned` is "yes please", not true/.test(iBad.stderr),
       `(i) a Move file whose pinned is not true was not refused: ${iBad.status} ${iBad.stderr}`,
     );
   }
