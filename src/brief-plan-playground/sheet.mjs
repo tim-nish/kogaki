@@ -76,7 +76,6 @@ export const BRIEF_COLUMNS = [
   "shared",
   "words",
   "over",
-  "over relations",
   "Role",
   "attached under",
   "the Attachment in words",
@@ -600,15 +599,9 @@ function rsCard(rs, i, { record, apex }, join, shared) {
     ) +
     heading(4, "Relations") +
     table(
-      ["id", "name", "over", "holds", "over relations"],
+      ["id", "name", "over", "holds"],
       record.relations.map((c) =>
-        row([
-          esc(c.id),
-          esc(nameOf(c)),
-          esc((c.between || c.relates).join(", ")),
-          esc(c.abstraction.holds),
-          esc(c.abstraction.holds_over_relations ?? ""),
-        ]),
+        row([esc(c.id), esc(nameOf(c)), esc((c.between || c.relates).join(", ")), esc(c.abstraction.holds)]),
       ),
     ) +
     discardedTable(record[DISCARDED]) +

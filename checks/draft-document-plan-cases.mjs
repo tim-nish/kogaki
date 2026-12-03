@@ -65,12 +65,11 @@ const A = {
     pair("c_1", "skips", ["r_1", "r_2"], "The {r_1} skips a {r_2}.", "S1", "skips"),
     pair("c_2", "reads", ["r_3", "r_1"], "The {r_3} reads the {r_1}.", "S2", "reads green"),
     {
-      id: "h_1",
+      id: "c_3",
       relates: ["c_1", "c_2"],
       abstraction: {
         name: "misread",
-        holds: "The {r_3} trusts a {r_2} no one read.",
-        holds_over_relations: "The {c_2} trusts what the {c_1} left unread.",
+        holds: "The {c_2} trusts what the {c_1} left unread.",
       },
       target: [
         { text: "S1", words: [] },
@@ -92,12 +91,11 @@ const B = {
     pair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "S1", "runs only"),
     pair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "S1", "stays green"),
     {
-      id: "h_1",
+      id: "c_3",
       relates: ["c_1", "c_2"],
       abstraction: {
         name: "so",
-        holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
-        holds_over_relations: "The {c_1} is why the {c_2}.",
+        holds: "The {c_1} is why the {c_2}.",
       },
       target: [{ text: "S1", words: ["so"] }],
     },
@@ -249,8 +247,13 @@ const pb = existsSync(join(ws, "packets", "b.md")) ? packet("b") : "";
 ok(
   pb.includes("| {r_1} | inspector | Role |  | A check: A kind of inspector. |") &&
     pb.includes("| {c_1} | looks | Relation | {r_1}, {r_2} | The {r_1} looks only at a {r_2}. |") &&
-    pb.includes("The CentralClaim of this paragraph is {h_1}."),
+    pb.includes("The CentralClaim of this paragraph is {c_3}."),
   `(b) b's Packet does not hold its RS's Roles, each sentence opening with the statement's words, and its Relations by name: ${pb.slice(0, 900)}`,
+);
+ok(
+  pb.includes("| {c_3} | so | Relation | {c_1}, {c_2} | The {c_1} is why the {c_2}. |") &&
+    pb.includes("Its Arguments are {c_1}, {c_2}."),
+  `(b) the row of b's top Relation does not carry its one sentence over its two Arguments and no Role: ${pb.slice(0, 900)}`,
 );
 ok(
   JSON.stringify(claimsOf(pb)) === JSON.stringify([`- ${STATEMENT}`]),

@@ -966,12 +966,11 @@ const oA = {
     oPair("c_1", "skips", ["r_1", "r_2"], "The {r_1} skips a {r_2}.", "S1", "skips"),
     oPair("c_2", "reads", ["r_3", "r_1"], "The {r_3} reads the {r_1}.", "S2", "reads green"),
     {
-      id: "h_1",
+      id: "c_3",
       relates: ["c_1", "c_2"],
       abstraction: {
         name: "misread",
-        holds: "The {r_3} trusts a {r_2} no one read.",
-        holds_over_relations: "The {c_2} trusts what the {c_1} left unread.",
+        holds: "The {c_2} trusts what the {c_1} left unread.",
       },
       target: [
         { text: "S1", words: [] },
@@ -993,12 +992,11 @@ const oB = {
     oPair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "S1", "runs only"),
     oPair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "S1", "stays green"),
     {
-      id: "h_1",
+      id: "c_3",
       relates: ["c_1", "c_2"],
       abstraction: {
         name: "so",
-        holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
-        holds_over_relations: "The {c_1} is why the {c_2}.",
+        holds: "The {c_1} is why the {c_2}.",
       },
       target: [{ text: "S1", words: ["so"] }],
     },
@@ -1207,29 +1205,29 @@ const oBGraph = oGraphs(oCardB)[0] || "";
 const oBNodes = [...oBGraph.matchAll(/^ {2}(\w+)(\[|\(\[)"/gm)].map((m) => m[1]);
 const oBShared = [...oBGraph.matchAll(/^ {2}classDef (shared\d+) fill:([^,]+),/gm)];
 ok(
-  isDeepStrictEqual(oBNodes, ["r_1", "r_2", "r_3", "c_1", "c_2", "h_1"]) &&
+  isDeepStrictEqual(oBNodes, ["r_1", "r_2", "r_3", "c_1", "c_2", "c_3"]) &&
     isDeepStrictEqual(
       [...oBGraph.matchAll(/^ {2}class (\S+) apex$/gm)].map((m) => m[1]),
-      ["h_1"],
+      ["c_3"],
     ) &&
     oBShared.length === 1 &&
     oBShared[0][2] === oColour &&
     oBGraph.includes(`  class r_1 ${oBShared[0][1]}`),
-  `(o) the graph of b's card is not one node per Role and Relation, h_1 marked and r_1 in reader's colour: ${oBGraph}`,
+  `(o) the graph of b's card is not one node per Role and Relation, c_3 marked and r_1 in reader's colour: ${oBGraph}`,
 );
 const oBRelations = oTables(oCardB).find((t) => oHeadOf(t).includes("over")) || "";
 ok(
-  isDeepStrictEqual(oHeadOf(oBRelations), ["id", "name", "over", "holds", "over relations"]) &&
+  isDeepStrictEqual(oHeadOf(oBRelations), ["id", "name", "over", "holds"]) &&
     oRowsOf(oBRelations)[0].cells[2] === "r_1, r_2" &&
     oRowsOf(oBRelations)[0].cells[3] === "The {r_1} looks only at a {r_2}.",
   `(o) in the card of b, the holds of a Relation between Roles is not the file's sentence with braces: ${oBRelations}`,
 );
-// (o) THE OVER RELATIONS COLUMN (kogaki#1984): the sentence over the two a Relation relates, empty between Roles.
+// (o) A RELATION BETWEEN RELATIONS HOLDS ONE SENTENCE, over the two it relates, in the same column as the others.
 ok(
-  oRowsOf(oBRelations)[2]?.cells[4] === "The {c_1} is why the {c_2}." &&
-    oRowsOf(oBRelations)[0].cells[4] === "" &&
-    oRowsOf(oBRelations)[1].cells[4] === "",
-  `(o) in the card of b, the over relations cell is not the file's sentence with both ids, or is not empty between Roles: ${oBRelations}`,
+  oRowsOf(oBRelations)[2]?.cells[2] === "c_1, c_2" &&
+    oRowsOf(oBRelations)[2]?.cells[3] === "The {c_1} is why the {c_2}." &&
+    oRowsOf(oBRelations).every((r) => r.cells.length === 4),
+  `(o) in the card of b, the holds of the Relation between Relations is not the file's sentence with both ids: ${oBRelations}`,
 );
 // (o) A GRAPH'S BOX HAS NO HEIGHT LIMIT (kogaki#1995): the page's last rule on it lifts the inherited 220px.
 const oLimits = [...oPage.matchAll(/\.diagram \.mermaid\{max-height:([^}]*)\}/g)].map((m) => m[1]);

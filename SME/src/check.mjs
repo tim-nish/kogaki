@@ -4,6 +4,8 @@
 const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 const BRACED = /\{([^{}]*)\}/g;
 const ARTICLE = /^(the|a|an)\s+/i;
+const ID = { role: /^r_[0-9]+$/, relation: /^c_[0-9]+$/ };
+const ID_FORM = { role: 'r_<n>', relation: 'c_<n>' };
 
 const KEYS = {
   record: ['texts', 'roles', 'relations', 'considered'],
@@ -14,7 +16,7 @@ const KEYS = {
   pair: ['id', 'between', 'abstraction', 'target'],
   pairAbstraction: ['name', 'holds'],
   join: ['id', 'relates', 'abstraction', 'target'],
-  joinAbstraction: ['name', 'holds', 'holds_over_relations'],
+  joinAbstraction: ['name', 'holds'],
   relationTarget: ['text', 'words'],
   considered: ['relations', 'verdict', 'why'],
 };
@@ -86,6 +88,7 @@ export function checkRecord(record) {
       return null;
     }
     if (ids.has(el.id)) out.push(`${el.id} id: is repeated`);
+    if (!ID[kind].test(el.id)) out.push(`${el.id} id: is not of the form ${ID_FORM[kind]}`);
     ids.add(el.id);
     return el.id;
   };
@@ -158,9 +161,7 @@ export function checkRecord(record) {
     if (!keyLines(id, 'relation', rel, keys, out)) continue;
     if (!keyLines(id, 'abstraction', rel.abstraction, hasBetween ? KEYS.pairAbstraction : KEYS.joinAbstraction, out)) continue;
     seeName(id, rel.abstraction, 'relation');
-    for (const k of hasBetween ? ['holds'] : ['holds', 'holds_over_relations']) {
-      if (!isText(rel.abstraction[k])) out.push(`${id} abstraction.${k}: is empty`);
-    }
+    if (!isText(rel.abstraction.holds)) out.push(`${id} abstraction.holds: is empty`);
     const ends = hasBetween ? rel.between : rel.relates;
     const endKey = hasBetween ? 'between' : 'relates';
     if (!Array.isArray(ends) || ends.length !== 2) out.push(`${id} ${endKey}: does not name exactly two`);
@@ -172,19 +173,10 @@ export function checkRecord(record) {
     const pool = pair ? roles : relations;
     const endKey = pair ? 'between' : 'relates';
     for (const e of ends) if (!pool.has(e)) out.push(`${id} ${endKey}: names no ${pair ? 'Role' : 'Relation'}: ${quote(e)}`);
-    if (pair) {
-      const braced = bracedIds(rel.abstraction.holds);
-      for (const e of ends) if (roles.has(e) && !braced.includes(e)) out.push(`${id} abstraction.holds: does not write {${e}}`);
-      for (const b of braced) if (!roles.has(b)) out.push(`${id} abstraction.holds: writes in braces no Role: ${quote(b)}`);
-    } else {
-      const over = bracedIds(rel.abstraction.holds_over_relations);
-      for (const e of ends) if (relations.has(e) && !over.includes(e)) out.push(`${id} abstraction.holds_over_relations: does not write {${e}}`);
-      for (const b of over) if (!ends.includes(b)) out.push(`${id} abstraction.holds_over_relations: writes in braces another name: ${quote(b)}`);
-      const under = rolesUnder(id, relations);
-      const braced = bracedIds(rel.abstraction.holds);
-      if (braced.length === 0) out.push(`${id} abstraction.holds: writes no Role in braces`);
-      for (const b of braced) if (!under.has(b)) out.push(`${id} abstraction.holds: writes in braces a Role no Relation under it is between: ${quote(b)}`);
-    }
+    // A Relation's sentence writes its two, the Roles it is between or the Relations it relates, and nothing else.
+    const braced = bracedIds(rel.abstraction.holds);
+    for (const e of ends) if (pool.has(e) && !braced.includes(e)) out.push(`${id} abstraction.holds: does not write {${e}}`);
+    for (const b of braced) if (!ends.includes(b)) out.push(`${id} abstraction.holds: writes in braces other than its two: ${quote(b)}`);
   }
 
   for (const id of relations.keys()) if (reaches(id, id, relations, new Set())) out.push(`${id} relates: is related to itself through others`);
@@ -196,17 +188,6 @@ export function checkRecord(record) {
   checkWords(roles, relations, out);
   checkConsidered(record.considered, relations, out);
   return out;
-}
-
-function rolesUnder(id, relations, seen = new Set()) {
-  const found = new Set();
-  if (seen.has(id)) return found;
-  seen.add(id);
-  const node = relations.get(id);
-  if (!node) return found;
-  if (node.pair) node.ends.forEach((e) => found.add(e));
-  else for (const e of node.ends) rolesUnder(e, relations, seen).forEach((r) => found.add(r));
-  return found;
 }
 
 function reaches(from, goal, relations, seen) {
@@ -244,11 +225,10 @@ function checkWords(roles, relations, out) {
     }
   }
   for (const [id, { rel }] of relations) {
-    for (const k of ['holds', 'holds_over_relations']) {
-      if (!(k in rel.abstraction)) continue;
-      const plain = outsideBraces(rel.abstraction[k]);
+    {
+      const plain = outsideBraces(rel.abstraction.holds);
       for (const { id: owner, w } of wordsOf) {
-        if (standsIn(w, plain)) out.push(`${id} abstraction.${k}: writes ${owner}'s words outside braces: ${quote(bare(w))}`);
+        if (standsIn(w, plain)) out.push(`${id} abstraction.holds: writes ${owner}'s words outside braces: ${quote(bare(w))}`);
       }
     }
   }

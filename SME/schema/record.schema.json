@@ -102,16 +102,15 @@
       "additionalProperties": false,
       "required": ["id", "relates", "abstraction", "target"],
       "properties": {
-        "id": { "type": "string", "pattern": "^h_[0-9]+$" },
+        "id": { "type": "string", "pattern": "^c_[0-9]+$" },
         "relates": { "$ref": "#/$defs/two" },
         "abstraction": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "holds", "holds_over_relations"],
+          "required": ["name", "holds"],
           "properties": {
             "name": { "$ref": "#/$defs/name" },
-            "holds": { "type": "string", "minLength": 1 },
-            "holds_over_relations": { "type": "string", "minLength": 1 }
+            "holds": { "type": "string", "minLength": 1 }
           }
         },
         "target": { "$ref": "#/$defs/relationTarget" }

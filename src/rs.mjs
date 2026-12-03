@@ -38,7 +38,6 @@ import { stringifyYaml } from "./yaml.mjs";
 const runsRoot = () => process.env.KOGAKI_RS_RUNS || join(REPO, "runs", "rs");
 const rsDir = () => process.env.KOGAKI_RS_DIR || join(REPO, "rs");
 const JOURNEY = /^[^\s:/@]+::journey\//;
-const OVER_RELATIONS = "holds_over_relations";
 const BRACED = /\{([^{}]*)\}/g;
 // THE MODEL COMMAND the engine runs for each of its calls (kogaki#1991).
 const MODEL_CALL = fileURLToPath(new URL("./rs/model-call.mjs", import.meta.url));
@@ -133,13 +132,11 @@ export function candidatesOf(record) {
 }
 
 // THE FILE OF ONE CANDIDATE: its sources, Roles, Relations and `considered` rows alone, each renumbered in the
-// reading's order in the engine's id forms (kogaki#1991): `c_` for a Relation between Roles, `h_` between Relations.
+// reading's order in the engine's id forms (kogaki#1991): `r_<n>` for a Role and `c_<n>` for every Relation.
 export function candidateRecord(candidate) {
   const sourceId = new Map(candidate.sources.map((s, i) => [s.id, `S${i + 1}`]));
   const roleId = new Map(candidate.roles.map((r, i) => [r.id, `r_${i + 1}`]));
-  let pairs = 0;
-  let joins = 0;
-  const relationId = new Map(candidate.relations.map((c) => [c.id, c.between ? `c_${++pairs}` : `h_${++joins}`]));
+  const relationId = new Map(candidate.relations.map((c, i) => [c.id, `c_${i + 1}`]));
   const swap = (text, ids) => text.replace(BRACED, (m, id) => (ids.has(id) ? `{${ids.get(id)}}` : m));
   const target = (list) => list.filter((e) => sourceId.has(e.text)).map((e) => ({ ...e, text: sourceId.get(e.text) }));
   const file = {
@@ -149,9 +146,7 @@ export function candidateRecord(candidate) {
       const out = { id: relationId.get(c.id) };
       if (c.between) out.between = c.between.map((id) => roleId.get(id));
       else out.relates = c.relates.map((id) => relationId.get(id));
-      out.abstraction = { ...c.abstraction, holds: swap(holdsOf(c), roleId) };
-      if (Object.hasOwn(c.abstraction, OVER_RELATIONS))
-        out.abstraction[OVER_RELATIONS] = swap(c.abstraction[OVER_RELATIONS], relationId);
+      out.abstraction = { ...c.abstraction, holds: swap(holdsOf(c), c.between ? roleId : relationId) };
       out.target = target(c.target);
       return out;
     }),
@@ -212,15 +207,6 @@ const STAMP = /^[0-9TZ-]+$/;
 
 // The candidate written as a file under rs/: `{ status, lines }`.
 function writeCandidate(record, candidate, name) {
-  const kept = new Set(candidate.roles.map((r) => r.id));
-  const roleName = new Map(record.roles.map((r) => [r.id, nameOf(r)]));
-  for (const c of candidate.relations) {
-    const stray = [...holdsOf(c).matchAll(BRACED)].map((m) => m[1]).find((id) => !kept.has(id));
-    if (stray !== undefined)
-      return stop("form", [
-        `the Relation ${nameOf(c)} names the Role ${roleName.get(stray) ?? stray}, which no Relation of the candidate is between`,
-      ]);
-  }
   const file = candidateRecord(candidate);
   const discarded = discardedOf(record, candidate);
   if (discarded.length) file[DISCARDED] = discarded;

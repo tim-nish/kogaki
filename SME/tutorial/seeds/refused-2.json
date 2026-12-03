@@ -95,15 +95,14 @@
       ]
     },
     {
-      "id": "h_1",
+      "id": "c_3",
       "relates": [
         "c_1",
         "c_2"
       ],
       "abstraction": {
         "name": "Sequence",
-        "holds": "{r_1} puts {r_2} in the ground before {r_3} gives it what it needs.",
-        "holds_over_relations": "{c_1} comes before {c_2}."
+        "holds": "{c_1} comes before {c_2}."
       },
       "target": [
         {

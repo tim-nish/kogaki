@@ -88,9 +88,8 @@ const role = (name, ...target) => ({ abstraction: { name, context: "A kind of " 
 const rel = (name, a, b, target, holds) => ({ between: [a, b],
   abstraction: { name, holds: holds || "The {" + a + "} meets the {" + b + "}." }, target });
 const said = (text, ...words) => ({ text, words });
-const high = (name, x, y, target) => ({ relates: [x, y], abstraction: { name,
-  holds: "Where the {verification} costs too much, it goes.",
-  holds_over_relations: "The {" + x + "} and the {" + y + "} are one cost." }, target });
+const high = (name, x, y, target, holds) => ({ relates: [x, y], abstraction: { name,
+  holds: holds || "The {" + x + "} and the {" + y + "} are one cost." }, target });
 const joined = (x, y) => ({ relations: [x, y], verdict: "connected", why: "One source states the two together." });
 const apart = (x, y) => ({ relations: [x, y], verdict: "not_connected", why: "No source states the " + x + " beside the " + y + "." });
 const CHECK = role("verification", at("S1", ["check"], ["costs too much"]), at("S2", ["suite"], ["runs for an hour"]));
@@ -116,6 +115,9 @@ const READINGS = {
     role("allowance", at("S3", ["budget"])), role("time_span", at("S3", ["hours"]))],
     relations: [SKIPS, CUTS, COSTLY, rel("limits", "allowance", "time_span", [said("S3", "limits")])],
     considered: [joined("skips", "cuts"), apart("costly", "limits")] },
+  "role-in-join": { roles: ROLES, relations: [SKIPS, CUTS,
+    high("costly", "skips", "cuts", [said("S1"), said("S2")], "Where the {verification} costs too much, it goes.")],
+    considered: [joined("skips", "cuts")] },
   over: { roles: ROLES.slice(0, 2), relations: [SKIPS], considered: [] },
   words: { roles: [role("verification", at("S1", ["widget"])), role("person", at("S1", ["no one"]))],
     relations: [SKIPS], considered: [] },
@@ -123,8 +125,8 @@ const READINGS = {
   "stated-two": { roles: [...STATED, role("person", at("S1", ["No one"]))], relations: [DROPS, RUNS],
     considered: [apart("drops", "skips")] },
   "stated-high": { roles: [...STATED, role("person", at("S1", ["No one"]))], relations: [DROPS, RUNS,
-    { relates: ["drops", "skips"], abstraction: { name: "after", holds: "Once the {group} drops the {verification}, it is not run.",
-    holds_over_relations: "The {skips} follows the {drops}." }, target: [said("S1", "after that")] }],
+    { relates: ["drops", "skips"], abstraction: { name: "after", holds: "The {skips} follows the {drops}." },
+    target: [said("S1", "after that")] }],
     considered: [joined("drops", "skips")] },
 };
 console.log(JSON.stringify({ result: JSON.stringify(READINGS[mode]) }));
@@ -203,12 +205,11 @@ ok(
       ],
     },
     {
-      id: "h_1",
+      id: "c_3",
       relates: ["c_1", "c_2"],
       abstraction: {
         name: "costly",
-        holds: "Where the {r_1} costs too much, it goes.",
-        holds_over_relations: "The {c_1} and the {c_2} are one cost.",
+        holds: "The {c_1} and the {c_2} are one cost.",
       },
       target: [
         { text: "S1", words: [] },
@@ -228,7 +229,7 @@ const aLines = a.out.trim().split("\n");
 ok(
   isDeepStrictEqual(aLines, [
     `written: ${join(rsDir, "costly.yaml")}`,
-    "apex: h_1 Where the verification costs too much, it goes.",
+    "apex: c_3 The skips and the cuts are one cost.",
     "depth: 2",
     `source: S1 ${cite(L1, "a")}`,
     `source: S2 ${cite(L2, "b")}`,
@@ -297,7 +298,7 @@ ok(
   const stamp = (lines[1] || "").slice("reading: ".length);
   ok(
     isDeepStrictEqual(lines.slice(2), [
-      "1: costly: Where the verification costs too much, it goes.",
+      "1: costly: The skips and the cuts are one cost.",
       "\tdepth: 2",
       `\tadopts: ${cite(L1, "a")}`,
       `\tadopts: ${cite(L2, "b")}`,
@@ -318,7 +319,7 @@ ok(
   ok(
     isDeepStrictEqual(kept.considered, [
       { relations: ["c_1", "c_2"], verdict: "connected", why: "One source states the two together." },
-      { relations: ["h_1", "c_3"], verdict: "not_connected", why: "No source states the costly beside the limits." },
+      { relations: ["c_3", "c_4"], verdict: "not_connected", why: "No source states the costly beside the limits." },
     ]),
     `(d) reading.json does not hold the engine's considered: ${JSON.stringify(kept.considered)}`,
   );
@@ -360,7 +361,7 @@ ok(
   ok(
     isDeepStrictEqual(one.out.trim().split("\n"), [
       `written: ${join(dir, "costly.yaml")}`,
-      "apex: h_1 Where the verification costs too much, it goes.",
+      "apex: c_3 The skips and the cuts are one cost.",
       "depth: 2",
       `source: S1 ${cite(L1, "a")}`,
       `source: S2 ${cite(L2, "b")}`,
@@ -392,7 +393,7 @@ ok(
       {
         name: "costly",
         depth: 2,
-        sentence: "Where the verification costs too much, it goes.",
+        sentence: "The skips and the cuts are one cost.",
         words: [],
         roles: [
           { name: "verification", words: ["check", "suite"] },
@@ -405,7 +406,7 @@ ok(
         ],
         why: dWhy,
       },
-    ]) && two.out.trim().split("\n").at(-1) === "discarded: costly: Where the verification costs too much, it goes.",
+    ]) && two.out.trim().split("\n").at(-1) === "discarded: costly: The skips and the cuts are one cost.",
     `(d) --apex 2 does not keep the first candidate, its Roles and the two Relations under it: ${JSON.stringify(f2.discarded)} ${two.out}`,
   );
   ok(readFileSync(join(dir, "costly.yaml"), "utf8") === first, "(d) --apex 2 changed the first file");
@@ -441,17 +442,29 @@ ok(
   }
 }
 
-// (d) A CANDIDATE WHOSE SENTENCE NAMES A ROLE IT DOES NOT KEEP stops with `form` naming the Role, and writes nothing.
-{
-  const dir = join(root, "rs-stray");
-  const r = rs(["create", L1, L2], "stray", dir);
-  const stamp = (r.out.split("\n")[1] || "").slice("reading: ".length);
-  const x = rs(["create", "--reading", stamp, "--apex", "1"], "stray", dir);
+// (d) A RELATION WHOSE SENTENCE WRITES OTHER THAN ITS TWO is the engine's refusal: a Relation between two Roles writing
+// a third Role, and a Relation between two Relations writing a Role, each stop `form` after three calls naming the
+// Relation and what it wrote, and nothing is written.
+for (const [mode, names] of [
+  ["stray", ['c_1 abstraction.holds: writes in braces other than its two: "r_5"']],
+  [
+    "role-in-join",
+    [
+      "c_3 abstraction.holds: does not write {c_1}",
+      'c_3 abstraction.holds: writes in braces other than its two: "verification"',
+    ],
+  ],
+]) {
+  const dir = join(root, `rs-${mode}`);
+  const x = rs(["create", L1, L2], mode, dir);
   ok(
-    x.status === 1 && x.out.startsWith("stopped: form\n") && x.out.includes("names the Role period"),
-    `(d) a stray Role did not stop form naming it: ${r.out} ${x.status} ${x.out}${x.err}`,
+    x.status === 1 &&
+      x.calls === 3 &&
+      x.out.startsWith("stopped: form\n") &&
+      names.every((n) => x.out.includes(n)) &&
+      !existsSync(dir),
+    `(d) ${mode}: the reading did not stop form naming ${names.join(", ")}: ${x.status} ${x.calls} call(s) ${x.out}${x.err}`,
   );
-  ok(x.calls === 0 && !existsSync(dir), `(d) a stray Role made a call or wrote a file: ${x.calls}`);
 }
 
 // (e) A SOURCE NO RELATION'S TARGET NAMES is left out of the one candidate, which is written at once.
@@ -527,7 +540,7 @@ for (const [label, args, key] of [
   ok(r.status === 0 && lines.length === files().length, `(i) check did not pass every file: ${r.status} ${r.out}`);
   ok(
     lines.includes(
-      `${join(rsDir, "costly.yaml")}\tapex h_1\tWhere the verification costs too much, it goes.\tdepth 2\t2 sources, 3 roles, 3 relations`,
+      `${join(rsDir, "costly.yaml")}\tapex c_3\tThe skips and the cuts are one cost.\tdepth 2\t2 sources, 3 roles, 3 relations`,
     ),
     `(i) check does not print the ApexRelation, depth and counts: ${r.out}`,
   );
@@ -543,17 +556,27 @@ for (const [label, args, key] of [
       "second-top",
       (f) => {
         f.relations.push({
-          id: "c_3",
+          id: "c_4",
           between: ["r_2", "r_3"],
           abstraction: { name: "more", holds: "The {r_2} sees the {r_3}." },
           target: [{ text: "S2", words: ["cuts"] }],
         });
-        f.considered.push({ relations: ["h_1", "c_3"], verdict: "not_connected", why: "Two." });
+        f.considered.push({ relations: ["c_3", "c_4"], verdict: "not_connected", why: "Two." });
       },
-      ["h_1, c_3", "are each named by no other; one is"],
+      ["c_3, c_4", "are each named by no other; one is"],
     ],
-    ["names-nothing", (f) => (f.relations[2].relates = ["c_1", "c_9"]), ["h_1 relates: names no Relation", "c_9"]],
-    ["id-form", (f) => (f.relations[2].id = "c_3"), ['the id "c_3" is not of its form']],
+    ["names-nothing", (f) => (f.relations[2].relates = ["c_1", "c_9"]), ["c_3 relates: names no Relation", "c_9"]],
+    ["id-form", (f) => (f.relations[2].id = "h_1"), ["h_1 id: is not of the form c_<n>"]],
+    [
+      "role-in-join",
+      (f) => (f.relations[2].abstraction.holds = "Where the {r_1} costs too much, the {c_1} and the {c_2} go."),
+      ['c_3 abstraction.holds: writes in braces other than its two: "r_1"'],
+    ],
+    [
+      "second-sentence",
+      (f) => (f.relations[2].abstraction.holds_over_relations = "The {c_1} and the {c_2} are one cost."),
+      ['c_3 abstraction: carries a key the form does not declare: "holds_over_relations"'],
+    ],
     ["extra-key", (f) => (f.note = "x"), ["carries the key `note`, which it does not declare"]],
   ]) {
     const { at, r } = edited(label, mutate);
@@ -699,7 +722,7 @@ for (const [label, args, key] of [
     both.status === 0 &&
       isDeepStrictEqual(both.out.trim().split("\n"), [
         `${xPath}\tapex c_1\tThe group drops the verification.\tdepth 1\t1 sources, 2 roles, 1 relations`,
-        `${join(rsDir, "costly.yaml")}\tapex h_1\tWhere the verification costs too much, it goes.\tdepth 2\t2 sources, 3 roles, 3 relations`,
+        `${join(rsDir, "costly.yaml")}\tapex c_3\tThe skips and the cuts are one cost.\tdepth 2\t2 sources, 3 roles, 3 relations`,
       ]),
     `(j) check does not print one line for a file of each form: ${both.status} ${both.out}`,
   );
@@ -730,14 +753,13 @@ for (const [label, args, key] of [
   const f = existsSync(join(dir, "x.yaml")) ? parseYaml(readFileSync(join(dir, "x.yaml"), "utf8"), "x") : {};
   const third = (f.relations || [])[2] || { abstraction: {} };
   ok(
-    third.id === "h_1" &&
-      /\{r_[0-9]+\}/.test(third.abstraction.holds || "") &&
-      (third.abstraction.holds_over_relations || "").includes("{c_1}") &&
-      (third.abstraction.holds_over_relations || "").includes("{c_2}") &&
+    third.id === "c_3" &&
+      third.abstraction.holds === "The {c_2} follows the {c_1}." &&
+      isDeepStrictEqual(Object.keys(third.abstraction), ["name", "holds"]) &&
       isDeepStrictEqual(f.considered, [
         { relations: ["c_1", "c_2"], verdict: "connected", why: "One source states the two together." },
       ]),
-    `(k) x.yaml's third Relation is not h_1 with both sentences, or the file lacks its considered row: ${JSON.stringify(f)}`,
+    `(k) x.yaml's third Relation is not c_3 with one sentence over its two Relations, or the file lacks its considered row: ${JSON.stringify(f)}`,
   );
 }
 ok(
