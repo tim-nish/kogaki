@@ -1,16 +1,17 @@
 // rs/engine — the SME engine that reads and checks an RS (kogaki#1991): its folder is `SME_HOME` where set, otherwise
-// ~/.local/share/sme, and it is there when `<folder>/bin/read.mjs` is.
+// this repository's `SME/`, and it is there when `<folder>/bin/read.mjs` is. Kogaki runs the engine's two commands as
+// child processes and imports no file of the folder.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const engineHome = () => process.env.SME_HOME || join(homedir(), ".local", "share", "sme");
+export const engineHome = () => process.env.SME_HOME || fileURLToPath(new URL("../../SME", import.meta.url));
 
 // The one line saying the engine is not there, or null.
 export function engineMissing() {
   const read = join(engineHome(), "bin", "read.mjs");
-  return existsSync(read) ? null : `no engine is installed at ${engineHome()}: ${read} does not exist`;
+  return existsSync(read) ? null : `no engine stands at ${engineHome()}: ${read} does not exist`;
 }
 
 const linesOf = (text) =>

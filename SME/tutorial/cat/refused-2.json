@@ -1,0 +1,64 @@
+{
+  "texts": [
+    {
+      "id": "t_1",
+      "text": "The cat sleeps on the mat."
+    }
+  ],
+  "roles": [
+    {
+      "id": "r_1",
+      "abstraction": {
+        "name": "cat",
+        "context": "A living creature that can rest."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "The cat"
+          ],
+          "attributes": []
+        }
+      ]
+    },
+    {
+      "id": "r_2",
+      "abstraction": {
+        "name": "surface",
+        "context": "A flat thing something can lie on."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "the mat"
+          ],
+          "attributes": []
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "c_1",
+      "between": [
+        "r_1",
+        "r_2"
+      ],
+      "abstraction": {
+        "name": "rests_on",
+        "holds": "{r_1} rests on {r_2}."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "sleeps on"
+          ]
+        }
+      ]
+    }
+  ],
+  "considered": []
+}
