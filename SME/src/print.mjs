@@ -9,7 +9,7 @@ export function printRecord(record, how) {
   const write = (s) => String(s).replace(/\{([^{}]*)\}/g, (m, id) => (names.has(id) ? names.get(id) : m));
   const copy = structuredClone(record);
   for (const rel of copy.relations) {
-    for (const k of ['holds', 'holds_over_relations']) if (k in rel.abstraction) rel.abstraction[k] = write(rel.abstraction[k]);
+    rel.abstraction.holds = write(rel.abstraction.holds);
   }
   return copy;
 }

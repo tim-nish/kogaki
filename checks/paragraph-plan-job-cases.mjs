@@ -215,12 +215,11 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
       hPair("c_1", "looks", ["r_1", "r_2"], "The {r_1} looks only at a {r_2}.", "runs only"),
       hPair("c_2", "misses", ["r_1", "r_3"], "The {r_1} never sees the {r_3}.", "stays green"),
       {
-        id: "h_1",
+        id: "c_3",
         relates: ["c_1", "c_2"],
         abstraction: {
           name: "so",
-          holds: "The {r_1} looking only at a {r_2} is why it misses the {r_3}.",
-          holds_over_relations: "The {c_1} is why the {c_2}.",
+          holds: "The {c_1} is why the {c_2}.",
         },
         target: [{ text: "S1", words: ["so"] }],
       },
@@ -331,7 +330,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
     isDeepStrictEqual(hSentences("leg-2"), [
       "The inspector looks only at a place.",
       "The inspector never sees the skipped.",
-      "The inspector looking only at a place is why it misses the skipped.",
+      "The sentence 1 is why the sentence 2.",
     ]) &&
       isDeepStrictEqual(hSentences("leg-1"), [
         "A kind of collection.",
@@ -343,7 +342,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   ok(
     hStart.document_plan !== undefined &&
       hStart.brief === undefined &&
-      hStart.legs.map((l) => `${l.leg_id}:${l.relation}`).join() === "b:c_1,a:h_1" &&
+      hStart.legs.map((l) => `${l.leg_id}:${l.relation}`).join() === "b:c_1,a:c_3" &&
       readFileSync(hPlan, "utf8") === hPlanText,
     `(h) the start record does not name the DocumentPlan and each RS's top Relation, or the plan was rewritten: ${JSON.stringify(hStart).slice(0, 400)}`,
   );

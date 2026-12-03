@@ -18,10 +18,6 @@ const DISCARDED_KEYS = ["name", "depth", "sentence", "words", "roles"];
 const DISCARDED_MAY = ["under", "why"];
 const SOURCE_KEYS = ["id", "text"];
 const SOURCE_ID = /^S[1-9][0-9]*$/;
-// The engine's id forms (its schema/record.schema.json), which its check does not test.
-const ROLE_ID = /^r_[1-9][0-9]*$/;
-const PAIR_ID = /^c_[1-9][0-9]*$/;
-const JOIN_ID = /^h_[1-9][0-9]*$/;
 export const SNAKE_WORD = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 const BRACED = /\{([^{}]*)\}/g;
 
@@ -49,9 +45,9 @@ export function depthOf(record, id) {
   return depth(id);
 }
 
-// A Relation's sentence with each Role's name in place of its id.
+// A Relation's sentence with the name of each of its two, Roles or Relations, in place of its id.
 export function sentenceOf(record, relation) {
-  const names = new Map(record.roles.map((r) => [r.id, nameOf(r)]));
+  const names = new Map([...record.roles, ...record.relations].map((e) => [e.id, nameOf(e)]));
   return holdsOf(relation).replace(BRACED, (m, id) => (names.has(id) ? names.get(id) : m));
 }
 
@@ -106,20 +102,9 @@ function discardedRefusal(list, at) {
   return null;
 }
 
-// The first element whose id is not of the engine's form, as a refusal, or null.
-function idFormRefusal(record, at) {
-  const formOf = (k, e) => (k === "roles" ? ROLE_ID : Object.hasOwn(e, "relates") ? JOIN_ID : PAIR_ID);
-  for (const k of ["roles", "relations"]) {
-    if (!Array.isArray(record[k])) continue;
-    const bad = record[k].find((e) => isMap(e) && !(typeof e.id === "string" && formOf(k, e).test(e.id)));
-    if (bad) return `${at}: \`${k}\`: the id ${JSON.stringify(bad.id)} is not of its form`;
-  }
-  return null;
-}
-
 // KOGAKI'S OWN REFUSAL OF AN RS FILE (kogaki#1970, kogaki#1991), the first one met, or null: the file's keys, the
-// sources' ids and cites, `rests_on`, `discarded`, the id forms, and one Relation no other names. `oneApex: false`
-// leaves the last to the caller.
+// sources' ids and cites, `rests_on`, `discarded`, and one Relation no other names. `oneApex: false` leaves the last
+// to the caller. The id of a Role or a Relation, and what a Relation's sentence writes in braces, are the engine's.
 export function rsRefusal(record, at, { oneApex = true } = {}) {
   if (!isMap(record)) return `${at} is not a record of ${FILE_KEYS.join(", ")}`;
   const top = keysRefusal(record, FILE_KEYS, [RESTS_ON, DISCARDED], at);
@@ -148,8 +133,6 @@ export function rsRefusal(record, at, { oneApex = true } = {}) {
     const bad = discardedRefusal(record[DISCARDED], at);
     if (bad) return bad;
   }
-  const ids = idFormRefusal(record, at);
-  if (ids) return ids;
   if (!oneApex || !Array.isArray(record.relations) || !record.relations.every(isMap)) return null;
   const tops = topsOf(record);
   if (tops.length > 1)

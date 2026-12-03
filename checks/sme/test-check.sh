@@ -17,7 +17,7 @@ cat >"$WORK/answer.json" <<'JSON'
   {"between": ["approver", "document"], "abstraction": {"name": "approves", "holds": "{approver} approves {document}."},
    "target": [{"text": "t_1", "words": ["signs"]}]},
   {"relates": ["submits", "approves"], "abstraction": {"name": "sequence",
-   "holds": "{author} hands in {document} before {approver} approves it.", "holds_over_relations": "{submits} comes before {approves}."},
+   "holds": "{submits} comes before {approves}."},
    "target": [{"text": "t_1", "words": []}]}],
  "considered": [{"relations": ["submits", "approves"], "verdict": "connected", "why": "The second act follows the first."}]}
 JSON
@@ -39,6 +39,12 @@ refused 'r_2 target.t_1.attributes: carries r_3'"'"'s words, so it states a Rela
   'r.roles[1].target[0].attributes = ["The manager signs the report"]'
 refused 'r_1 abstraction.name: is the text'"'"'s own words: "clerk"' 'r.roles[0].abstraction.name = "clerk"'
 refused 'c_1 abstraction.holds: writes r_2'"'"'s words outside braces: "report"' 'r.relations[0].abstraction.holds = "{r_1} hands in {r_2}, the report."'
+# A Relation's sentence writes its two and nothing else, whether it is between Roles or between Relations.
+refused 'c_1 abstraction.holds: writes in braces other than its two: "r_3"' 'r.relations[0].abstraction.holds = "{r_1} hands in {r_2} to {r_3}."'
+refused 'c_3 abstraction.holds: writes in braces other than its two: "r_1"' 'r.relations[2].abstraction.holds = "{c_1} comes before {c_2}, as {r_1} knows."'
+refused 'c_3 abstraction.holds: does not write {c_2}' 'r.relations[2].abstraction.holds = "{c_1} comes first."'
+refused 'c_3 abstraction: carries a key the form does not declare: "holds_over_relations"' 'r.relations[2].abstraction.holds_over_relations = "{c_1} comes before {c_2}."'
+refused 'h_1 id: is not of the form c_<n>' 'r.relations[2].id = "h_1"'
 
 echo 'The clerk hands in a document.' >"$WORK/para.txt"
 out="$(node "$ROOT/bin/check.mjs" --text "$WORK/para.txt" <"$WORK/record.json")" && fail "check --text accepted a Target word"

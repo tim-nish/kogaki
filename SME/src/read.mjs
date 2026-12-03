@@ -51,9 +51,7 @@ export function recordFrom(texts, answer) {
     const name = r?.abstraction?.name;
     if (typeof name === 'string' && !roleIds.has(name)) roleIds.set(name, `r_${i + 1}`);
   });
-  let pairs = 0;
-  let joins = 0;
-  const minted = relations.map((r) => (r && typeof r === 'object' && 'relates' in r ? `h_${++joins}` : `c_${++pairs}`));
+  const minted = relations.map((r, i) => `c_${i + 1}`);
   relations.forEach((r, i) => {
     const name = r?.abstraction?.name;
     if (typeof name === 'string' && !relIds.has(name)) relIds.set(name, minted[i]);
@@ -66,8 +64,7 @@ export function recordFrom(texts, answer) {
         if ('between' in rel) rel.between = ids(rel.between, roleIds);
         if ('relates' in rel) rel.relates = ids(rel.relates, relIds);
         if (rel.abstraction && typeof rel.abstraction === 'object') {
-          rel.abstraction = { ...rel.abstraction, holds: rewrite(rel.abstraction.holds, roleIds) };
-          if ('holds_over_relations' in r.abstraction) rel.abstraction.holds_over_relations = rewrite(r.abstraction.holds_over_relations, relIds);
+          rel.abstraction = { ...rel.abstraction, holds: rewrite(rel.abstraction.holds, 'relates' in rel ? relIds : roleIds) };
         }
         return rel;
       })

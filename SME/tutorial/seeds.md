@@ -21,7 +21,7 @@ The whole record is in [`seeds/record.json`](seeds/record.json).
 - `r_3` **weather**: A natural condition that brings water.
 - `c_1` **sows**: {r_1} puts {r_2} in the ground.
 - `c_2` **feeds**: {r_3} gives {r_2} what it needs.
-- `h_1` **sequence**: {c_1} comes before {c_2}.
+- `c_3` **sequence**: {c_1} comes before {c_2}.
 
 ## The record in its Target alone
 
@@ -30,7 +30,7 @@ The whole record is in [`seeds/record.json`](seeds/record.json).
 - `r_3`: "the rain"
 - `c_1`: "plants"
 - `c_2`: "waters"
-- `h_1`: "Then"
+- `c_3`: "Then"
 
 ## What check says
 
@@ -62,12 +62,12 @@ In [`seeds/refused-1.json`](seeds/refused-1.json) the Abstraction of `c_1` write
 c_1 abstraction.holds: writes r_2's words outside braces: "seeds"
 ```
 
-In [`seeds/refused-2.json`](seeds/refused-2.json) the name of `h_1` is not one lower-case word:
+In [`seeds/refused-2.json`](seeds/refused-2.json) the name of `c_3` is not one lower-case word:
 
 ```json
 "name": "Sequence"
 ```
 
 ```check refused-2.json
-h_1 abstraction.name: is not one lower-case word joined by underscores: "Sequence"
+c_3 abstraction.name: is not one lower-case word joined by underscores: "Sequence"
 ```
