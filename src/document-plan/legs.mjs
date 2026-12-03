@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { planLegEntries, planLegRefusal, sha256 } from "../compose/record.mjs";
 import { nameOf, readRs, sentenceOf } from "../rs/file.mjs";
-import { legSentences } from "../structure-mapping/arguments.mjs";
+import { legRows, legSentences, legSymbolSentences } from "../structure-mapping/arguments.mjs";
 import { parseYaml, stringifyYaml } from "../yaml.mjs";
 import { readDocumentPlan } from "./file.mjs";
 import { paragraphPlanFile, paragraphPlanMovesFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
@@ -29,9 +29,23 @@ export const structureOfRs = (record) => ({
   })),
 });
 
+// THE STRUCTURE A LEG'S PACKET IS RENDERED FROM, and the one a reading of the Leg's Senses is handed the table of: the
+// RS file's, each Role's sentence opening with the words its sources have for the Role, and each Relation under its
+// name.
+const wordsOf = (role) => role.target.flatMap((e) => e.words).join(", ");
+export function packetStructureOfRs(record) {
+  const structure = structureOfRs(record);
+  return {
+    ...structure,
+    roles: structure.roles.map((r, i) => ({ ...r, context: `${wordsOf(record.roles[i])}: ${r.context}` })),
+    relations: structure.relations.map((c, i) => ({ ...c, name: nameOf(record.relations[i]) })),
+  };
+}
+
 // READ A DOCUMENTPLAN AS LEGS, the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or
 // by that path, and its RS files at `<root>/rs/`:
-// `{ name, number, folder, root, path, at, text, plan, top, legs, sentences, structures, records }` or `{ error }`.
+// `{ name, number, folder, root, path, at, text, plan, top, legs, sentences, readings, structures, records }` or
+// `{ error }`. `readings` holds, per Leg, what a reading of its Senses is handed: the sentences in symbols and the table.
 // `name` is the folder's name and `number` its number. A Leg is one RS: its id the RS's name, its relation the RS's
 // top Relation, its text that Relation's sentence. `text` is the plan file's text and each RS file's, in the plan's
 // order, the one text the ParagraphPlan's hash is taken over. `records` holds each RS file's record, and `top` names
@@ -51,6 +65,7 @@ export function readPlanLegs(planPath) {
   const sentences = [];
   const structures = [];
   const records = [];
+  const readings = [];
   for (const rs of read.plan.order) {
     const file = join(root, "rs", `${rs}.yaml`);
     if (!existsSync(file)) return { error: `the RS ${rs} has no file ${at(file)}` };
@@ -60,6 +75,9 @@ export function readPlanLegs(planPath) {
     const structure = structureOfRs(r.record);
     legs.push({ leg_id: rs, relation: r.apex.id, text: sentenceOf(r.record, r.apex), claims: [] });
     sentences.push(legSentences(structure, r.apex.id));
+    // What a reading of the Leg's Senses is handed: its sentences in symbols, and the table its Packet carries.
+    const packet = packetStructureOfRs(r.record);
+    readings.push({ sentences: legSymbolSentences(packet, r.apex.id), table: legRows(packet, r.apex.id) });
     structures.push(structure);
     records.push(r.record);
   }
@@ -75,6 +93,7 @@ export function readPlanLegs(planPath) {
     top: read.top,
     legs,
     sentences,
+    readings,
     structures,
     records,
   };

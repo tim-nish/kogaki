@@ -12,7 +12,7 @@
 import { judgePrompt, refusalReach } from "../workflow/judge.mjs";
 import { bindFlow, readRowTable } from "../workflow/run-record.mjs";
 import { writeCallRecord, tableRecord } from "../workflow/call-record.mjs";
-import { NAME_ROW, chooseMove, fittedSegments } from "./move-choice.mjs";
+import { NAME_ROW, SYMBOLS_ROW, chooseMove, fittedSegments } from "./move-choice.mjs";
 import { READINGS, countPairs, loadSenses, nameRefusal, senseNames, sensesText } from "../structure-mapping/edges.mjs";
 import { FLOW, PARAGRAPH_PLAN_TABLE } from "./stage.mjs";
 
@@ -29,8 +29,9 @@ export function validateParagraphPlanLeg(record) {
 }
 
 // ONE LEG'S STEPS, held by the supervisor (src/workflow/detached-job.mjs) as its declared `mapper` for the job's life.
-// `inputs` is `{ legs, sentences, moves, keep }`: the planned Legs in unit order, each Leg's sentences
-// (`legSentences`), the Move library's Moves and `paragraph_plan.leg_edge_candidates`. `ctx` is the supervisor's
+// `inputs` is `{ legs, sentences, readings, moves, keep }`: the planned Legs in unit order, each Leg's sentences
+// (`legSentences`), for a DocumentPlan what each Leg's reading is handed (its sentences in symbols and its table), the
+// Move library's Moves and `paragraph_plan.leg_edge_candidates`. `ctx` is the supervisor's
 // `{ runDir, cli, callArgv }`, written onto every Call Record. An act is `{ call }`, `{ done }` or `{ stopped }`.
 export class ParagraphPlanLegSteps {
   constructor(inputs, ctx) {
@@ -59,6 +60,7 @@ export class ParagraphPlanLegSteps {
     this.units.set(unitId, {
       leg,
       sentences: this.inputs.sentences[i],
+      reading: (this.inputs.readings || [])[i] || null,
       phase: READING,
       readings: [],
       history: [],
@@ -74,11 +76,12 @@ export class ParagraphPlanLegSteps {
   call(unitId) {
     const u = this.units.get(unitId);
     u.calls += 1;
-    const row = this.row(NAME_ROW);
-    const input = {
-      sentences: u.sentences.map((s) => ({ number: s.number, sentence: s.sentence })),
-      senses: this.listText,
-    };
+    // A Leg of a DocumentPlan is read in symbols beside its table, by the row written for that; a Brief's Leg by its
+    // sentences alone.
+    const row = this.row(u.reading ? SYMBOLS_ROW : NAME_ROW);
+    const input = u.reading
+      ? { sentences: u.reading.sentences, table: u.reading.table, senses: this.listText }
+      : { sentences: u.sentences.map((s) => ({ number: s.number, sentence: s.sentence })), senses: this.listText };
     const held = bindFlow(FLOW);
     let prompt;
     try {

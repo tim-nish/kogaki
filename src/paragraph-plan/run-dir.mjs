@@ -18,7 +18,7 @@ import {
 } from "../workflow/detached-job.mjs";
 import { enterRun, laneDir } from "../runs.mjs";
 import { audiencePathOf, readAdoptedBrief } from "./brief.mjs";
-import { CANDIDATES_SETTING, NAME_ROW } from "./move-choice.mjs";
+import { CANDIDATES_SETTING, NAME_ROW, SYMBOLS_ROW } from "./move-choice.mjs";
 import { legSentences } from "../structure-mapping/arguments.mjs";
 import { DONE_FILE, PARAGRAPH_PLAN_TABLE, START_FILE, fail, writeJson } from "./stage.mjs";
 import { readPlanLegs } from "../document-plan/legs.mjs";
@@ -191,6 +191,7 @@ function planSource(planPath) {
     audience: audiencePathOf(null),
     legsFor: (priorKnowledge) => ({
       sentences: read.sentences,
+      readings: read.readings,
       legs: read.legs.map((leg, i) =>
         planLeg(leg, {
           told: toldBefore(read.legs, i),
@@ -240,7 +241,10 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
     );
   const persona = readerPersona(source.audience);
   if (persona.error) fail(persona.error);
-  const { sentences, legs } = source.legsFor(personaPriorKnowledgeLine(persona));
+  // `readings` is given by a DocumentPlan alone: per Leg, the sentences in symbols and the table a reading is handed.
+  const { sentences, legs, readings = null } = source.legsFor(personaPriorKnowledgeLine(persona));
+  if (readings && !table[SYMBOLS_ROW])
+    fail(`src/paragraph-plan-workflow.json declares no ${SYMBOLS_ROW} row. Nothing was started.`);
   const keep = Number(settingValue({ setting: CANDIDATES_SETTING }));
   if (!Number.isInteger(keep) || keep <= 0)
     fail(`kogaki.settings.json's \`${CANDIDATES_SETTING}\` is not a positive integer. Nothing was started.`);
@@ -295,6 +299,7 @@ function startJob(source, { runDir = null, movesDir = "moves", priorRun = undefi
       inputs: {
         legs,
         sentences,
+        ...(readings ? { readings } : {}),
         moves: library.moves.map((m) => ({
           id: m.id,
           segments: m.segments.map((s) => ({

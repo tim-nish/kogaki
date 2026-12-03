@@ -131,7 +131,7 @@ export function makeFixture(root) {
     const [mode, only] = readFileSync(dir + "/mode", "utf8").trim().split(":");
     const here = !only || only === legOf;
     const out = (r) => { process.stdout.write(JSON.stringify({ type: "result", result: JSON.stringify(r) }) + "\\n"); process.exit(0); };
-    if (row === "paragraph_plan_name_senses") {
+    if (row.startsWith("paragraph_plan_name_senses")) {
       const n = input.sentences.length;
       const pairs = [];
       for (let i = 1; i <= n; i++) for (let j = i + 1; j <= n; j++) pairs.push({ pair: [i, j], senses: [{ sense: "Conjunction", played_by: null }] });
