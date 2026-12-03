@@ -139,7 +139,11 @@ for (const [label, args, found] of [
   ],
   ["an RS with no file", ["--label", "q", "--order", "a,zed", "--connect", "zed:evidence:a"], "zed"],
   ["an RS file readRs refuses", ["--label", "q", "--order", "a,broken", "--connect", "broken:evidence:a"], "broken"],
-  ["an order naming one RS twice", ["--label", "q", "--order", "a,b,a", "--connect", "b:evidence:a"], "a twice"],
+  [
+    "an order naming one RS twice",
+    ["--label", "q", "--order", "a,b,a", "--connect", "b:evidence:a"],
+    '`order` holds "a" twice',
+  ],
   ["a relation that is not listed", ["--label", "q", "--order", "a,b", "--connect", "b:contrast:a"], "contrast"],
   [
     "a connection naming an RS outside the order",
@@ -227,7 +231,7 @@ ok(
 );
 
 // (g) THE RELATION LIST.
-const listed = JSON.parse(readFileSync("src/document-plan/relations.json", "utf8"));
+const listed = JSON.parse(readFileSync("schema/document-plan.schema.json", "utf8")).$defs.relation.enum;
 ok(
   isDeepStrictEqual(listed, [
     "antithesis",
@@ -252,7 +256,7 @@ ok(
     "volitional_cause",
     "volitional_result",
   ]),
-  `(g) relations.json does not hold the twenty-one names alone: ${JSON.stringify(listed)}`,
+  `(g) the schema does not list the twenty-one relations alone: ${JSON.stringify(listed)}`,
 );
 
 // (h) SHARE (kogaki#1981): `a:r_1` and `b:r_1` are one shared Role, `reader`.
@@ -617,11 +621,15 @@ for (const [label, mutate, found] of [
   [
     "an attachment with a fourth key",
     (f) => (f.role_tree.attachments[0].label = "part_of"),
-    "not a record of child, parent, holds",
+    "the `attachments` entry 1 carries the key `label`, which it does not declare",
   ],
-  ["a sentence of two lines", (f) => (f.role_tree.attachments[0].holds = "One.\nTwo."), "each one line"],
+  [
+    "a sentence of two lines",
+    (f) => (f.role_tree.attachments[0].holds = "One.\nTwo."),
+    '`holds` is "One.\\nTwo.", which is not one line holding a word',
+  ],
   ["a name held twice", (f) => f.role_tree.roles.push({ name: "host", mentions: [] }), "host is repeated"],
-  ["an empty list", (f) => (f.role_tree.attachments = []), "`attachments` is not a list holding an entry"],
+  ["an empty list", (f) => (f.role_tree.attachments = []), "`role_tree`: `attachments` holds no entry"],
 ]) {
   const r = withTree("tree-broken", mutate);
   ok(r.error?.includes(found), `(n) the reader does not refuse ${label} naming ${found}: ${JSON.stringify(r)}`);

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "rests-on-stands-beside-one-source",
+    "says": "A file carrying rests_on holds one source, the statement."
+  },
+  {
+    "name": "no-cite-beside-rests-on",
+    "says": "A file carrying rests_on holds no cite on its source."
+  },
+  {
+    "name": "a-cite-on-every-source-without-rests-on",
+    "says": "In a file carrying no rests_on, every source carries its cite."
+  },
+  {
+    "name": "one-relation-named-by-no-other",
+    "says": "One Relation of the file is named by no other Relation. A caller choosing among a reading's top Relations asks for this one to be left out."
+  }
+]

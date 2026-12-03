@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rs-file",
+  "title": "RS file",
+  "description": "One file under rs/: the engine's record of Roles and Relations read from its sources, each source carrying the cite of its Unit, or one statement beside rests_on. The engine's own check (SME/src/check.mjs) reads roles, relations and considered; this schema states the rest. rs-file.rules.json names what it does not state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sources", "roles", "relations", "considered"],
+  "properties": {
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "source-id"
+          },
+          "text": {},
+          "cite": {
+            "type": "string",
+            "format": "unit-cite"
+          }
+        }
+      }
+    },
+    "roles": {},
+    "relations": {},
+    "considered": {},
+    "rests_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "unit-cite"
+      }
+    },
+    "discarded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "depth", "sentence", "words", "roles"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "format": "snake-word"
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sentence": {
+            "type": "string",
+            "format": "not-blank"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "words"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "format": "not-blank"
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "under": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "sentence", "words"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "format": "not-blank"
+                },
+                "sentence": {
+                  "type": "string",
+                  "format": "not-blank"
+                },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "why": {
+            "type": "string",
+            "format": "not-blank"
+          }
+        }
+      }
+    }
+  }
+}

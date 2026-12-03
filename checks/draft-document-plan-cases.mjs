@@ -540,7 +540,7 @@ writeFileSync(
 );
 const older = draft("resolve", "--document-plan", "1");
 ok(
-  older.status === 1 && older.stderr.includes('paragraph-plan-3.yaml carries version "2", not "3"'),
+  older.status === 1 && older.stderr.includes('paragraph-plan-3.yaml: `version` is "2", not "3" or 3'),
   `(i) a ParagraphPlan file naming its plan's path was not refused by its version: ${older.status} ${said(older)}`,
 );
 rmSync(join(moved, "paragraph-plan-3.yaml"));

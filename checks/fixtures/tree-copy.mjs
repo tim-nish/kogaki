@@ -1,6 +1,6 @@
 // A COPY OF THE RUNTIME WITH SOME FILES REWRITTEN (kogaki#1855): a prompt file is read from beside the
 // module that renders it, so a check that renders an earlier wording renders it from a copy of src/ and
-// prompts/ carrying that wording. The packages, the Audiences and the Move library are linked, not copied.
+// prompts/ carrying that wording. The packages, the Audiences, the Move library and the record schemas are linked, not copied.
 import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ export function treeWith(repo, files) {
   const root = mkdtempSync(join(tmpdir(), "tree-copy-"));
   roots.push(root);
   for (const d of ["src", "prompts"]) cpSync(join(repo, d), join(root, d), { recursive: true });
-  for (const d of ["node_modules", "audiences", "moves"]) {
+  for (const d of ["node_modules", "audiences", "moves", "schema"]) {
     if (existsSync(join(repo, d))) symlinkSync(join(repo, d), join(root, d));
   }
   for (const [path, text] of Object.entries(files)) writeFileSync(join(root, path), text);

@@ -2,14 +2,14 @@
 // /paragraph-plan writes from them (kogaki#1996). No model call is made here.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { planLegEntries, planLegRefusal, sha256 } from "../compose/record.mjs";
+import { planLegEntries, sha256 } from "../compose/record.mjs";
+import { refusalOf } from "../record-schema.mjs";
 import { nameOf, readRs, sentenceOf } from "../rs/file.mjs";
 import { legRows, legSentences, legSymbolSentences } from "../structure-mapping/arguments.mjs";
 import { parseYaml, stringifyYaml } from "../yaml.mjs";
 import { readDocumentPlan } from "./file.mjs";
 import { paragraphPlanFile, paragraphPlanMovesFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
 
-const KEYS = ["version", "document_plan", "legs"];
 const HEADER = [
   "The paragraph plan for one article. Under every RS of the DocumentPlan in this folder, in its order: the Leg's",
   "Segments -- for each, the number of the Leg's sentence bound to it or null, its domain, and its Edges. A Leg's",
@@ -132,39 +132,12 @@ export function readParagraphPlanOfPlan(read, n = null) {
   } catch (e) {
     return { error: `the ParagraphPlan file ${rel} is not a YAML record this reader can read: ${e.message}` };
   }
-  if (!record || typeof record !== "object" || Array.isArray(record))
-    return { error: `the ParagraphPlan file ${rel} is not a YAML map` };
-  const extra = Object.keys(record).find((k) => !KEYS.includes(k));
-  if (extra) return { error: `the ParagraphPlan file ${rel} carries \`${extra}\`, which its record does not declare` };
-  if (String(record.version) !== "3")
-    return { error: `the ParagraphPlan file ${rel} carries version ${JSON.stringify(record.version)}, not "3"` };
-  const d = record.document_plan;
-  if (!d || typeof d.sha256 !== "string" || Object.keys(d).length !== 1)
-    return {
-      error: `the ParagraphPlan file ${rel} does not carry \`document_plan\` as the \`sha256\` of the plan it was made from and nothing else`,
-    };
-  const want = sha256(read.text);
-  if (d.sha256 !== want)
-    return {
-      error:
-        `the ParagraphPlan file ${rel} was made from another state: it names sha256 ${d.sha256}, and ` +
-        `${read.at} with its RS files is sha256 ${want} — run /paragraph-plan on this DocumentPlan again`,
-    };
-  const ids = read.legs.map((l) => l.leg_id);
-  if (
-    !Array.isArray(record.legs) ||
-    record.legs.length !== ids.length ||
-    record.legs.some((l, i) => !l || l.leg_id !== ids[i])
-  )
-    return {
-      error:
-        `the ParagraphPlan file ${rel} carries the Legs ${JSON.stringify((record.legs || []).map((l) => l && l.leg_id))}, ` +
-        `and the DocumentPlan's order is ${JSON.stringify(ids)} — one entry per RS, in order`,
-    };
-  for (const l of record.legs) {
-    const bad = planLegRefusal(l, `the ParagraphPlan file ${rel}, leg ${l.leg_id}`);
-    if (bad) return { error: bad };
-  }
+  const refusal = refusalOf("paragraph-plan", record, `the ParagraphPlan file ${rel}`, {
+    want: sha256(read.text),
+    planAt: read.at,
+    ids: read.legs.map((l) => l.leg_id),
+  });
+  if (refusal) return { error: refusal };
   return {
     number,
     path,
@@ -180,7 +153,6 @@ export function readParagraphPlanOfPlan(read, n = null) {
 // fitted, `move`, `met` and `compared`, with `pinned: true` where the Move was named for the Leg at the start and not
 // chosen for it. A Packet is built from the ParagraphPlan file alone; `section` of /draft
 // copies the Move's id from this one into the debugging file of a Leg's Packet (src/draft/packet-debug.mjs).
-const MOVES_KEYS = ["version", "paragraph_plan", "legs"];
 const MOVES_HEADER = [
   "The Move each Leg of the ParagraphPlan file beside this one was fitted to, for a person's reading: under every RS",
   "of the DocumentPlan, in its order, the Move's id, and how many of the Edges compared the Leg's sentences met. A Leg",
@@ -229,48 +201,16 @@ export function readMovesOfPlan(read, number) {
   } catch (e) {
     return { error: `the Move file ${rel} is not a YAML record this reader can read: ${e.message}` };
   }
-  if (!record || typeof record !== "object" || Array.isArray(record))
-    return { error: `the Move file ${rel} is not a YAML map` };
-  const extra = Object.keys(record).find((k) => !MOVES_KEYS.includes(k));
-  if (extra) return { error: `the Move file ${rel} carries \`${extra}\`, which its record does not declare` };
-  if (String(record.version) !== "1")
-    return { error: `the Move file ${rel} carries version ${JSON.stringify(record.version)}, not "1"` };
-  const want = sha256(readFileSync(paragraphPlanPathOfPlan(read, number), "utf8"));
-  const p = record.paragraph_plan;
-  if (!p || p.sha256 !== want)
-    return {
-      error:
-        `the Move file ${rel} was written with another ParagraphPlan: it names sha256 ${p && p.sha256}, and ` +
-        `${planRel} is sha256 ${want}`,
-    };
-  const ids = read.legs.map((l) => l.leg_id);
-  const legs = Array.isArray(record.legs) ? record.legs : [];
-  const whole = (n) => Number.isInteger(n) && n >= 0;
-  const bad =
-    legs.length !== ids.length ||
-    legs.some(
-      (l, i) =>
-        !l ||
-        l.leg_id !== ids[i] ||
-        (l.move === undefined
-          ? Object.keys(l).length !== 1
-          : typeof l.move !== "string" ||
-            l.move === "" ||
-            !whole(l.met) ||
-            !whole(l.compared) ||
-            (l.pinned !== undefined && l.pinned !== true) ||
-            Object.keys(l).length !== (l.pinned === undefined ? 4 : 5)),
-    );
-  if (bad)
-    return {
-      error:
-        `the Move file ${rel} does not carry one entry per RS in the DocumentPlan's order ${JSON.stringify(ids)}, each ` +
-        "`leg_id` alone or with `move`, `met` and `compared`, and `pinned: true` where the Move was named",
-    };
+  const refusal = refusalOf("paragraph-plan-moves", record, `the Move file ${rel}`, {
+    want: sha256(readFileSync(paragraphPlanPathOfPlan(read, number), "utf8")),
+    planAt: planRel,
+    ids: read.legs.map((l) => l.leg_id),
+  });
+  if (refusal) return { error: refusal };
   return {
     at: rel,
     moves: new Map(
-      legs.map((l) => [
+      record.legs.map((l) => [
         l.leg_id,
         l.move ? { move: l.move, met: l.met, compared: l.compared, pinned: l.pinned === true } : null,
       ]),

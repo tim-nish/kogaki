@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "document-plan",
+  "title": "DocumentPlan",
+  "description": "plans/<number>_<label>/document-plan.yaml: the RSs of one article in reading order, the connections attaching each Satellite to its Nucleus, the shared Roles and the RoleTree. document-plan.rules.json names what this schema does not state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order", "connections"],
+  "properties": {
+    "order": {
+      "$ref": "#/$defs/order"
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/connection"
+      }
+    },
+    "shared_roles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "members"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "format": "snake-word"
+          },
+          "members": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["rs", "role"],
+              "properties": {
+                "rs": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "role_tree": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "mentions"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "format": "snake-word"
+              },
+              "mentions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["rs", "words"],
+                  "properties": {
+                    "rs": {
+                      "type": "string",
+                      "format": "one-line"
+                    },
+                    "words": {
+                      "type": "string",
+                      "format": "one-line"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "attachments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["child", "parent", "holds"],
+            "properties": {
+              "child": {
+                "type": "string",
+                "format": "one-line"
+              },
+              "parent": {
+                "type": "string",
+                "format": "one-line"
+              },
+              "holds": {
+                "type": "string",
+                "format": "one-line"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "order": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "snake-word"
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["satellite", "relation", "nucleus"],
+      "properties": {
+        "satellite": {
+          "type": "string",
+          "minLength": 1
+        },
+        "relation": {
+          "$ref": "#/$defs/relation"
+        },
+        "nucleus": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "relation": {
+      "type": "string",
+      "enum": [
+        "antithesis",
+        "background",
+        "circumstance",
+        "concession",
+        "condition",
+        "elaboration",
+        "enablement",
+        "evaluation",
+        "evidence",
+        "interpretation",
+        "justify",
+        "motivation",
+        "non_volitional_cause",
+        "non_volitional_result",
+        "otherwise",
+        "purpose",
+        "restatement",
+        "solutionhood",
+        "summary",
+        "volitional_cause",
+        "volitional_result"
+      ]
+    }
+  }
+}

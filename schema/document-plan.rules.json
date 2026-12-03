@@ -1,0 +1,70 @@
+[
+  {
+    "name": "a-connection-joins-two-rss",
+    "says": "The Satellite of a connection is not its own Nucleus."
+  },
+  {
+    "name": "a-connection-names-rss-of-the-order",
+    "says": "The Satellite and the Nucleus of a connection are RSs of the order."
+  },
+  {
+    "name": "an-rs-is-the-satellite-of-one-connection",
+    "says": "No RS is the Satellite of two connections."
+  },
+  {
+    "name": "the-connections-return-to-no-rs",
+    "says": "Following the connections from a Satellite to its Nucleus never returns to the RS it started from."
+  },
+  {
+    "name": "one-rs-is-the-satellite-of-none",
+    "says": "Exactly one RS of the order is the Satellite of no connection: the top Nucleus."
+  },
+  {
+    "name": "a-shared-role-stands-once",
+    "says": "No two shared Roles carry one name."
+  },
+  {
+    "name": "a-member-names-an-rs-of-the-order",
+    "says": "Every member of a shared Role names an RS of the order."
+  },
+  {
+    "name": "a-shared-role-holds-one-role-of-an-rs",
+    "says": "No two members of one shared Role are Roles of the same RS."
+  },
+  {
+    "name": "a-role-is-a-member-of-one-shared-role",
+    "says": "No Role is a member of two shared Roles."
+  },
+  {
+    "name": "a-tree-role-stands-once",
+    "says": "No two entries under role_tree's roles carry one name."
+  },
+  {
+    "name": "a-shared-role-under-roles-carries-a-mention",
+    "says": "An entry of roles under a shared Role's name holds at least one mention."
+  },
+  {
+    "name": "a-mention-names-an-rs-of-the-order",
+    "says": "Every mention names an RS of the order."
+  },
+  {
+    "name": "a-mention-names-an-rs-holding-no-member",
+    "says": "A mention under a shared Role's name names an RS that holds no member of that shared Role."
+  },
+  {
+    "name": "an-attachment-joins-two-roles",
+    "says": "An attachment does not put a Role under itself."
+  },
+  {
+    "name": "an-attachment-names-roles-of-the-plan",
+    "says": "The child and the parent of an attachment are each a shared Role's name, a name under roles, or <rs>:<role id> of an RS of the order whose Role is a member of no shared Role."
+  },
+  {
+    "name": "a-role-stands-under-one-role",
+    "says": "No Role is the child of two attachments."
+  },
+  {
+    "name": "the-attachments-return-to-no-role",
+    "says": "Following the attachments from a child to its parent never returns to the Role it started from."
+  }
+]

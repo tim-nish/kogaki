@@ -1,0 +1,14 @@
+[
+  {
+    "name": "made-from-this-state",
+    "says": "The file's hash is the hash of the DocumentPlan and its RS files as they stand."
+  },
+  {
+    "name": "one-leg-for-each-rs-in-order",
+    "says": "The file holds one Leg for each RS of the plan, in the plan's order."
+  },
+  {
+    "name": "a-leg-is-a-paragraph-plan-leg",
+    "says": "Each Leg carries its id alone or its Segments, as the Leg of a Brief's ParagraphPlan does (planLegRefusal in src/compose/record.mjs)."
+  }
+]
