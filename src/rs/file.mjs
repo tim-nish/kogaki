@@ -1,6 +1,7 @@
 // rs/file — the one reader of an RS file under rs/ (kogaki#1970, kogaki#1991): the engine's record, its sources carrying
-// a cite each, or one statement beside `rests_on` (kogaki#1975). The engine's check reads the Roles, the Relations and
-// `considered`; the rules here are Kogaki's own. The ApexRelation and the depth are derived, never stored.
+// a cite each, or one statement beside `rests_on` (kogaki#1975), and under `discarded` the top Relations its reading
+// gave that the file does not keep. The engine's check reads the Roles, the Relations and `considered`; the rules here
+// are Kogaki's own. The ApexRelation and the depth are derived, never stored.
 import { readFileSync } from "node:fs";
 import { CITE } from "../unit-address.mjs";
 import { parseYaml } from "../yaml.mjs";
@@ -8,6 +9,13 @@ import { engineCheck, engineRecordOf } from "./engine.mjs";
 
 export const FILE_KEYS = Object.freeze(["sources", "roles", "relations", "considered"]);
 export const RESTS_ON = "rests_on";
+// THE TOP RELATIONS THE READING GAVE AND THE FILE DOES NOT KEEP, for the maintainer to review what the file was read
+// from: each its name, its depth, its sentence with every Role's name written in, the source's words that state it,
+// its Roles with the source's words for them, the Relations under it and the reading's reason it joined no other.
+// Nothing reads them but the page.
+export const DISCARDED = "discarded";
+const DISCARDED_KEYS = ["name", "depth", "sentence", "words", "roles"];
+const DISCARDED_MAY = ["under", "why"];
 const SOURCE_KEYS = ["id", "text"];
 const SOURCE_ID = /^S[1-9][0-9]*$/;
 // The engine's id forms (its schema/record.schema.json), which its check does not test.
@@ -69,6 +77,35 @@ function keysRefusal(entry, keys, extra, at) {
   return missing === undefined ? null : `${at} carries no \`${missing}\``;
 }
 
+// The `discarded` list refused, or null.
+function discardedRefusal(list, at) {
+  if (!Array.isArray(list)) return `${at}: \`${DISCARDED}\` is not a list`;
+  const words = (v) => Array.isArray(v) && v.every((w) => typeof w === "string");
+  for (const [i, e] of list.entries()) {
+    const here = `${at}: the \`${DISCARDED}\` entry ${i + 1}`;
+    const bad = keysRefusal(e, DISCARDED_KEYS, DISCARDED_MAY, here);
+    if (bad) return bad;
+    if (typeof e.name !== "string" || !SNAKE_WORD.test(e.name))
+      return `${here} carries a \`name\` that is not one snake_case word`;
+    if (!Number.isInteger(e.depth) || e.depth < 1)
+      return `${here} carries a \`depth\` that is not a whole number from 1`;
+    if (!isText(e.sentence)) return `${here} carries no sentence`;
+    if (!words(e.words)) return `${here} carries \`words\` that are not a list of texts`;
+    if (!Array.isArray(e.roles) || !e.roles.every((r) => isMap(r) && isText(r.name) && words(r.words)))
+      return `${here} carries \`roles\` that are not each a \`name\` and its \`words\``;
+    if (
+      Object.hasOwn(e, "under") &&
+      !(
+        Array.isArray(e.under) &&
+        e.under.every((u) => isMap(u) && isText(u.name) && isText(u.sentence) && words(u.words))
+      )
+    )
+      return `${here} carries \`under\` entries that are not each a \`name\`, a \`sentence\` and its \`words\``;
+    if (Object.hasOwn(e, "why") && !isText(e.why)) return `${here} carries an empty \`why\``;
+  }
+  return null;
+}
+
 // The first element whose id is not of the engine's form, as a refusal, or null.
 function idFormRefusal(record, at) {
   const formOf = (k, e) => (k === "roles" ? ROLE_ID : Object.hasOwn(e, "relates") ? JOIN_ID : PAIR_ID);
@@ -81,11 +118,11 @@ function idFormRefusal(record, at) {
 }
 
 // KOGAKI'S OWN REFUSAL OF AN RS FILE (kogaki#1970, kogaki#1991), the first one met, or null: the file's keys, the
-// sources' ids and cites, `rests_on`, the id forms, and one Relation no other names. `oneApex: false` leaves the last
-// to the caller.
+// sources' ids and cites, `rests_on`, `discarded`, the id forms, and one Relation no other names. `oneApex: false`
+// leaves the last to the caller.
 export function rsRefusal(record, at, { oneApex = true } = {}) {
   if (!isMap(record)) return `${at} is not a record of ${FILE_KEYS.join(", ")}`;
-  const top = keysRefusal(record, FILE_KEYS, [RESTS_ON], at);
+  const top = keysRefusal(record, FILE_KEYS, [RESTS_ON, DISCARDED], at);
   if (top) return top;
   if (!Array.isArray(record.sources)) return `${at}: \`sources\` is not a list`;
   const statement = Object.hasOwn(record, RESTS_ON);
@@ -106,6 +143,10 @@ export function rsRefusal(record, at, { oneApex = true } = {}) {
       return `${at}: \`${RESTS_ON}\` stands beside ${record.sources.length} sources, and a statement is one`;
     const bad = record[RESTS_ON].find((c) => typeof c !== "string" || !CITE.test(c));
     if (bad !== undefined) return `${at}: the \`${RESTS_ON}\` entry ${JSON.stringify(bad)} is not <address>@<hash>`;
+  }
+  if (Object.hasOwn(record, DISCARDED)) {
+    const bad = discardedRefusal(record[DISCARDED], at);
+    if (bad) return bad;
   }
   const ids = idFormRefusal(record, at);
   if (ids) return ids;

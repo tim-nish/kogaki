@@ -22,7 +22,7 @@ import { readDocumentPlan } from "../document-plan/file.mjs";
 import { roleTreeHeldRefusal, roleTreeOf } from "../document-plan/role-tree-file.mjs";
 import { planPathOf } from "../document-plan/place.mjs";
 import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
-import { nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
+import { DISCARDED, nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 import { unitTexts } from "../unit-address.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
@@ -45,7 +45,11 @@ export const BRIEF_HEADINGS = [
   "Roles not shared",
   "Roles in the graph",
   "Roles outside the graph",
+  "Discarded top Relations",
 ];
+// THE LINE UNDER THAT HEADING ON AN RS FILE'S CARD.
+export const DISCARDED_LINE =
+  "The reading gave these top Relations too, and the file does not keep them. Each is a further thing the text it was read from says.";
 // THE LINE ABOVE THE LEGS TABLE (kogaki#1964).
 export const FIRST_USED_LINE = "A Role first used at a Leg is what a Background placed before that Leg would explain.";
 // EVERY COLUMN HEADING THE SHEET'S TABLES CARRY.
@@ -77,6 +81,10 @@ export const BRIEF_COLUMNS = [
   "attached under",
   "the Attachment in words",
   "appears as",
+  "depth",
+  "sentence",
+  "Roles",
+  "under it",
 ];
 // THE WORDS THE BRIEFPLANPLAYGROUND NEVER PRINTS: the owner was never given their meaning (kogaki#1776).
 export const BRIEF_RETIRED_WORDS = ["Trial", "Move", "Round"];
@@ -536,6 +544,31 @@ function unitsPart(plan, records, served) {
     .join("");
 }
 
+// THE TOP RELATIONS AN RS FILE'S READING GAVE AND THE FILE DOES NOT KEEP, under the card's Relations; nothing where
+// the file names none.
+function discardedTable(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const quoted = (words) => words.map((w) => `“${esc(w)}”`).join(" · ");
+  return (
+    heading(4, "Discarded top Relations") +
+    line(DISCARDED_LINE, "muted") +
+    table(
+      ["name", "depth", "sentence", "Roles", "words", "under it", "why"],
+      list.map((d) =>
+        row([
+          esc(d.name),
+          esc(d.depth),
+          esc(d.sentence),
+          d.roles.map((r) => `${esc(r.name)} ${quoted(r.words)}`).join("<br/>"),
+          quoted(d.words),
+          (d.under || []).map((u) => `${esc(u.name)}: ${esc(u.sentence)} ${quoted(u.words)}`).join("<br/>"),
+          esc(d.why ?? ""),
+        ]),
+      ),
+    )
+  );
+}
+
 // ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations. A file read
 // from a statement shows the statement alone; the Units it rests on stand in the Units part, named by this card.
 function rsCard(rs, i, { record, apex }, join, shared) {
@@ -578,6 +611,7 @@ function rsCard(rs, i, { record, apex }, join, shared) {
         ]),
       ),
     ) +
+    discardedTable(record[DISCARDED]) +
     "</article>"
   );
 }
