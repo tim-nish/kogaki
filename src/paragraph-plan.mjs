@@ -197,11 +197,16 @@ function runStageCommand(args) {
       "this command needs --brief <path to theses/<slug>/brief.yaml> or --document-plan <a plan's number, or the path to its plans/<number>_<label>/document-plan.yaml>",
     );
   const flag = planPath ? `--document-plan ${planPath}` : `--brief ${briefPath}`;
+  // `--move <RS>=<Move>[,<RS>=<Move>...]` names the Move a Leg is fitted to in place of the one chosen for it.
+  const pins = args.move === undefined ? null : typeof args.move === "string" ? args.move : "";
+  if (pins !== null && args._cmd !== "start") fail("--move is taken by start alone");
+  if (pins !== null && !planPath) fail("--move is taken with --document-plan, since a Brief's plan file names no Move");
   switch (args._cmd) {
     case "start": {
       const dir = (planPath ? startParagraphPlanOfPlan : startParagraphPlan)(planPath || briefPath, {
         runDir: typeof args["run-dir"] === "string" ? resolve(args["run-dir"]) : null,
         movesDir: typeof args["moves-dir"] === "string" ? args["moves-dir"] : "moves",
+        ...(pins === null ? {} : { pins }),
         // `--prior-run <dir>` names the run whose finished Legs are carried (kogaki#1641); an
         // empty value carries nothing; absent, the latest run of the same Brief is read.
         ...(typeof args["prior-run"] === "string"
@@ -230,7 +235,7 @@ function runStageCommand(args) {
     }
     default:
       fail(
-        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> | --document-plan <number | plans/<number>_<label>/document-plan.yaml> [--moves-dir <dir>] | view --plan <theses/<slug>/paragraph-plan.yaml | plans/<number>_<label>/paragraph-plan-<n>.yaml> [--run <dir>]",
+        "usage: node src/paragraph-plan.mjs start|status|await --brief <theses/<slug>/brief.yaml> | --document-plan <number | plans/<number>_<label>/document-plan.yaml> [--moves-dir <dir>] [--move <RS>=<Move>[,<RS>=<Move>...]] | view --plan <theses/<slug>/paragraph-plan.yaml | plans/<number>_<label>/paragraph-plan-<n>.yaml> [--run <dir>]",
       );
   }
 }

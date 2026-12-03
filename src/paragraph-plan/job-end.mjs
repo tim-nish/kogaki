@@ -148,7 +148,11 @@ export function finishParagraphPlan(dir) {
     // THE MOVE AND ITS FIT RIDE INTO A FILE OF THEIR OWN, from which no Packet is built.
     const moves = start.legs.map((leg, i) => {
       const c = units[i].candidate;
-      return { leg_id: leg.leg_id, ...(c.move ? { move: c.move, met: c.fit.met, compared: c.fit.compared } : {}) };
+      return {
+        leg_id: leg.leg_id,
+        ...(c.move ? { move: c.move, met: c.fit.met, compared: c.fit.compared } : {}),
+        ...(c.move && c.pinned === true ? { pinned: true } : {}),
+      };
     });
     return finishOfPlan(dir, start, legs, moves, notes);
   }

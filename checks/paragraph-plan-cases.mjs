@@ -154,6 +154,44 @@ const pairs3 = (senses) => [
   const lines = P.legLines(act.done);
   ok(lines.length === 1 && lines[0] === act.done.note, `(e) the await lines do not carry the note: ${lines}`);
 }
+// (e2) A MOVE NAMED FOR THE LEG is the one Move tried: named, `a_more` is taken where `z_fewer` is chosen, and the
+// Leg's record says so; a named Move that cannot be fitted stops the Leg, and no other Move is taken in its place.
+{
+  const run = (moves, pins) => {
+    const steps = new P.ParagraphPlanLegSteps(
+      { legs: [{ leg_id: "s1" }], sentences: [S.legSentences(STRUCTURE, "c_1")], moves, keep: 3, pins },
+      { runDir: join(root, `steps-e2-${Object.values(pins).join("-") || "none"}`), cli: null, callArgv: [] },
+    );
+    let act = steps.begin("leg-1");
+    while (act.call)
+      act = steps.answered("leg-1", {
+        raw: "{}",
+        record: { pairs: pairs3([{ sense: "Conjunction", played_by: null }]) },
+      });
+    return act;
+  };
+  const both = [A_MORE, Z_FEWER].map((m) => ({ id: m.id, segments: m.segments }));
+  const free = run(both, {});
+  const named = run(both, { s1: "a_more" });
+  ok(
+    free.done && free.done.move === "z_fewer" && !("pinned" in free.done),
+    `(e2) a Leg with no Move named for it was not fitted to the Move chosen for it, or says a Move was named: ${JSON.stringify(free)}`,
+  );
+  ok(
+    named.done &&
+      named.done.move === "a_more" &&
+      named.done.pinned === true &&
+      JSON.stringify(named.done.fit) === '{"met":1,"compared":2}' &&
+      named.done.segments.length === A_MORE.segments.length &&
+      P.validateParagraphPlanLeg(named.done) === null,
+    `(e2) a Leg with a Move named for it was not fitted to that Move with its own count, or its record does not say so: ${JSON.stringify(named)}`,
+  );
+  const wide = run([...both, { id: WIDE.id, segments: WIDE.segments }], { s1: "wide" });
+  ok(
+    !wide.done && /Leg s1: the Move wide named for it/.test(wide.stopped || "") && /the Leg stops/.test(wide.stopped),
+    `(e2) a named Move that cannot be fitted did not stop the Leg naming the Move: ${JSON.stringify(wide)}`,
+  );
+}
 
 // (f) THE KEYS THAT LEFT THE RECORD.
 for (const [key, at] of [

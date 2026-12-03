@@ -158,25 +158,35 @@ export function readParagraphPlanOfPlan(read, n = null) {
 // THE MOVE EACH LEG WAS FITTED TO, written for a person who reviews the article: the file
 // `paragraph-plan-<n>.moves.yaml` beside `paragraph-plan-<n>.yaml`. Its record is `version` "1", `paragraph_plan` (the
 // hash of that ParagraphPlan file's text) and `legs`, one per RS in the plan's order: `leg_id` and, where a Move was
-// fitted, `move`, `met` and `compared`. A Packet is built from the ParagraphPlan file alone; `section` of /draft
+// fitted, `move`, `met` and `compared`, with `pinned: true` where the Move was named for the Leg at the start and not
+// chosen for it. A Packet is built from the ParagraphPlan file alone; `section` of /draft
 // copies the Move's id from this one into the debugging file of a Leg's Packet (src/draft/packet-debug.mjs).
 const MOVES_KEYS = ["version", "paragraph_plan", "legs"];
 const MOVES_HEADER = [
   "The Move each Leg of the ParagraphPlan file beside this one was fitted to, for a person's reading: under every RS",
   "of the DocumentPlan, in its order, the Move's id, and how many of the Edges compared the Leg's sentences met. A Leg",
-  "fitted to no Move carries its id alone. /paragraph-plan writes it with the ParagraphPlan file and names that file's",
+  "fitted to no Move carries its id alone. `pinned: true` marks a Move a person named for the Leg at the start, where",
+  "every other was chosen for its Leg by the Edges met. /paragraph-plan writes it with the ParagraphPlan file and names that file's",
   "hash. No Packet is built from it.",
 ].join(" ");
 
 export const paragraphPlanMovesPathOfPlan = (read, n) => join(read.folder, paragraphPlanMovesFile(n));
 
-// `legs` are `{ leg_id }`, with `move`, `met` and `compared` where a Move was fitted.
+// `legs` are `{ leg_id }`, with `move`, `met` and `compared` where a Move was fitted, and `pinned` where it was named.
 export function planMovesRecord({ paragraphPlanText, legs }) {
   return {
     version: "1",
     paragraph_plan: { sha256: sha256(paragraphPlanText) },
     legs: legs.map((l) =>
-      l.move ? { leg_id: l.leg_id, move: l.move, met: l.met, compared: l.compared } : { leg_id: l.leg_id },
+      l.move
+        ? {
+            leg_id: l.leg_id,
+            move: l.move,
+            met: l.met,
+            compared: l.compared,
+            ...(l.pinned === true ? { pinned: true } : {}),
+          }
+        : { leg_id: l.leg_id },
     ),
   };
 }
@@ -229,16 +239,22 @@ export function readMovesOfPlan(read, number) {
             l.move === "" ||
             !whole(l.met) ||
             !whole(l.compared) ||
-            Object.keys(l).length !== 4),
+            (l.pinned !== undefined && l.pinned !== true) ||
+            Object.keys(l).length !== (l.pinned === undefined ? 4 : 5)),
     );
   if (bad)
     return {
       error:
         `the Move file ${rel} does not carry one entry per RS in the DocumentPlan's order ${JSON.stringify(ids)}, each ` +
-        "`leg_id` alone or with `move`, `met` and `compared`",
+        "`leg_id` alone or with `move`, `met` and `compared`, and `pinned: true` where the Move was named",
     };
   return {
     at: rel,
-    moves: new Map(legs.map((l) => [l.leg_id, l.move ? { move: l.move, met: l.met, compared: l.compared } : null])),
+    moves: new Map(
+      legs.map((l) => [
+        l.leg_id,
+        l.move ? { move: l.move, met: l.met, compared: l.compared, pinned: l.pinned === true } : null,
+      ]),
+    ),
   };
 }

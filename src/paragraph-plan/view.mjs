@@ -150,7 +150,9 @@ function legBlocks(legs, entries, sentencesByLeg, run, moves = null) {
     lines.push("", `## Leg ${leg.leg_id}`, "", `- **Text:** ${oneLineText(leg.text)}`);
     if (moves) {
       const m = moves.get(leg.leg_id);
-      lines.push(`- **Move:** ${m ? `\`${m.move}\`, ${m.met} of ${m.compared} compared Edge(s) met` : "none"}`);
+      lines.push(
+        `- **Move:** ${m ? `\`${m.move}\`${m.pinned ? ", named for this Leg at the start" : ""}, ${m.met} of ${m.compared} compared Edge(s) met` : "none"}`,
+      );
     }
     if (!entry.segments) lines.push("- **Segments:** none");
     else {
