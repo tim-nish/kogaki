@@ -1,0 +1,65 @@
+{
+  "texts": [
+    {
+      "id": "t_1",
+      "text": "The guard opens the gate. The gate is old and heavy."
+    }
+  ],
+  "roles": [
+    {
+      "id": "r_1",
+      "abstraction": {
+        "name": "keeper",
+        "context": "A person who controls who may pass."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "The guard"
+          ],
+          "attributes": []
+        }
+      ]
+    },
+    {
+      "id": "r_2",
+      "abstraction": {
+        "name": "barrier",
+        "context": "A thing that stands in the way of passing."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "the gate",
+            "The gate"
+          ],
+          "attributes": [
+            "old and heavy"
+          ]
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "c_1",
+      "between": [
+        "r_1",
+        "r_2"
+      ],
+      "abstraction": {
+        "name": "unblocks",
+        "holds": "{r_1} clears the way past {r_2}."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": []
+        }
+      ]
+    }
+  ],
+  "considered": []
+}

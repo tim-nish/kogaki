@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "record",
+  "description": "One reading of one or more texts as Roles and Relations. Every Role and Relation keeps an abstraction, in general words, apart from a target, the words of each text. bin/check.mjs holds the refusals this schema cannot state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["texts", "roles", "relations", "considered"],
+  "properties": {
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": { "id": { "type": "string" }, "text": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "abstraction", "target"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^r_[0-9]+$" },
+          "abstraction": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "context"],
+            "properties": { "name": { "$ref": "#/$defs/name" }, "context": { "type": "string", "minLength": 1 } }
+          },
+          "target": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "words", "attributes"],
+              "properties": {
+                "text": { "type": "string" },
+                "words": { "$ref": "#/$defs/phrases", "minItems": 1 },
+                "attributes": { "$ref": "#/$defs/phrases" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "oneOf": [{ "$ref": "#/$defs/betweenRoles" }, { "$ref": "#/$defs/betweenRelations" }] }
+    },
+    "considered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["relations", "verdict", "why"],
+        "properties": {
+          "relations": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+          "verdict": { "enum": ["connected", "not_connected"] },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" },
+    "phrases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "two": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" } },
+    "relationTarget": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "words"],
+        "properties": { "text": { "type": "string" }, "words": { "$ref": "#/$defs/phrases" } }
+      }
+    },
+    "betweenRoles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "between", "abstraction", "target"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^c_[0-9]+$" },
+        "between": { "$ref": "#/$defs/two" },
+        "abstraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "holds"],
+          "properties": { "name": { "$ref": "#/$defs/name" }, "holds": { "type": "string", "minLength": 1 } }
+        },
+        "target": { "$ref": "#/$defs/relationTarget" }
+      }
+    },
+    "betweenRelations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "relates", "abstraction", "target"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^h_[0-9]+$" },
+        "relates": { "$ref": "#/$defs/two" },
+        "abstraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "holds", "holds_over_relations"],
+          "properties": {
+            "name": { "$ref": "#/$defs/name" },
+            "holds": { "type": "string", "minLength": 1 },
+            "holds_over_relations": { "type": "string", "minLength": 1 }
+          }
+        },
+        "target": { "$ref": "#/$defs/relationTarget" }
+      }
+    }
+  }
+}
