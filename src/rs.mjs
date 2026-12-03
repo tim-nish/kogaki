@@ -17,6 +17,7 @@ import {
   holdsOf,
   nameOf,
   sourcesOf,
+  DISCARDED,
   RESTS_ON,
   SNAKE_WORD,
 } from "./rs/file.mjs";
@@ -163,6 +164,32 @@ export function candidateRecord(candidate) {
   return file;
 }
 
+// THE TOP RELATIONS OF A READING OTHER THAN THE ONE KEPT, in the order the candidates are printed, each as the file
+// keeps it under `discarded`: review information for what the file was read from, since each further top Relation is
+// a further thing the source says.
+export function discardedOf(record, kept) {
+  const why = new Map();
+  for (const row of record.considered || [])
+    if (row.verdict === "not_connected") for (const id of row.relations) if (!why.has(id)) why.set(id, row.why);
+  const words = (el) => [...new Set(el.target.flatMap((e) => e.words))];
+  const said = (c) => ({ name: nameOf(c), sentence: sentenceOf(record, c), words: words(c) });
+  return candidatesOf(record)
+    .filter((k) => k.top.id !== kept.top.id)
+    .map((k) => {
+      const { name, sentence, words: stated } = said(k.top);
+      const under = k.relations.filter((c) => c !== k.top).map(said);
+      return {
+        name,
+        depth: k.depth,
+        sentence,
+        words: stated,
+        roles: k.roles.map((r) => ({ name: nameOf(r), words: words(r) })),
+        ...(under.length ? { under } : {}),
+        ...(why.has(k.top.id) ? { why: why.get(k.top.id) } : {}),
+      };
+    });
+}
+
 // The `not_connected` rows of a reading, each as its Relations' names and its reason.
 export function unjoinedOf(record) {
   const nameOfId = new Map(record.relations.map((c) => [c.id, nameOf(c)]));
@@ -195,6 +222,8 @@ function writeCandidate(record, candidate, name) {
       ]);
   }
   const file = candidateRecord(candidate);
+  const discarded = discardedOf(record, candidate);
+  if (discarded.length) file[DISCARDED] = discarded;
   const refusals = refusalsOf(file, "the candidate");
   if (refusals.length) return stop("form", refusals);
   const [apex] = topsOf(file);
@@ -213,6 +242,7 @@ function writeCandidate(record, candidate, name) {
       ...file.sources.map((s) => `source: ${s.id} ${citeOf(s)}`),
       ...(file[RESTS_ON] ?? []).map((c) => `rests on: ${c}`),
       ...record.sources.filter((s) => !adopted.has(s.id)).map((s) => `left out: ${citeOf(s)}`),
+      ...discarded.map((d) => `discarded: ${d.name}: ${d.sentence}`),
     ],
   };
 }

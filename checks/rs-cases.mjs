@@ -281,7 +281,9 @@ ok(
 );
 
 // (d) TWO STRUCTURES ARE TWO CANDIDATES: one call, nothing written, both printed, the larger first; then each is
-// written from the kept reading with no call, holding only the Units it adopts and the considered rows within it.
+// written from the kept reading with no call, holding only the Units it adopts and the considered rows within it, and
+// under `discarded` the other candidate's top Relation: its name, depth, sentence, words, Roles, the Relations under it
+// and the reading's reason it joined no other.
 {
   const dir = join(root, "rs-candidates");
   const inDir = () => (existsSync(dir) ? readdirSync(dir).sort() : []);
@@ -331,10 +333,30 @@ ok(
     ) && !(f1.roles || []).some((x) => x.target.some((e) => e.text === "S3")),
     `(d) --apex 1 holds a source or a Target entry of the third Lesson: ${JSON.stringify(f1)}`,
   );
+  const { discarded: d1, ...f1Kept } = f1;
   ok(
-    isDeepStrictEqual(f1, fa) && f1.considered.length === 1,
-    `(d) --apex 1 is not the file written over the two Lessons alone, its one considered row: ${JSON.stringify(f1)}`,
+    isDeepStrictEqual(f1Kept, fa) && f1.considered.length === 1,
+    `(d) --apex 1 is not, but for discarded, the file written over the two Lessons alone: ${JSON.stringify(f1)}`,
   );
+  const dWhy = "No source states the costly beside the limits.";
+  ok(
+    isDeepStrictEqual(Object.keys(f1).at(-1), "discarded") &&
+      isDeepStrictEqual(d1, [
+        {
+          name: "limits",
+          depth: 1,
+          sentence: "The allowance meets the time_span.",
+          words: ["limits"],
+          roles: [
+            { name: "allowance", words: ["budget"] },
+            { name: "time_span", words: ["hours"] },
+          ],
+          why: dWhy,
+        },
+      ]),
+    `(d) --apex 1 does not keep the other top Relation under discarded, the file's last key: ${JSON.stringify(d1)}`,
+  );
+  ok(!Object.hasOwn(fa, "discarded"), "(d) a file whose reading gave one top Relation carries discarded");
   ok(
     isDeepStrictEqual(one.out.trim().split("\n"), [
       `written: ${join(dir, "costly.yaml")}`,
@@ -343,8 +365,9 @@ ok(
       `source: S1 ${cite(L1, "a")}`,
       `source: S2 ${cite(L2, "b")}`,
       `left out: ${cite(L3, "d")}`,
+      "discarded: limits: The allowance meets the time_span.",
     ]),
-    `(d) --apex 1 does not print written, apex, depth, two sources and one left out: ${one.out}`,
+    `(d) --apex 1 does not print written, apex, depth, two sources, one left out and one discarded: ${one.out}`,
   );
   const first = readFileSync(join(dir, "costly.yaml"), "utf8");
   const two = rs(["create", "--reading", stamp, "--apex", "2"], "apart", dir);
@@ -364,7 +387,46 @@ ok(
       isDeepStrictEqual(f2.considered, []),
     `(d) --apex 2 does not write one source, one Relation and no considered row: ${two.out}${two.err} ${JSON.stringify(f2)}`,
   );
+  ok(
+    isDeepStrictEqual(f2.discarded, [
+      {
+        name: "costly",
+        depth: 2,
+        sentence: "Where the verification costs too much, it goes.",
+        words: [],
+        roles: [
+          { name: "verification", words: ["check", "suite"] },
+          { name: "person", words: ["no one"] },
+          { name: "group", words: ["team"] },
+        ],
+        under: [
+          { name: "skips", sentence: "The person meets the verification.", words: ["no one runs it"] },
+          { name: "cuts", sentence: "The group meets the verification.", words: ["is dropped", "cuts"] },
+        ],
+        why: dWhy,
+      },
+    ]) && two.out.trim().split("\n").at(-1) === "discarded: costly: Where the verification costs too much, it goes.",
+    `(d) --apex 2 does not keep the first candidate, its Roles and the two Relations under it: ${JSON.stringify(f2.discarded)} ${two.out}`,
+  );
   ok(readFileSync(join(dir, "costly.yaml"), "utf8") === first, "(d) --apex 2 changed the first file");
+  // `check` reads a file carrying `discarded`, and refuses one whose entry lacks a declared key or carries another.
+  const dAt = join(dir, "costly.yaml");
+  ok(rs(["check", dAt]).status === 0, `(d) check refuses a file carrying discarded: ${rs(["check", dAt]).out}`);
+  for (const [label, mutate, names] of [
+    ["discarded-no-sentence", (f) => delete f.discarded[0].sentence, ["the `discarded` entry 1 carries no `sentence`"]],
+    ["discarded-stray-key", (f) => (f.discarded[0].note = "x"), ["the `discarded` entry 1 carries the key `note`"]],
+    ["discarded-no-list", (f) => (f.discarded = "limits"), ["`discarded` is not a list"]],
+  ]) {
+    const f = parseYaml(first, "c");
+    if (Array.isArray(f.discarded)) mutate(f);
+    const at = join(root, `${label}.yaml`);
+    writeFileSync(at, stringifyYaml(f));
+    const x = rs(["check", at]);
+    ok(
+      x.status === 1 && x.out.startsWith(`refused: ${at}`) && names.every((n) => x.out.includes(n)),
+      `(d) ${label}: check did not refuse naming the file and ${names.join(", ")}: ${x.status} ${x.out}`,
+    );
+  }
   for (const [label, args] of [
     ["a stamp no reading is kept under", ["--reading", "2000-01-01T00-00-00-000Z", "--apex", "1"]],
     ["a number no candidate has", ["--reading", stamp, "--apex", "3"]],
@@ -586,8 +648,11 @@ for (const [label, args, key] of [
       chosen.calls === 0 &&
       isDeepStrictEqual(fc.sources, [{ id: "S1", text: STATEMENT }]) &&
       isDeepStrictEqual(fc.rests_on, [cite(L1, "a")]) &&
-      isDeepStrictEqual(fc.considered, []),
-    `(j) --apex 2 does not write S1, the same rests_on and no considered row: ${chosen.out}${chosen.err} ${JSON.stringify(fc)}`,
+      isDeepStrictEqual(fc.considered, []) &&
+      Array.isArray(fc.discarded) &&
+      fc.discarded.length === 1 &&
+      Object.keys(fc).at(-1) === "discarded",
+    `(j) --apex 2 does not write S1, the same rests_on, no considered row and the other top Relation: ${chosen.out}${chosen.err} ${JSON.stringify(fc)}`,
   );
 
   const empty = join(root, "empty.txt");

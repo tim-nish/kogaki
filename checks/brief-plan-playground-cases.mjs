@@ -1436,6 +1436,28 @@ ok(
       ["ReaderPath", "Shared Roles", "RS files"].every((n) => oPartOf(qDownPage, n) === oPart(n)),
     `(q) with the read of the Units failing the page is not drawn with each cite saying why: ${qDown.status} ${qDown.stderr} ${qWhy}`,
   );
+  // (s) THE DISCARDED TOP RELATIONS: a card whose file carries `discarded` holds, under its Relations, that heading, one
+  // line and one row for each entry; a card whose file carries none holds no such heading.
+  const sEntry = { name: "limits", depth: 2, sentence: "The <allowance> meets the span.", words: ["limits", "caps"] };
+  sEntry.roles = [{ name: "allowance", words: ["budget"] }];
+  sEntry.under = [{ name: "cuts", sentence: "The group cuts.", words: ["cuts"] }];
+  sEntry.why = "No word joins them.";
+  writeFileSync(join(root, "lone.yaml"), stringifyYaml({ ...oB, rests_on: [], discarded: [sEntry] }));
+  const sRecords = new Map([["lone", readRs(join(root, "lone.yaml"), "lone.yaml")]]);
+  const sPage = renderPlanPage({ name: "001_lone", plan: qLone, top: "lone", records: sRecords, served: qNoUnits });
+  const sAt = sPage.indexOf("<h4>Discarded top Relations</h4>");
+  const sCard = sPage.slice(sAt, sPage.indexOf("</article>", sAt));
+  const sRow =
+    "limits|2|The <allowance> meets the span.|allowance “budget”|“limits” · “caps”|cuts: The group cuts. “cuts”|No word joins them.";
+  ok(
+    sAt > sPage.indexOf("<h4>Relations</h4>") &&
+      sCard.includes(`<p class="muted">${qSheet.DISCARDED_LINE}</p>`) &&
+      oHeadOf(oTables(sCard)[0] || "").join("|") === "name|depth|sentence|Roles|words|under it|why" &&
+      oRowsOf(oTables(sCard)[0] || "").every((r) => r.cells.map(oUnesc).join("|") === sRow) &&
+      oRowsOf(oTables(sCard)[0] || "").length === 1 &&
+      !qLonePage.includes("Discarded top Relations"),
+    `(s) the card does not hold the discarded top Relation under its Relations, or a card with none names them: ${sCard}`,
+  );
 }
 
 // (r) THE PAGE STANDS IN `page/` OF THE PLAN'S OWN FOLDER UNDER runs/, FOUND BY THE PLAN'S NUMBER: no folder
