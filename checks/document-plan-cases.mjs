@@ -1,8 +1,8 @@
 // The cases of checks/check-document-plan.sh (kogaki#1976), each stated in that member's `contract` in
 // checks/registry.json: (a) `create` over three RS files writes one DocumentPlan; (b) the file holds two keys alone;
 // (c) no model is called; (d) each refusal writes nothing; (e) `readDocumentPlan`; (f) the `check` verb; (g) the
-// relation list; (h) to (l) the shared Roles (kogaki#1981); (m) the plan's number and its label. The RS files are
-// written into a folder of the cases' own.
+// relation list; (h) to (l) the shared Roles (kogaki#1981); (m) the plan's number and its label; (n) the RoleTree. The
+// RS files are written into a folder of the cases' own.
 import {
   mkdtempSync,
   mkdirSync,
@@ -30,7 +30,9 @@ const ok = (cond, msg) => {
   if (!cond) fails.push(msg);
 };
 const { parseYaml, stringifyYaml } = await import(pathToFileURL(join(repo, "src/yaml.mjs")).href);
-const { readDocumentPlan } = await import(pathToFileURL(join(repo, "src/document-plan/file.mjs")).href);
+const { planInFileOrder, readDocumentPlan } = await import(
+  pathToFileURL(join(repo, "src/document-plan/file.mjs")).href
+);
 const root = mkdtempSync(join(tmpdir(), "document-plan-"));
 const rsDir = join(root, "rs");
 const plansDir = join(root, "plans");
@@ -438,6 +440,243 @@ const next = run(["create", "--label", "r", "--order", "a,c", "--connect", "c:ev
 ok(
   next.status === 0 && plans().includes("003_r"),
   `(m) a third create did not take the number after the highest standing: ${next.status} ${next.out} ${plans()}`,
+);
+
+// (n) THE ROLE TREE: `tree add`, `tree attach`, `tree detach` and `tree remove` over a fourth plan of a, b and c whose shared
+// Role `reader` holds a:r_1 and b:r_1; `tree add` under the name `reader` records where c mentions the shared Role;
+// each refusal leaves the file as it was, and the last detach and remove leave no `role_tree`.
+writeFileSync(join(rsDir, "b.yaml"), stringifyYaml(rsFile("b", "suite", "team")));
+run(["create", "--label", "t", "--order", "a,b,c", "--connect", "b:evidence:a", "--connect", "c:background:b"]);
+const tPath = join(plansDir, "004_t", "document-plan.yaml");
+const tText = () => readFileSync(tPath, "utf8");
+const tPlan = () => parseYaml(tText(), "t");
+const treeRuns = [];
+const tree = (args) => {
+  const r = run(
+    args[0] === "tree"
+      ? [args[0], args[1], "--plan", "4", ...args.slice(2)]
+      : [args[0], "--plan", "4", ...args.slice(1)],
+  );
+  treeRuns.push(r);
+  return r;
+};
+tree(["share", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"]);
+const nAdd = tree(["tree", "add", "--name", "host"]);
+ok(
+  nAdd.status === 0 &&
+    nAdd.out === "added: host\n" &&
+    isDeepStrictEqual(tPlan().role_tree, { roles: [{ name: "host", mentions: [] }] }) &&
+    isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles", "role_tree"]),
+  `(n) tree add with no mention does not write host in no text, role_tree last: ${nAdd.status} ${nAdd.out}${nAdd.err} ${tText()}`,
+);
+tree(["tree", "add", "--name", "setting", "--mention", "a:check item"]);
+const nAgain = tree([
+  "tree",
+  "add",
+  "--name",
+  "setting",
+  "--mention",
+  "b:The suite item",
+  "--mention",
+  "c:budget item",
+]);
+ok(
+  nAgain.status === 0 &&
+    nAgain.out === "added: setting\nb\tThe suite item\nc\tbudget item\n" &&
+    isDeepStrictEqual(tPlan().role_tree.roles[1], {
+      name: "setting",
+      mentions: [
+        { rs: "b", words: "The suite item" },
+        { rs: "c", words: "budget item" },
+      ],
+    }),
+  `(n) a second tree add of one name does not replace its mentions: ${nAgain.status} ${nAgain.out}${nAgain.err} ${tText()}`,
+);
+const nAttach = tree([
+  "tree",
+  "attach",
+  "--child",
+  "reader",
+  "--parent",
+  "host",
+  "--holds",
+  "The reader works inside the host.",
+]);
+const nUnder = tree([
+  "tree",
+  "attach",
+  "--child",
+  "c:r_2",
+  "--parent",
+  "reader",
+  "--holds",
+  "The hour is the reader's own.",
+]);
+ok(
+  nAttach.status === 0 &&
+    nAttach.out === "attached: reader under host\n" &&
+    nUnder.status === 0 &&
+    isDeepStrictEqual(tPlan().role_tree.attachments, [
+      { child: "reader", parent: "host", holds: "The reader works inside the host." },
+      { child: "c:r_2", parent: "reader", holds: "The hour is the reader's own." },
+    ]),
+  `(n) tree attach does not write a shared Role under a Role of the tree and an RS file's Role under the shared Role: ${nAttach.status} ${nAttach.out}${nAttach.err} ${nUnder.out}${nUnder.err} ${tText()}`,
+);
+const nCheck = run(["check", tPath]);
+ok(
+  nCheck.status === 0 && nCheck.out.includes("shared roles 1\ttree attachments 2"),
+  `(n) check does not print tree attachments 2: ${nCheck.status} ${nCheck.out}`,
+);
+const nMention = tree(["tree", "add", "--name", "reader", "--mention", "c:The budget item"]);
+ok(
+  nMention.status === 0 &&
+    nMention.out === "added: reader\nc\tThe budget item\n" &&
+    isDeepStrictEqual(tPlan().role_tree.roles[2], {
+      name: "reader",
+      mentions: [{ rs: "c", words: "The budget item" }],
+    }) &&
+    tPlan().role_tree.attachments.length === 2,
+  `(n) tree add under a shared Role's name does not record where c mentions it: ${nMention.status} ${nMention.out}${nMention.err} ${tText()}`,
+);
+const HOLDS = ["--holds", "It stands under it."];
+for (const [label, args, found] of [
+  ["a name of two words", ["tree", "add", "--name", "Host X"], "not one snake_case word"],
+  [
+    "a shared Role with no mention",
+    ["tree", "add", "--name", "reader"],
+    "reader is a shared Role and carries no mention",
+  ],
+  [
+    "a mention where the shared Role is held",
+    ["tree", "add", "--name", "reader", "--mention", "a:check item"],
+    "holds the shared Role as a:r_1",
+  ],
+  [
+    "share under the name of a Role in no text",
+    ["share", "--name", "host", "--member", "a:r_2", "--member", "b:r_2"],
+    "host is a shared Role and carries no mention",
+  ],
+  ["a mention with no colon", ["tree", "add", "--name", "x", "--mention", "check item"], "<rs>:<words>"],
+  ["a mention naming an RS outside the order", ["tree", "add", "--name", "x", "--mention", "zed:item"], "zed"],
+  ["a mention no text holds", ["tree", "add", "--name", "x", "--mention", "a:no such words"], "no such words"],
+  [
+    "a child that has a parent",
+    ["tree", "attach", "--child", "reader", "--parent", "setting", ...HOLDS],
+    "under host already",
+  ],
+  ["a Role under itself", ["tree", "attach", "--child", "host", "--parent", "host", ...HOLDS], "under itself"],
+  [
+    "an attachment closing a loop",
+    ["tree", "attach", "--child", "host", "--parent", "c:r_2", ...HOLDS],
+    "-> c:r_2 -> reader return to reader",
+  ],
+  [
+    "a member named beside its shared Role",
+    ["tree", "attach", "--child", "a:r_1", "--parent", "host", ...HOLDS],
+    "named by that name",
+  ],
+  [
+    "a node the plan does not hold",
+    ["tree", "attach", "--child", "ghost", "--parent", "host", ...HOLDS],
+    "ghost is no shared Role",
+  ],
+  [
+    "a Role its RS file does not hold",
+    ["tree", "attach", "--child", "c:r_9", "--parent", "host", ...HOLDS],
+    "c:r_9 names a Role",
+  ],
+  ["an attachment with no --holds", ["tree", "attach", "--child", "setting", "--parent", "host"], "no --holds"],
+  ["remove of a Role an attachment names", ["tree", "remove", "--name", "host"], "the attachment reader under host"],
+  ["remove of a name not held", ["tree", "remove", "--name", "x"], "no Role x"],
+  ["detach of a child no attachment holds", ["tree", "detach", "--child", "setting"], "no attachment putting setting"],
+  ["unshare of a shared Role an attachment names", ["unshare", "--name", "reader"], "the attachment reader under host"],
+  ["an act that is none of the four", ["tree", "prune", "--name", "host"], "not add, remove, attach or detach"],
+]) {
+  const before = tText();
+  const r = tree(args);
+  ok(
+    r.status === 1 && r.out.startsWith("refused: ") && r.out.includes(found) && tText() === before,
+    `(n) ${label}: did not exit 1 naming ${JSON.stringify(found)} with the file unchanged: ${r.status} ${r.out}${r.err}`,
+  );
+}
+const tj = tPlan();
+const tRead = readDocumentPlan(tPath, "t");
+ok(
+  !tRead.error && isDeepStrictEqual(tRead.plan.role_tree, tj.role_tree),
+  `(n) readDocumentPlan does not answer the RoleTree: ${JSON.stringify(tRead)}`,
+);
+const withTree = (label, mutate) => {
+  const f = structuredClone(tj);
+  mutate(f);
+  const at = join(root, `${label}.yaml`);
+  writeFileSync(at, stringifyYaml(f));
+  return readDocumentPlan(at, label);
+};
+for (const [label, mutate, found] of [
+  ["a third key", (f) => (f.role_tree.notes = ["x"]), "`notes`"],
+  [
+    "an attachment with a fourth key",
+    (f) => (f.role_tree.attachments[0].label = "part_of"),
+    "not a record of child, parent, holds",
+  ],
+  ["a sentence of two lines", (f) => (f.role_tree.attachments[0].holds = "One.\nTwo."), "each one line"],
+  ["a name held twice", (f) => f.role_tree.roles.push({ name: "host", mentions: [] }), "host is repeated"],
+  ["an empty list", (f) => (f.role_tree.attachments = []), "`attachments` is not a list holding an entry"],
+]) {
+  const r = withTree("tree-broken", mutate);
+  ok(r.error?.includes(found), `(n) the reader does not refuse ${label} naming ${found}: ${JSON.stringify(r)}`);
+}
+const nUnmention = tree(["tree", "remove", "--name", "reader"]);
+ok(
+  nUnmention.status === 0 &&
+    nUnmention.out === "removed: the mentions of the shared Role reader\n" &&
+    isDeepStrictEqual(tPlan().role_tree.roles, tj.role_tree.roles.slice(0, 2)) &&
+    isDeepStrictEqual(tPlan().role_tree.attachments, tj.role_tree.attachments),
+  `(n) tree remove under a shared Role's name does not remove its mentions alone, the attachments on it kept: ${nUnmention.status} ${nUnmention.out}${nUnmention.err} ${tText()}`,
+);
+const nShare = tree(["share", "--name", "clock", "--member", "a:r_2", "--member", "b:r_2"]);
+ok(
+  nShare.status === 0 && isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles", "role_tree"]),
+  `(n) a share after the tree does not leave role_tree last: ${nShare.status} ${nShare.out} ${Object.keys(tPlan())}`,
+);
+const nDetachs = [
+  tree(["tree", "detach", "--child", "c:r_2"]),
+  tree(["tree", "detach", "--child", "reader"]),
+  tree(["tree", "remove", "--name", "setting"]),
+  tree(["tree", "remove", "--name", "host"]),
+];
+ok(
+  isDeepStrictEqual(
+    nDetachs.map((r) => r.out),
+    ["detach: c:r_2 from reader\n", "detach: reader from host\n", "removed: setting\n", "removed: host\n"],
+  ) && isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles"]),
+  `(n) the last detach and remove do not leave the plan with no role_tree: ${nDetachs.map((r) => r.out + r.err)} ${tText()}`,
+);
+const nKept = planInFileOrder({ later: 1, role_tree: 2, order: 3 });
+ok(
+  isDeepStrictEqual(Object.keys(nKept), ["order", "role_tree", "later"]) && nKept.later === 1,
+  `(n) planInFileOrder does not carry a key it does not name, after the keys it orders: ${JSON.stringify(nKept)}`,
+);
+tree(["tree", "add", "--name", "reader", "--mention", "c:The budget item"]);
+const nHeldText = tText();
+const nHeld = tree(["unshare", "--name", "reader"]);
+const nLet = tree(["tree", "remove", "--name", "reader"]);
+ok(
+  nHeld.status === 1 &&
+    nHeld.out.includes("the shared Role reader carries mentions") &&
+    nLet.status === 0 &&
+    tText() !== nHeldText &&
+    !Object.hasOwn(tPlan(), "role_tree"),
+  `(n) unshare of a shared Role carrying mentions is not refused until tree remove takes them: ${nHeld.status} ${nHeld.out} ${nLet.status} ${nLet.out}${nLet.err}`,
+);
+const nFree = tree(["unshare", "--name", "reader"]);
+ok(
+  nFree.status === 0,
+  `(n) unshare is refused after the attachment naming reader is detached: ${nFree.status} ${nFree.out}`,
+);
+ok(
+  treeRuns.every((r) => !r.err.includes("called")),
+  `(n) a tree verb ran the model binary: ${treeRuns.map((r) => r.err).join("")}`,
 );
 
 rmSync(root, { recursive: true, force: true });

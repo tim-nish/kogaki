@@ -1090,10 +1090,10 @@ ok(
 }
 const oH2 = [...oPage.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 ok(
-  isDeepStrictEqual(oH2, ["ReaderPath", "Shared Roles", "RS files", "Units"]) &&
+  isDeepStrictEqual(oH2, ["ReaderPath", "Shared Roles", "RoleTree", "RS files", "Units"]) &&
     isDeepStrictEqual(PLAN_PARTS, oH2) &&
     !oPage.includes("Connections"),
-  `(o) the page's parts are not ReaderPath, Shared Roles, RS files, Units in order with no Connections: ${oH2}`,
+  `(o) the page's parts are not ReaderPath, Shared Roles, RoleTree, RS files, Units in order with no Connections: ${oH2}`,
 );
 const oPartOf = (page, name) => {
   const at = page.indexOf(`<h2>${name}</h2>`);

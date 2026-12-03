@@ -40,6 +40,11 @@
 #       the BriefPlanPlayground renders each connected row's why beside its higher-order relation and a "Not connected" table
 #       naming the relations, the claims read and the why, and a Brief carrying no `considered` renders neither. Its
 #       cases are checks/brief-plan-playground-considered-cases.mjs.
+
+#   (t) the part RoleTree of a DocumentPlan's page: the deepest tree drawn as a graph of short names, and two tables,
+#       the Roles in the graph and the Roles outside it, each row a Role with the Role it is attached under, the
+#       Attachment's sentence and every place the Role appears. Its cases are
+#       checks/brief-plan-playground-role-tree-cases.mjs.
 # Cases (e) and (i), the GROUNDED re-ask and the no-fit stop, went with the Waypoint Call (kogaki#1775).
 set -u
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -53,4 +58,6 @@ echo "$out"
 n=$(printf '%s\n' "$out" | sed -n 's/^check-brief-plan-playground (m): ok, \([0-9][0-9]*\) case(s)$/\1/p')
 if [ -z "$n" ] || (( n < FLOOR )); then echo "FAIL: (m) ran ${n:-no} case(s), below its case_floor of $FLOOR — cases were lost"; exit 1; fi
 if (( n > FLOOR )); then echo "FAIL: (m) ran $n case(s), above its case_floor of $FLOOR — set case_floor to $n in checks/registry.json"; exit 1; fi
+# Case (t), the part RoleTree of a DocumentPlan's page: its cases are checks/brief-plan-playground-role-tree-cases.mjs.
+node checks/brief-plan-playground-role-tree-cases.mjs || exit 1
 exit "$main"
