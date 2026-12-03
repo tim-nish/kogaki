@@ -5,7 +5,8 @@
 // is left out; (f) the engine's refusals stop `form`; (g) a refused argument or an unserved address makes no call; (h)
 // a second file of the same name ends `_2`; (i) the `check` verb; (j) `create --statement` (kogaki#1975); (k) the
 // engine's record; (l) a Statute (kogaki#1989); (m) the engine missing; (n) the model call. A stub stands in for the
-// model binary the engine's model command runs, and a file for the gateway; the engine is the one at SME_HOME.
+// model binary the engine's model command runs, and a file for the gateway; the engine is the one at SME_HOME, or
+// this repository's SME/.
 import {
   mkdtempSync,
   mkdirSync,
@@ -18,7 +19,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -35,7 +36,7 @@ const ok = (cond, msg) => {
 const { parseYaml, stringifyYaml } = await import(pathToFileURL(join(repo, "src/yaml.mjs")).href);
 const root = mkdtempSync(join(tmpdir(), "rs-"));
 const rsDir = join(root, "rs");
-const engineHome = process.env.SME_HOME || join(homedir(), ".local", "share", "sme");
+const engineHome = process.env.SME_HOME || join(repo, "SME");
 
 // THE SERVED UNITS, a file in place of the gateway.
 const L1 = "coding::lesson/costly-checks";

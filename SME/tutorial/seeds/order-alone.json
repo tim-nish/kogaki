@@ -1,0 +1,126 @@
+{
+  "texts": [
+    {
+      "id": "t_1",
+      "text": "The farmer plants seeds. Then the rain waters them."
+    }
+  ],
+  "roles": [
+    {
+      "id": "r_1",
+      "abstraction": {
+        "name": "grower",
+        "context": "A person who raises crops."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "The farmer"
+          ],
+          "attributes": []
+        }
+      ]
+    },
+    {
+      "id": "r_2",
+      "abstraction": {
+        "name": "germ",
+        "context": "A small thing from which a plant grows."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "seeds"
+          ],
+          "attributes": []
+        }
+      ]
+    },
+    {
+      "id": "r_3",
+      "abstraction": {
+        "name": "weather",
+        "context": "A natural condition that brings water."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "the rain"
+          ],
+          "attributes": []
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "c_1",
+      "between": [
+        "r_1",
+        "r_2"
+      ],
+      "abstraction": {
+        "name": "sows",
+        "holds": "{r_1} puts {r_2} in the ground."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "plants"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c_2",
+      "between": [
+        "r_3",
+        "r_2"
+      ],
+      "abstraction": {
+        "name": "feeds",
+        "holds": "{r_3} gives {r_2} what it needs."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": [
+            "waters"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h_1",
+      "relates": [
+        "c_1",
+        "c_2"
+      ],
+      "abstraction": {
+        "name": "sequence",
+        "holds": "{r_1} puts {r_2} in the ground before {r_3} gives it what it needs.",
+        "holds_over_relations": "{c_1} comes before {c_2}."
+      },
+      "target": [
+        {
+          "text": "t_1",
+          "words": []
+        }
+      ]
+    }
+  ],
+  "considered": [
+    {
+      "relations": [
+        "c_1",
+        "c_2"
+      ],
+      "verdict": "connected",
+      "why": "The second act follows the first."
+    }
+  ]
+}
