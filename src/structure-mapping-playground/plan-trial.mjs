@@ -1,13 +1,13 @@
 // structure-mapping-playground/plan-trial — a trial over a DocumentPlan (kogaki#2054): consecutive Legs written as
-// Paragraphs under several wordings of each Leg's top Relation, side by side on one page, and a model called again
+// Paragraphs under several wordings of each Leg's top Relation, each variant and run on a page of its own, and a model called again
 // only where a cell's Packet changed.
 //
 //   node src/structure-mapping-playground/plan-trial.mjs run --trial <folder> [--fit] [--dry] [--moves-dir <dir>]
-//   node src/structure-mapping-playground/plan-trial.mjs page --trial <folder>
+//   node src/structure-mapping-playground/plan-trial.mjs page --trial <folder> [--moves-dir <dir>]
 //
 // The folder holds `trial.yaml`; everything else in it is written here. The parts are plan-trial-cell.mjs, and the
 // page is plan-trial-page.mjs.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writerSettings } from "../draft/writer.mjs";
@@ -30,10 +30,10 @@ import {
   writeCell,
   writeFit,
 } from "./plan-trial-cell.mjs";
-import { trialPage } from "./plan-trial-page.mjs";
+import { PAGES_DIR, indexPage, pageName, variantPage } from "./plan-trial-page.mjs";
 
 const USAGE =
-  "usage: node src/structure-mapping-playground/plan-trial.mjs run --trial <folder> [--fit] [--dry] [--moves-dir <dir>] | page --trial <folder>";
+  "usage: node src/structure-mapping-playground/plan-trial.mjs run --trial <folder> [--fit] [--dry] [--moves-dir <dir>] | page --trial <folder> [--moves-dir <dir>]";
 
 /** @returns {never} */
 function refuse(msg) {
@@ -89,11 +89,23 @@ function planCells({ folder, trial, named, fit, refit = new Set() }) {
   return plan;
 }
 
-function writePage(folder) {
+// THE PAGES (kogaki#2056): one for each variant and run under pages/, and page.html linking them. The Move library is
+// the one named, else the one the last run used, else moves/.
+function writePage(folder, movesDir = null) {
   const got = readTrial(folder);
   if (got.error) refuse(got.error);
+  const lastPath = join(folder, LAST_RUN_FILE);
+  const last = existsSync(lastPath) ? JSON.parse(readFileSync(lastPath, "utf8")) : {};
+  const library = resolve(movesDir ?? last.moves_dir ?? "moves");
+  const given = { folder, ...got, fit: readFit(folder), library };
+  const pagesDir = join(folder, PAGES_DIR);
+  rmSync(pagesDir, { recursive: true, force: true });
+  mkdirSync(pagesDir, { recursive: true });
+  for (const variant of got.trial.variants)
+    for (let run = 1; run <= got.trial.runs; run++)
+      writeFileSync(join(pagesDir, pageName(variant.id, run)), variantPage({ ...given, variant, run }));
   const out = join(folder, PAGE_FILE);
-  writeFileSync(out, trialPage({ folder, ...got, fit: readFit(folder) }));
+  writeFileSync(out, indexPage(given));
   return out;
 }
 
@@ -143,9 +155,13 @@ function run(args) {
   }
   writeFileSync(
     join(folder, LAST_RUN_FILE),
-    JSON.stringify({ written: cells.map((c) => cellKey(c.variant.id, c.run, c.leg.id)), rewritten }, null, 2) + "\n",
+    JSON.stringify(
+      { written: cells.map((c) => cellKey(c.variant.id, c.run, c.leg.id)), rewritten, moves_dir: resolve(movesDir) },
+      null,
+      2,
+    ) + "\n",
   );
-  process.stdout.write(`page: ${writePage(folder)}\n`);
+  process.stdout.write(`page: ${writePage(folder, movesDir)}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -153,6 +169,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!["run", "page"].includes(args._cmd)) refuse(USAGE);
   if (typeof args.trial !== "string" || args.trial === "") refuse(`--trial <folder> is needed. ${USAGE}`);
   if (!existsSync(resolve(args.trial))) refuse(`${args.trial} does not exist`);
-  if (args._cmd === "page") process.stdout.write(`page: ${writePage(resolve(args.trial))}\n`);
+  if (args._cmd === "page")
+    process.stdout.write(
+      `page: ${writePage(resolve(args.trial), typeof args["moves-dir"] === "string" ? args["moves-dir"] : null)}\n`,
+    );
   else run(args);
 }

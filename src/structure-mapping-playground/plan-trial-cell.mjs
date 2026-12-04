@@ -27,7 +27,14 @@ export const TRIAL_YAML = "trial.yaml";
 export const FIT_YAML = "fit.yaml";
 export const LAST_RUN_FILE = "last-run.json";
 export const PAGE_FILE = "page.html";
-export const CELL_FILES = { packet: "packet.md", paragraph: "paragraph.md", debug: "debug.json", debugMd: "debug.md" };
+export const CELL_FILES = {
+  packet: "packet.md",
+  paragraph: "paragraph.md",
+  debug: "debug.json",
+  debugMd: "debug.md",
+  readbackPrompt: "readback-prompt.md",
+  readbackAnswer: "readback-answer.md",
+};
 export const CELL_RECORD = "cell.json";
 export const FORMER_DIR = "former";
 export const READINGS_PER_LEG = 5;
@@ -312,16 +319,27 @@ export function readBack({ settings, packet, values, leg, move }) {
     ...RB.debugRecord(move, segments, lines),
     ...(move ? {} : { move_note: "the fitting gave the Leg no Move" }),
   };
-  const notAsked = (why) => ({ record: { ...base, readback: { state: "not asked", why } }, calls: 0 });
+  const notAsked = (why) => ({
+    record: { ...base, readback: { state: "not asked", why } },
+    calls: 0,
+    prompt: null,
+    answer: null,
+  });
   if (cut.error) return notAsked(cut.error);
   if (!lines.length || lines.length !== segments.length)
     return notAsked(`the Packet's plan holds ${lines.length} part(s) and the fitting ${segments.length}`);
-  const call = callOnce({ settings, input: RB.readbackPrompt(values) });
+  const prompt = RB.readbackPrompt(values);
+  const call = callOnce({ settings, input: prompt });
+  const asked = { prompt, answer: call.stopped ? null : String(call.text) };
   const a = call.stopped ? { refusal: call.stopped } : RB.readbackAnswer(call.text);
   const refusal = a.refusal || RB.readbackRefusal(a.record, lines.length);
   if (refusal)
-    return { record: { ...base, readback: { state: "refused", refusal, answer: call.text ?? null } }, calls: 1 };
-  return { record: { ...RB.withAnswer(base, a.record), readback: { state: "answered" } }, calls: 1 };
+    return {
+      record: { ...base, readback: { state: "refused", refusal, answer: call.text ?? null } },
+      calls: 1,
+      ...asked,
+    };
+  return { record: { ...RB.withAnswer(base, a.record), readback: { state: "answered" } }, calls: 1, ...asked };
 }
 
 // WRITE A CELL: the Packet built here is the one the Writer is handed. The Packet and the Paragraph the cell held move
@@ -338,6 +356,14 @@ export function writeCell({ dir, built, settings, move, inputs, reason }) {
   const rb = readBack({ settings, packet: built.packet, values: built.values, leg: built.leg, move });
   writeFileSync(join(dir, CELL_FILES.debug), JSON.stringify(rb.record, null, 2) + "\n");
   writeFileSync(join(dir, CELL_FILES.debugMd), debugMarkdown(rb.record));
+  // The call for Readback and Sample, kept beside the Packet so the page shows it (kogaki#2056); none where it was not asked.
+  for (const [k, v] of [
+    ["readbackPrompt", rb.prompt],
+    ["readbackAnswer", rb.answer],
+  ]) {
+    rmSync(join(dir, CELL_FILES[k]), { force: true });
+    if (typeof v === "string") writeFileSync(join(dir, CELL_FILES[k]), v);
+  }
   const written = callWriter({
     settings,
     act: "section",

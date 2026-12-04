@@ -259,7 +259,7 @@ const paragraphHtml = (path, record) =>
     ? `<div class="prose">${esc(readFileSync(path, "utf8"))}</div>`
     : record.stopped
       ? `<p class="stop">stopped — ${esc(record.stopped)}</p>`
-      : none("No paragraph was written.");
+      : none(NO_PARAGRAPH);
 
 // THE CALL RECORDS (kogaki#1718): per stage, one row per Call Record, linking its files and each replay's result.
 function callRecordsSection(outDir, record) {
@@ -419,6 +419,86 @@ function packetSection(record) {
 // THE LEG'S SENSES (kogaki#1875), directly after the Move's Segments on the Brief-Leg route.
 const legSensesSectionOf = (ls) => (ls ? legSensesSection(ls.reading, ls.edges) : legSensesSection(null, []));
 
+// THE MODEL CALLS (kogaki#2056): one fold per call, its prompt and its answer; a call whose prompt was not kept says so,
+// and one with no `exit` carries no exit line.
+export const PROMPT_NOT_KEPT = "The prompt of this call was not kept.";
+export function callsSection(calls) {
+  if (!calls.length) return none("No model call was made.");
+  return calls
+    .map(
+      (c) =>
+        `<details class="part"><summary>${esc(c.stage)} call ${c.n}` +
+        (c.exit === undefined ? "" : ` <span class="meta">exit ${esc(c.exit)} · ${esc(c.at)}</span>`) +
+        "</summary>" +
+        (c.stdin === null
+          ? none(PROMPT_NOT_KEPT)
+          : `<details class="sub"><summary>prompt</summary>${pre(c.stdin)}</details>`) +
+        `<details class="sub" open><summary>answer</summary>${pre(c.stdout)}</details></details>`,
+    )
+    .join("");
+}
+
+export const NO_PARAGRAPH = "No paragraph was written.";
+export const noneHtml = none;
+
+// THE PAGE (kogaki#2056): the Playground's stylesheet and heading around the parts it is given.
+export function sheetPage({ title, heading, top, body }) {
+  return (
+    `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>${esc(title)}</title><style>${proofSheetCss()}\n${ACCENT}</style>${mermaidScript()}</head><body>` +
+    `<h1>${esc(heading)}</h1>${top}` +
+    body +
+    "</body></html>\n"
+  );
+}
+
+// THE PARTS OF ONE LEG, in the Playground's order. `idPrefix` keeps the parts' ids apart where a page holds several Legs;
+// `propositionParagraph` and `calls`, where given, stand for the ones read from the record (kogaki#2056).
+export function legParts({
+  outDir,
+  record,
+  proposition,
+  structure,
+  tables,
+  paragraphs,
+  paragraphPath,
+  moveRoute = null,
+  idPrefix = "",
+  propositionParagraph = null,
+  calls = null,
+}) {
+  const id = (x) => `${idPrefix}${x}`;
+  const propositionHtml =
+    propositionParagraph ??
+    `<p>${esc(proposition.proposition)}</p><p class="meta">cite: ${esc(proposition.cite)}</p>` +
+      paragraphHtml(paragraphPath, record);
+  const mapping =
+    tables && tables.length
+      ? tables.map((t, i) => mappingTable(structure, t, i + 1)).join("")
+      : structure
+        ? mappingTable(structure, null)
+        : none("Neither a structure nor a table was read.");
+  const structureHtml = structure ? structureSection(structure) : none("No structure was read.");
+  const callsHtml = callsSection(calls ?? readCalls(outDir, record.stages));
+  return (
+    (moveRoute
+      ? part(id("move-structure"), "Move structure", edgesStructureSection(moveRoute.moveStructure)) +
+        part(id("segments"), "Segments", edgesSegmentsSection(record, moveRoute)) +
+        part(id("leg-senses"), "The Leg's Senses", legSensesSectionOf(moveRoute.legSenses)) +
+        part(id("readback"), "Readback and Sample", readbackSection(record.readback))
+      : "") +
+    part(id("packet"), "Packet", packetSection(record)) +
+    part(id("proposition-paragraph"), "Proposition and Paragraph", propositionHtml) +
+    (moveRoute ? "" : part(id("segments"), "Segments", segmentsSection(record, paragraphs))) +
+    part(id("bindings"), "Bindings", bindingsSection(record, paragraphs)) +
+    part(id("mapping"), "Mapping", mapping) +
+    part(id("analogy"), "Analogy Mapping", analogySection(record)) +
+    part(id("structure"), "Structure", structureHtml) +
+    part(id("call-records"), "Call Records", callRecordsSection(outDir, record)) +
+    part(id("calls"), "Model calls", callsHtml)
+  );
+}
+
 export function renderShortSheet({
   outDir,
   record,
@@ -429,48 +509,13 @@ export function renderShortSheet({
   paragraphPath,
   moveRoute = null,
 }) {
-  const propositionParagraph =
-    `<p>${esc(proposition.proposition)}</p><p class="meta">cite: ${esc(proposition.cite)}</p>` +
-    paragraphHtml(paragraphPath, record);
-  const mapping =
-    tables && tables.length
-      ? tables.map((t, i) => mappingTable(structure, t, i + 1)).join("")
-      : structure
-        ? mappingTable(structure, null)
-        : none("Neither a structure nor a table was read.");
-  const structureHtml = structure ? structureSection(structure) : none("No structure was read.");
-  const calls = readCalls(outDir, record.stages);
-  const callsHtml = calls.length
-    ? calls
-        .map(
-          (c) =>
-            `<details class="part"><summary>${esc(c.stage)} call ${c.n} <span class="meta">exit ${esc(c.exit)} · ${esc(c.at)}</span></summary>` +
-            `<details class="sub"><summary>prompt</summary>${pre(c.stdin)}</details><details class="sub" open><summary>answer</summary>${pre(c.stdout)}</details></details>`,
-        )
-        .join("")
-    : none("No model call was made.");
   const stages =
     `<p class="meta">${record.stages.map((s) => `${esc(s.stage)}: ${esc(s.state)}`).join(" · ")}</p>` +
     (record.stopped ? `<p class="stop">stopped — ${esc(record.stopped)}</p>` : "");
-  return (
-    `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>Playground short Trial ${esc(record.trial)}</title><style>${proofSheetCss()}\n${ACCENT}</style>${mermaidScript()}</head><body>` +
-    `<h1>Structure-Mapping Playground — short Trial ${esc(record.trial)}</h1>${stages}` +
-    (moveRoute
-      ? part("move-structure", "Move structure", edgesStructureSection(moveRoute.moveStructure)) +
-        part("segments", "Segments", edgesSegmentsSection(record, moveRoute)) +
-        part("leg-senses", "The Leg's Senses", legSensesSectionOf(moveRoute.legSenses)) +
-        part("readback", "Readback and Sample", readbackSection(record.readback))
-      : "") +
-    part("packet", "Packet", packetSection(record)) +
-    part("proposition-paragraph", "Proposition and Paragraph", propositionParagraph) +
-    (moveRoute ? "" : part("segments", "Segments", segmentsSection(record, paragraphs))) +
-    part("bindings", "Bindings", bindingsSection(record, paragraphs)) +
-    part("mapping", "Mapping", mapping) +
-    part("analogy", "Analogy Mapping", analogySection(record)) +
-    part("structure", "Structure", structureHtml) +
-    part("call-records", "Call Records", callRecordsSection(outDir, record)) +
-    part("calls", "Model calls", callsHtml) +
-    "</body></html>\n"
-  );
+  return sheetPage({
+    title: `Playground short Trial ${record.trial}`,
+    heading: `Structure-Mapping Playground — short Trial ${record.trial}`,
+    top: stages,
+    body: legParts({ outDir, record, proposition, structure, tables, paragraphs, paragraphPath, moveRoute }),
+  });
 }
