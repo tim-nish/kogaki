@@ -790,6 +790,27 @@
       }
     },
     {
+      "id": "structure-mapping-playground-plan-trial",
+      "file": "checks/check-structure-mapping-playground-plan-trial.sh",
+      "covers": [
+        "src/structure-mapping-playground/plan-trial.mjs",
+        "src/structure-mapping-playground/plan-trial-cell.mjs",
+        "src/structure-mapping-playground/plan-trial-page.mjs"
+      ],
+      "admission": {
+        "contract": "A trial of the Structure-Mapping Playground over a DocumentPlan (kogaki#2054), driven through `node src/structure-mapping-playground/plan-trial.mjs run|page` over a copy of the tree (src/ and prompts/ copied), a plan of three RS files a, b, c, a Move library of one Move and a stand-in program answering every call, with no model call: (1) a first run of one variant over a and b prints before any call its two cells and `calls: 10 for the fitting, 4 for the cells, 14 in all`, makes ten reading calls, records both Legs in fit.yaml, then four calls for two cells; (2) each Packet's row of the top Relation holds the variant's sentence, no Packet holds \"The claims this Leg asserts\", and b's Packet holds a's Paragraph; (3) the page holds both Paragraphs in the plan's order under the variant, each with its Readback and Sample table, a count above zero and the shared words marked from the first to the last letter of a run of whole words, the Writer's text opening with a blank line; (4) a second run with nothing changed makes no call; (5) a second variant writes its two cells alone in four calls with no fitting; (6) the second Leg's sentence changed in one variant writes that cell alone in two calls, and the page shows its former Paragraph; (7) the first Leg's sentence changed writes both cells of that variant in four calls; (8) `claims_block: true` writes every cell again and every Packet holds the heading; (9) a line of prompts/draft/_packet.prompt every Packet renders, changed in the copy, writes every cell again, and a line of the block of the Base no Packet renders makes no call; (10) `runs: 2` writes run 2 alone; (11) an RS file changed after the fitting makes no reading call and the page names the Leg, and `run --fit` makes ten and writes every cell again, under the fitting or after an earlier Paragraph; (12) `run --dry` lists the cells and the calls and makes none; (13) Legs not one after another, an RS the plan does not hold, a brace naming no row, a variant id written twice and a `claims_block` neither true nor false each exit 1 with no call; (14) `page` writes the page with no call.",
+        "license": "kogaki#2054",
+        "tier": "pre-push",
+        "case_floor": 26,
+        "runtime_ms": 14500,
+        "runtime_ms_note": "MEASURED 2026-12-04 in the worktree the change was built in: three plain serial runs of the cases, 11.52, 11.57 and 11.53 s; 14500 is 26% above the slowest. No model call.",
+        "efficacy": "case: checks/structure-mapping-playground-plan-trial-cases.mjs::(8) claims_block: true did not write every cell again",
+        "efficacy_note": "MUTATION EVIDENCE (2026-12-04, applied once and restored): with `cellPacket` handing no claims whatever `claims_block` says, both cases (8) failed; restored, all 26 cases pass.",
+        "removal_signal": "the trial over a DocumentPlan is retired -- `src/structure-mapping-playground/plan-trial.mjs` is gone",
+        "removal_instrument": "probe: ! test -f src/structure-mapping-playground/plan-trial.mjs"
+      }
+    },
+    {
       "id": "structure-mapping-playground-move",
       "file": "checks/check-structure-mapping-playground-move.sh",
       "covers": [
