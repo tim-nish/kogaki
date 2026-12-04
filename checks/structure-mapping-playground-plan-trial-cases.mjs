@@ -168,7 +168,7 @@ const c = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end"
     const parts = prompt.split("\\n").filter((l) => /^\\d+\\. /.test(l)).map((l, i) => ({ part: i + 1, readback: "READBACK-" + (i + 1), sample: "SAMPLE-" + (i + 1) }));
     return say("readback", JSON.stringify({ parts }));
   }
-  return say("writer", "PARA" + n + " says that " + top.replace(/\\{[^{}]*\\}/g, " ").replace(/\\s+/g, " ").trim().toLowerCase());
+  return say("writer", "\\nPARA" + n + " says that " + top.replace(/\\{[^{}]*\\}/g, " ").replace(/\\s+/g, " ").trim().toLowerCase());
 });
 `,
 );
@@ -222,7 +222,9 @@ ok(
     first.calls.slice(0, 10).every((k) => k === "reading") &&
     first.calls.slice(10).every((k) => k !== "reading") &&
     fit.a?.move === "three_steps" &&
-    fit.b?.move === "three_steps",
+    fit.b?.move === "three_steps" &&
+    first.writes.length === 2 &&
+    /calls: 10 for the fitting, 4 for the cells, 14 in all/.test(first.stdout),
   `(1) a first run did not fit after ten calls and write two cells after four more: ${JSON.stringify(first.calls)} ${first.out}`,
 );
 
@@ -261,7 +263,7 @@ ok(
   );
   ok(
     (p.match(/longest run of words shared with a sentence of the table: [1-9]\d*/g) || []).length === 2 &&
-      p.includes("<mark>"),
+      (p.match(/ <mark>[a-z][^<]*[a-z]<\/mark>[ .]/g) || []).length === 2,
     "(3) the page does not hold a count above zero and the shared words marked for each Paragraph",
   );
 }
@@ -381,7 +383,10 @@ ok(
 );
 const refit = trialRun(trialDir, ["--fit"]);
 ok(
-  refit.status === 0 && kinds(refit.calls).reading === 10,
+  refit.status === 0 &&
+    kinds(refit.calls).reading === 10 &&
+    refit.writes.length === 8 &&
+    refit.writes.every((w) => ["the fitting", "an earlier Paragraph"].includes(w.why)),
   `(11) run --fit did not make ten reading calls: ${refit.out}`,
 );
 

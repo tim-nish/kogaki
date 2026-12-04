@@ -82,7 +82,7 @@ function cellBlock(folder, variant, run, leg, rewritten) {
     return `<div class="para"><b>${esc(leg.id)}</b><p class="none">not written</p></div>`;
   const packet = readFileSync(join(dir, CELL_FILES.packet), "utf8");
   const shared = sharedRun(
-    cell.paragraph,
+    cell.paragraph.trim(),
     packetRows(packet).map((r) => r.sentence),
   );
   const rel = `cells/${variant.id}/run-${run}/${leg.id}/${CELL_FILES.packet}`;

@@ -57,8 +57,8 @@ function parseArgs(argv) {
 // THE CELLS A RUN WRITES, in the order they are written, each with why: a cell not yet written, a cell whose Packet
 // built now is not the one its Paragraph was written from, and every later Leg of the same variant and run after one
 // of them, since its Packet carries that Paragraph. A Packet that cannot be built before an earlier cell is written
-// is not built here.
-function planCells({ folder, trial, named, fit }) {
+// is not built here. A written cell of a Leg in `refit`, which this run fits again, is written again under the fitting.
+function planCells({ folder, trial, named, fit, refit = new Set() }) {
   const plan = [];
   for (let run = 1; run <= trial.runs; run++)
     for (const variant of trial.variants) {
@@ -71,6 +71,7 @@ function planCells({ folder, trial, named, fit }) {
         let why = null;
         if (!cell || cell.paragraph === null) why = "not yet written";
         else if (earlier) why = "an earlier Paragraph";
+        else if (refit.has(leg.id)) why = "the fitting";
         else {
           const built = cellPacket({ named, variant, trial, fit, legId: leg.id, prior });
           if (built.error) refuse(built.error);
@@ -108,16 +109,13 @@ function run(args) {
     process.stdout.write(
       `the RS file of Leg ${l.id} has changed since its fitting; the fitting is kept (run --fit to fit again)\n`,
     );
-  // A Leg fitted in this run changes what its cells are written under, so every cell of it is planned after the fitting.
-  const planned = toFit.length ? null : planCells({ folder, trial, named, fit });
+  const cells = planCells({ folder, trial, named, fit, refit: new Set(toFit.map((l) => l.id)) });
   const fitCalls = toFit.length * READINGS_PER_LEG;
+  const cellCalls = cells.length * CALLS_PER_CELL;
   for (const l of toFit) process.stdout.write(`fit Leg ${l.id}: ${READINGS_PER_LEG} readings\n`);
-  if (planned)
-    for (const c of planned) process.stdout.write(`write ${cellKey(c.variant.id, c.run, c.leg.id)}: ${c.why}\n`);
-  else process.stdout.write("the cells are listed once the fitting is made\n");
-  const cellCalls = planned ? planned.length * CALLS_PER_CELL : null;
+  for (const c of cells) process.stdout.write(`write ${cellKey(c.variant.id, c.run, c.leg.id)}: ${c.why}\n`);
   process.stdout.write(
-    `calls: ${fitCalls} for the fitting${cellCalls === null ? "" : `, ${cellCalls} for the cells, ${fitCalls + cellCalls} in all`}\n`,
+    `calls: ${fitCalls} for the fitting, ${cellCalls} for the cells, ${fitCalls + cellCalls} in all\n`,
   );
   if (args.dry) return;
   const movesDir = typeof args["moves-dir"] === "string" ? args["moves-dir"] : "moves";
@@ -126,11 +124,6 @@ function run(args) {
     if (f.error) refuse(`the fitting of Leg ${leg.id} stopped: ${f.error}`);
     fit[leg.id] = f.entry;
     writeFit(folder, fit);
-  }
-  const cells = planned ?? planCells({ folder, trial, named, fit });
-  if (!planned) {
-    for (const c of cells) process.stdout.write(`write ${cellKey(c.variant.id, c.run, c.leg.id)}: ${c.why}\n`);
-    process.stdout.write(`calls: ${cells.length * CALLS_PER_CELL} for the cells\n`);
   }
   const settings = cells.length ? writerSettings() : null;
   const rewritten = [];
@@ -144,7 +137,8 @@ function run(args) {
     const built = cellPacket({ named, variant: c.variant, trial, fit, legId: c.leg.id, prior });
     if (built.error) refuse(built.error);
     const had = readCell(c.dir)?.paragraph != null;
-    writeCell({ dir: c.dir, built, settings, move: fit[c.leg.id]?.move ?? null, inputs: c.inputs, reason: c.why });
+    const inputs = cellInputs({ variant: c.variant, leg: c.leg, trial, fitEntry: fit[c.leg.id] });
+    writeCell({ dir: c.dir, built, settings, move: fit[c.leg.id]?.move ?? null, inputs, reason: c.why });
     if (had) rewritten.push(cellKey(c.variant.id, c.run, c.leg.id));
   }
   writeFileSync(
