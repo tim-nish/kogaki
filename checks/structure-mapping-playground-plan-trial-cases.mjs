@@ -1,4 +1,4 @@
-// The cases of check-structure-mapping-playground-plan-trial.sh (kogaki#2054): `plan-trial.mjs run|page` over a copy of
+// The cases of check-structure-mapping-playground-plan-trial.sh (kogaki#2054, kogaki#2056): `plan-trial.mjs run|page` over a copy of
 // the tree, a DocumentPlan of three RS files, a Move library of one Move and a stand-in program answering every call.
 // No model is called.
 import {
@@ -7,13 +7,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
   chmodSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -208,6 +209,27 @@ setTrial(trialDir, trial);
 const cell = (v, run, leg, f) => join(trialDir, "cells", v, `run-${run}`, leg, f);
 const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
 const page = () => read(join(trialDir, "page.html"));
+const pageOf = (v, run) => read(join(trialDir, "pages", `${v}-run-${run}.html`));
+// One part of a Leg on a page: from its card to the card's end.
+const partOf = (html, leg, id) => {
+  const at = html.indexOf(`<section class="card" id="${leg}-${id}">`);
+  return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at));
+};
+const escHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const PARTS = [
+  "Move structure",
+  "Segments",
+  "The Leg's Senses",
+  "Readback and Sample",
+  "Packet",
+  "Proposition and Paragraph",
+  "Bindings",
+  "Mapping",
+  "Analogy Mapping",
+  "Structure",
+  "Call Records",
+  "Model calls",
+];
 const kinds = (calls) => ({
   reading: calls.filter((k) => k === "reading").length,
   cell: calls.filter((k) => k !== "reading").length,
@@ -246,25 +268,54 @@ ok(
   "(2) the second Leg's Packet does not hold the first Leg's Paragraph",
 );
 
-// (3) The page holds both Paragraphs in the plan's order under the variant, each with its table and its count.
+// (3) The variant's page is the Playground's page once for each Leg, in the plan's order.
 {
-  const p = page();
-  const paraB = read(cell("v1", 1, "b", "paragraph.md")).trim();
-  const at = (s) => p.indexOf(s);
+  const p = pageOf("v1", 1);
+  const headings = [...p.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
   ok(
-    at('data-variant="v1"') >= 0 &&
-      at(paraA.trim().split(" ")[0]) > at('data-variant="v1"') &&
-      at(paraB.split(" ")[0]) > at(paraA.trim().split(" ")[0]),
-    `(3) the page does not hold both Paragraphs in the plan's order under v1`,
+    JSON.stringify(headings) === JSON.stringify(["Leg a", ...PARTS, "Leg b", ...PARTS]),
+    `(3) the page does not hold the twelve parts for a then b: ${JSON.stringify(headings)}`,
+  );
+  const segments = partOf(p, "a", "segments");
+  ok(
+    ["#", "Bind target", "given", "domain", "points to", "Sense", "Hypophora"].every((h) =>
+      segments.includes(`<th>${h}</th>`),
+    ) &&
+      segments.includes("a fixture Move.") &&
+      segments.includes("The Move was chosen from the reading of the Leg's Senses") &&
+      segments.includes("CentralClaim c_3: The inspector misses the skipped it never looks at."),
+    `(3) the Segments part does not hold the seven columns, the Move's description, how it was taken and the variant's sentence:\n${segments}`,
+  );
+  const readback = partOf(p, "a", "readback");
+  ok(
+    readback.includes("<th>Sample</th>") && readback.includes("SAMPLE-1") && !readback.includes("<details"),
+    `(3) the Readback and Sample table is in a fold or holds no Sample:\n${readback}`,
+  );
+  const lines = packetA.trim().split("\n");
+  const packetPart = partOf(p, "a", "packet");
+  ok(
+    packetPart.includes(escHtml(lines[0])) && packetPart.includes(escHtml(lines[lines.length - 1])),
+    "(3) the Packet part does not hold the Packet's first and last lines",
+  );
+  const prop = partOf(p, "a", "proposition-paragraph");
+  ok(
+    prop.includes("A check looks only where told, so a skipped file stays green.") &&
+      prop.includes(escHtml(paraA.trim().split(" ")[0])) &&
+      /longest run of words shared with a sentence of the table: [1-9]\d*/.test(prop) &&
+      / <mark>[a-z][^<]*[a-z]<\/mark>[ .]/.test(prop),
+    `(3) Proposition and Paragraph does not hold the RS's text, the Paragraph and the count with its words marked:\n${prop}`,
   );
   ok(
-    (p.match(/Readback and Sample/g) || []).length === 2 && (p.match(/READBACK-1/g) || []).length === 2,
-    "(3) the page does not hold a Readback and Sample table for each Paragraph",
+    partOf(p, "a", "mapping").includes("a skipped file"),
+    "(3) Mapping does not hold the words the RS file has for a Role",
   );
+  const calls = partOf(p, "a", "calls");
   ok(
-    (p.match(/longest run of words shared with a sentence of the table: [1-9]\d*/g) || []).length === 2 &&
-      (p.match(/ <mark>[a-z][^<]*[a-z]<\/mark>[ .]/g) || []).length === 2,
-    "(3) the page does not hold a count above zero and the shared words marked for each Paragraph",
+    calls.includes("paragraph_plan_name_senses") &&
+      calls.includes("# Read back the plan of one paragraph") &&
+      calls.includes(escHtml(lines[0])) &&
+      !calls.includes("The prompt of this call was not kept."),
+    "(3) Model calls does not hold a reading's prompt, the Readback's prompt and the Packet as the Writer's prompt",
   );
 }
 
@@ -284,6 +335,23 @@ ok(
     added.writes.every((w) => w.cell.startsWith("v2/")),
   `(5) a second variant did not write its two cells alone in four calls: ${added.out}`,
 );
+{
+  const index = page();
+  const [one, two] = [pageOf("v1", 1), pageOf("v2", 1)];
+  ok(
+    index.includes('<a href="pages/v1-run-1.html">variant v1, run 1</a>') &&
+      index.includes('<a href="pages/v2-run-1.html">variant v2, run 1</a>'),
+    `(5) page.html does not link both pages, naming each variant and its run:\n${index}`,
+  );
+  ok(
+    one !== "" && two !== "" && !one.includes("v2") && !two.includes("v1"),
+    "(5) a variant's page holds the other variant's id",
+  );
+  ok(
+    [index, one, two].every((h) => !/<h\d[^>]*>(The fitting|Run 1)<\/h\d>/.test(h)),
+    "(5) a page holds the heading The fitting or Run 1",
+  );
+}
 
 // (6) The sentence of the second Leg changed in one variant: two calls, and the page shows the former Paragraph.
 const formerB = read(cell("v2", 1, "b", "paragraph.md")).trim();
@@ -299,8 +367,11 @@ ok(
   `(6) a changed sentence of the second Leg did not write that cell alone in two calls: ${secondLeg.out}`,
 );
 ok(
-  formerB !== "" && page().includes("the Paragraph before the last run") && page().includes(formerB),
-  "(6) the page does not show the former Paragraph of the cell written again",
+  formerB !== "" &&
+    partOf(pageOf("v2", 1), "b", "proposition-paragraph").includes(
+      `<details class="part"><summary>the Paragraph before the last run</summary><div class="prose">${escHtml(formerB)}</div></details>`,
+    ),
+  "(6) the Leg's page does not show the former Paragraph of the cell written again in a fold",
 );
 
 // (7) The sentence of the first Leg changed in one variant: four calls, all in that variant.
@@ -378,7 +449,7 @@ const changedRs = trialRun(trialDir);
 ok(
   changedRs.status === 0 &&
     kinds(changedRs.calls).reading === 0 &&
-    page().includes("The RS file of a has changed since this fitting."),
+    pageOf("v1", 1).includes("The RS file of a has changed since its Move was chosen."),
   `(11) a changed RS file was fitted again, or the page does not name the Leg: ${changedRs.out}`,
 );
 const refit = trialRun(trialDir, ["--fit"]);
@@ -421,16 +492,39 @@ for (const [what, change, says] of refusals) {
   );
 }
 
-// (14) page --trial writes the page with no call.
+// (14) page --trial writes the pages with no call and changes no file but the pages.
+const filesOf = (dir, rel = "") =>
+  readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? filesOf(dir, join(rel, e.name)) : [[join(rel, e.name), read(join(dir, rel, e.name))]],
+  );
+const notPages = () =>
+  JSON.stringify(filesOf(trialDir).filter(([f]) => f !== "page.html" && !f.startsWith(`pages${sep}`)));
+const pageCommand = () =>
+  spawnSync(process.execPath, [COMMAND, "page", "--trial", trialDir], {
+    cwd: work,
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_JUDGE_CLI: stub, PT_LOG: log, KOGAKI_SETTINGS: join(tree, "kogaki.settings.json") },
+  });
 rmSync(join(trialDir, "page.html"), { force: true });
-const pageOnly = spawnSync(process.execPath, [COMMAND, "page", "--trial", trialDir], {
-  cwd: work,
-  encoding: "utf8",
-  env: { ...process.env, KOGAKI_JUDGE_CLI: stub, PT_LOG: log, KOGAKI_SETTINGS: join(tree, "kogaki.settings.json") },
-});
+rmSync(join(trialDir, "pages"), { recursive: true, force: true });
+const before = notPages();
+const pageOnly = pageCommand();
 ok(
-  pageOnly.status === 0 && callsLogged().length === seen && page().includes('data-variant="v2"'),
-  `(14) page did not write the page with no call: ${pageOnly.stdout}${pageOnly.stderr}`,
+  pageOnly.status === 0 &&
+    callsLogged().length === seen &&
+    page().includes("pages/v2-run-2.html") &&
+    pageOf("v2", 2).includes("<h2>Model calls</h2>") &&
+    notPages() === before,
+  `(14) page did not write the pages with no call, or changed another file: ${pageOnly.stdout}${pageOnly.stderr}`,
+);
+
+// (15) A trial folder written before the Readback's call was kept: page draws it, and Model calls says so.
+for (const [f] of filesOf(trialDir).filter(([f]) => /readback-(prompt|answer)\.md$/.test(f))) rmSync(join(trialDir, f));
+const old = pageCommand();
+const oldCalls = partOf(pageOf("v1", 1), "a", "calls");
+ok(
+  old.status === 0 && oldCalls.includes("The prompt of this call was not kept.") && oldCalls.includes("SAMPLE-1"),
+  `(15) a trial written before the Readback's call was kept was not drawn with the answer and the line: ${old.stderr}`,
 );
 
 rmSync(root, { recursive: true, force: true });
