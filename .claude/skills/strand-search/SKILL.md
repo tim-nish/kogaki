@@ -37,9 +37,9 @@ Unit you bring up is.
 
 The three reads, through the kit:
 
-    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --count
-    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --filter tag=<a tag>
-    node policy/kit/bin/consult-query.mjs --consumer kogaki --package coding --kind lesson --full <address>
+    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --count
+    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --filter tag=<a tag>
+    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --full <address>
 
 ## Start from one Unit
 
