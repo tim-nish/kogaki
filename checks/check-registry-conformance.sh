@@ -194,7 +194,7 @@ def resolve_efficacy_case(payload, opener=None):
     THE PAYLOAD IS `<path>::<label>` AND NOTHING ELSE. An earlier draft let
     the author append a prose gloss after ` — `, and this check stripped it
     before matching — which silently TRUNCATED every label that itself
-    contains ` — ` (the `consult-receipts` label does). Renaming such a
+    contains ` — `. Renaming such a
     label's tail then did NOT break the claim citing it, falsifying the one
     property this field is sold on. Human prose moved to the sibling
     `efficacy_note`, on the convention `runtime_ms_note` already sets, and
@@ -240,13 +240,8 @@ def resolve_efficacy_case(payload, opener=None):
 
 
 def entry_path(entry):
-    """Display path for an entry, under either `file` form (kogaki#724).
-
-    A `file` carrying a separator is repo-root-relative and is already the
-    path; a bare name lives under checks/. Prefixing unconditionally is what
-    produced `checks/policy/kit/checks/...` in the first run after the move —
-    a label that names no file, in a check whose whole subject is whether a
-    registry entry and a tree agree.
+    """Display path for an entry: a `file` carrying a separator is
+    repo-root-relative, and a bare name lives under checks/ (kogaki#724).
     """
     f = entry["file"]
     return f if "/" in f else f"checks/{f}"
@@ -738,9 +733,8 @@ def check_floor_decrements(entries, base_reader=None):
 def _read_base_registry():
     """The registry as of the base commit, or None when no base resolves.
 
-    The base resolution is checks/check-consult-receipts.sh's idiom, reused
-    rather than re-derived: CI supplies it, and locally we fall back to the
-    merge base with the default branch.
+    CI supplies the base in `CONSULT_BASE_SHA`; locally it is the merge base
+    with the default branch.
     """
     base = os.environ.get("CONSULT_BASE_SHA", "").strip()
     head = os.environ.get("CONSULT_HEAD_SHA", "").strip() or "HEAD"
@@ -1354,22 +1348,12 @@ checks_dir = pathlib.Path("checks")
 registry = json.loads((checks_dir / "registry.json").read_text())
 entries = registry["checks"]
 
-# THE BOTH-WAYS SCAN SPANS EVERY DIRECTORY A CHECK MAY LIVE IN (kogaki#724).
-# A `file` carrying a separator is repo-root-relative; a bare name resolves
-# under checks/. Both forms normalise to a repo-root-relative path here, so
-# the two directions below compare like with like.
-#
-# THE SECOND DIRECTORY IS NOT OPTIONAL, and that is the whole point of
-# widening rather than exempting. Scanning only checks/ would leave the kit's
-# own directory admit-by-default: a check file added there and never
-# registered would be dead code no instrument could see, which is the
-# non-member-fallback defect this check exists to refuse one level down.
-SCAN_DIRS = (pathlib.Path("checks"), pathlib.Path("policy/kit/checks"))
-
+# The both-ways scan reads checks/ alone, where every member lives (kogaki#2059).
+# A `file` carrying a separator is repo-root-relative and a bare name resolves
+# under checks/, so both sides below are repo-root-relative paths.
 registered = {entry_path(entry) for entry in entries}
-present = {f"{d.as_posix()}/{p.name}"
-           for d in SCAN_DIRS if d.is_dir()
-           for p in d.iterdir()
+present = {f"{checks_dir.as_posix()}/{p.name}"
+           for p in checks_dir.iterdir()
            if p.is_file() and p.name != "registry.json"}
 
 # A CASE FILE IS NOT A MEMBER (kogaki#1238). `<name>-cases.mjs` and
@@ -1396,22 +1380,6 @@ for name in sorted(present - registered):
     failures.append(f"FAIL unregistered check file (dead code): {name}")
 for name in sorted(registered - present):
     failures.append(f"FAIL dangling registry entry (no such file): {name}")
-
-# THE KIT'S ENTRIES ARE COMPARED BY THE KIT'S OWN CHECK, NOT HERE (kogaki#732).
-#
-# This file used to hold that comparison, and `policy/kit/install.sh` told
-# every consumer the divergence would fail "naming the id" on the strength of
-# it. The instrument was THIS repository's file: in any tree but this one the
-# fragment was a copy with a declared source and no enforcement, which is the
-# advisory form the sentence claims to have escaped. The comparison is now
-# vendored with the kit at `policy/kit/checks/check-registry-fragment.sh`, so
-# the sentence holds wherever it is read.
-#
-# IT MOVED RATHER THAN BEING COPIED. Keeping a second comparison here would be
-# an undeclared duplicate of a centrally-managed artifact — the defect
-# kogaki#724 relocated the kit to end — reproduced inside its own remedy. The
-# kit's member is registered in checks/registry.json like any other, so the
-# both-ways scan above still sees its file and this suite still runs it.
 
 # Admission-shape validation (widened under kogaki#6, story 1.2; instrument
 # grammar added under kogaki#113): an empty record passed the filename

@@ -14,23 +14,11 @@
 # records its verdict under its own key so it is never read as, or reused by,
 # a full-tool run at the same head.
 #
-# Two consumers need it — CI's registry-driven job and the review lane's
-# declared mechanism in `.claude/review-lane.json` — and until this file
-# existed they each carried their own. CI's was registry-driven; the lane's
-# was the glob `checks/check-*.sh`. Moving four checks into the kit made the
-# two disagree: CI ran 20 members and the lane ran 16, reporting green while
-# executing neither the seam gate nor the kit's own install test. The lane is
-# where a reviewer's mechanism grounding comes from, so the disagreement was
-# invisible exactly where it mattered most.
-#
-# WHY REGISTRY-DRIVEN AND NOT A WIDER GLOB. A glob over two directories fixes
-# today's split and leaves the next directory admit-by-default — the
-# enumeration whose load-bearing half is its non-member fallback. The registry
-# is already the ratified source of what the suite IS: the suite runs only
-# REGISTERED checks, and an unregistered file is dead code that
-# check-registry-conformance refuses. Reading it here means a member is
-# covered by being registered rather than by living somewhere a pattern
-# happens to reach.
+# Two consumers run the suite — CI's job and the review lane's declared
+# mechanism in `.claude/review-lane.json` — and both run it through this file,
+# so they run the same members. The registry is the source of what the suite
+# is: only registered checks run, and check-registry-conformance refuses an
+# unregistered file.
 #
 # ONCE PER HEAD SHA (kogaki#769). The suite executes at most once per clean
 # head, across sites. Before running a member, the runner looks for a recorded
@@ -270,28 +258,8 @@ fi
 # a shared contract rather than this file's to widen. Named as a follow-on,
 # not left to be discovered from a step in a graph.
 #
-# THE THIRD GRADE IS `degrade`, AND IT IS NOT A THIRD OUTCOME OF THE
-# CHECK (kogaki#1141). A kit-vendored member whose seam is MACHINE-LOCAL
-# cannot answer at all where that seam is absent, and the kit's ratified
-# shape for saying so is exit 11 with a `policy_source unavailable:` line
-# — declared in `policy/kit/` and used by every seam-touching member it
-# ships. Graded as `fail` it says the member found what it guards
-# against, which is false; graded as `pass` it says the guarded property
-# holds, which is also false and is the silent-green arm those members
-# decline by name. So the log carries the distinction the two existing
-# tokens cannot: the check DID NOT RUN, and the suite does not fail for
-# it.
-#
-# WHAT THIS IS NOT: it is not a general "non-zero exits the runner
-# tolerates" list, and 11 is not this file's number to widen. The code
-# belongs to the kit's degrade contract, so a consumer suite that reads
-# it here and a kit member that writes it there are one agreement with
-# one site on each side. A member of this repository's OWN that exits 11
-# for its own reasons is graded `degrade` too, and that is the cost of
-# keeping one number rather than two.
-#
-# AND IT IS VISIBLE RATHER THAN ABSORBED: the `degraded:` line the program prints
-# names every member that took this path, so a suite that answered
-# nothing is distinguishable from one that answered everything, and a
-# reader is never told `ok:` over a member that did not execute.
+# THE THIRD GRADE IS `degrade` (kogaki#1141): a member that exits 11 could not
+# run because a machine-local seam is absent. It is neither a pass nor a fail,
+# the suite does not fail for it, and the `degraded:` line names every such
+# member.
 exec python3 "$(dirname "$SUITE_SELF")/run-registered-checks.py" "$@"
