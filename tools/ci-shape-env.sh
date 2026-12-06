@@ -16,8 +16,7 @@
 # job provides: `node`, `npm`, `npx` and `corepack` from the `actions/setup-node`
 # step, and the base `ubuntu-latest` runner image's own shell tools --
 # enumerated here, once, as the set this repository's checks are actually
-# observed to invoke (grepped from `checks/*.sh`, `tools/*.sh` and
-# `policy/kit/checks/*.sh`), not transcribed from the runner image's full
+# observed to invoke (grepped from `checks/*.sh` and `tools/*.sh`), not transcribed from the runner image's full
 # manifest. `.github/workflows/checks.yml` cites this file by name rather than
 # repeating the list, so the two cannot drift apart silently the way the
 # hand-built symlink directory and the real job once could.

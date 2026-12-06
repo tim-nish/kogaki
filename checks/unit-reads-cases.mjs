@@ -202,8 +202,8 @@ for (const p of SOURCES) {
 }
 const runRecord = readFileSync(join(repo, "src/workflow/run-record.mjs"), "utf8");
 ok(
-  runRecord.includes('"policy/kit/bin/consult-query.mjs"'),
-  "(h) consultQuery does not run the kit's named command policy/kit/bin/consult-query.mjs",
+  runRecord.includes('".claude/gukan-client/bin/consult-query.mjs"'),
+  "(h) consultQuery does not run the client's named command .claude/gukan-client/bin/consult-query.mjs",
 );
 // The client reads `--consumer` without using it (kogaki#2058).
 ok(!runRecord.includes('"--consumer"'), '(h) src/workflow/run-record.mjs still passes "--consumer" to the client');

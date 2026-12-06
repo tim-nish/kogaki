@@ -5,6 +5,7 @@
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
 import { spawnSync, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { laneDir } from "../runs.mjs";
@@ -179,10 +180,17 @@ export function clearOpenRunPointer() {
   }
 }
 
-// A read through the kit's named command `consult-query` (kogaki#2013): `{ ok: true, lines }`, the printed output split
-// into lines. A failed run ends the process through `fail`, or with `soft` returns `{ ok: false, reason }`.
+// A read through the client's named command `consult-query` (kogaki#2013), reached through the link
+// `~/.claude/gukan-client` (kogaki#2060): `{ ok: true, lines }`, the printed output split into lines. A failed run
+// ends the process through `fail`, or with `soft` returns `{ ok: false, reason }`.
 export function consultQuery(args, { soft = false } = {}) {
-  const res = spawnSync(process.execPath, ["policy/kit/bin/consult-query.mjs", ...args], {
+  const program = join(homedir(), ".claude/gukan-client/bin/consult-query.mjs");
+  if (!existsSync(program)) {
+    const reason = `no ${program}: the link ~/.claude/gukan-client is absent; the Gukan client's install.sh makes it`;
+    if (soft) return { ok: false, reason };
+    fail(`consult-query failed: ${reason}`);
+  }
+  const res = spawnSync(process.execPath, [program, ...args], {
     cwd: REPO,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,

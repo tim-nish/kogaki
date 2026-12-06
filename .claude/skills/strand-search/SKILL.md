@@ -35,11 +35,11 @@ Unit you bring up is.
 - Do not read the whole list of a Kind with no tag named. It answers every
   Unit of that Kind, and a list over the read bound is refused with the count.
 
-The three reads, through the kit:
+The three reads, through the client:
 
-    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --count
-    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --filter tag=<a tag>
-    node policy/kit/bin/consult-query.mjs --package coding --kind lesson --full <address>
+    node ~/.claude/gukan-client/bin/consult-query.mjs --package coding --kind lesson --count
+    node ~/.claude/gukan-client/bin/consult-query.mjs --package coding --kind lesson --filter tag=<a tag>
+    node ~/.claude/gukan-client/bin/consult-query.mjs --package coding --kind lesson --full <address>
 
 ## Start from one Unit
 
