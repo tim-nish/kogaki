@@ -1,0 +1,401 @@
+// The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
+// two Sections, three Legs and two, with fixture Passage files and a stand-in program in the Writer's place, and the
+// plan's page drawn by `sheet.mjs show --plan`. Run from the repository root; no model is called.
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const fails = [];
+let cases = 0;
+const ok = (cond, msg) => {
+  cases += 1;
+  if (!cond) fails.push(msg);
+};
+const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
+const { stringifyYaml } = await load("src/yaml.mjs");
+const sheet = await load("src/brief-plan-playground/sheet.mjs");
+
+const base = mkdtempSync(join(tmpdir(), "reader-path-"));
+const STANDIN = join(base, "standin.cjs");
+const LOG = join(base, "calls.log");
+writeFileSync(
+  STANDIN,
+  `#!/usr/bin/env node
+const fs = require("fs");
+if (process.argv.includes("--version")) { console.log("stand-in 1"); process.exit(0); }
+const p = fs.readFileSync(0, "utf8");
+const n = /Write the part for statement (\\d+)/.exec(p)[1];
+fs.appendFileSync(process.env.STANDIN_LOG, n + "\\n");
+if (process.env.STANDIN_DIE === n) { console.error("the stand-in dies"); process.exit(3); }
+const said = new RegExp("^" + n + "\\\\. (.*)$", "m").exec(p)[1];
+const calls = fs.readFileSync(process.env.STANDIN_LOG, "utf8").trim().split("\\n").length;
+console.log(JSON.stringify({ result: "Prose " + n + " of call " + calls + ": " + said }));
+`,
+);
+chmodSync(STANDIN, 0o755);
+
+// THE RS FILES, in the engine's form.
+const role = (id, name, words) => ({
+  id,
+  abstraction: { name, context: `A kind of ${name}.` },
+  target: [{ text: "S1", words: [words], attributes: [] }],
+});
+const rs = (text, [w1, n1], [w2, n2], verb) => ({
+  sources: [{ id: "S1", text }],
+  roles: [role("r_1", n1, w1), role("r_2", n2, w2)],
+  relations: [
+    {
+      id: "c_1",
+      between: ["r_1", "r_2"],
+      abstraction: { name: "meets", holds: "The {r_1} meets the {r_2}." },
+      target: [{ text: "S1", words: [verb] }],
+    },
+  ],
+  considered: [],
+  rests_on: [],
+});
+const STATEMENTS = {
+  alpha: "A walker skips a file a team owns.",
+  bravo: "A check looks only where it is told.",
+  charlie: "A suite has a budget a walker set.",
+  delta: "A reader keeps a note a writer left.",
+  echo: "A page shows what the files hold.",
+};
+const RS = {
+  alpha: rs(STATEMENTS.alpha, ["walker", "traverser"], ["a file", "document"], "skips"),
+  bravo: rs("A check runs where it is told to look.", ["A check", "inspector"], ["where", "place"], "runs"),
+  charlie: rs(STATEMENTS.charlie, ["suite", "collection"], ["budget", "allowance"], "has"),
+  delta: rs(STATEMENTS.delta, ["reader", "keeper"], ["a note", "record"], "keeps"),
+};
+const PASSAGES = {
+  geography_first: "Mountains decide more than kings do.\n\nA river is a border before it is a road.",
+  oceans_protect: "Two oceans keep a country safe.\n\nNo neighbour can march across water.",
+};
+const TITLES = ["First things", "Second things"];
+const PASSAGE_OF = {
+  alpha: "geography_first",
+  bravo: "oceans_protect",
+  charlie: "geography_first",
+  delta: "oceans_protect",
+  echo: "geography_first",
+};
+const readerPath = (over = {}) => ({
+  sections: [
+    { title: TITLES[0], legs: ["alpha", "bravo", "charlie"] },
+    { title: TITLES[1], legs: ["delta", "echo"] },
+  ].map((s) => ({
+    title: s.title,
+    legs: s.legs.map((id) => ({
+      id,
+      statement: over[id]?.statement ?? STATEMENTS[id],
+      passage: over[id]?.passage ?? PASSAGE_OF[id],
+    })),
+  })),
+});
+
+// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan and ReaderPath, corpus/passages/ and rs/.
+function root(name) {
+  const r = join(base, name);
+  const folder = join(r, "plans", "001_fixture");
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(join(r, "corpus", "passages"), { recursive: true });
+  mkdirSync(join(r, "rs"), { recursive: true });
+  for (const [slug, text] of Object.entries(PASSAGES))
+    writeFileSync(
+      join(r, "corpus", "passages", `${slug}.md`),
+      `slug: ${slug}\nsection: a header\nsource: not given\n\n${text}\n`,
+    );
+  for (const [id, record] of Object.entries(RS)) writeFileSync(join(r, "rs", `${id}.yaml`), stringifyYaml(record));
+  const plan = {
+    order: ["alpha", "bravo", "charlie", "delta"],
+    connections: [
+      { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
+      { satellite: "charlie", relation: "background", nucleus: "bravo" },
+      { satellite: "delta", relation: "elaboration", nucleus: "alpha" },
+    ],
+  };
+  writeFileSync(join(folder, "document-plan.yaml"), stringifyYaml(plan));
+  writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(readerPath()));
+  return { r, folder };
+}
+
+const calls = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean) : []);
+function run(r, args, extra = {}) {
+  rmSync(LOG, { force: true });
+  const out = spawnSync(process.execPath, ["src/reader-path.mjs", ...args, "--plan", "1"], {
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_PLANS_DIR: join(r, "plans"), KOGAKI_JUDGE_CLI: STANDIN, STANDIN_LOG: LOG, ...extra },
+  });
+  return { ...out, calls: calls() };
+}
+// Every file under `dir` with its bytes and its modification time.
+function snapshot(dir) {
+  const out = {};
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out[relative(dir, p)] = `${readFileSync(p, "utf8")}@${statSync(p).mtimeMs}`;
+    }
+  };
+  if (existsSync(dir)) walk(dir);
+  return out;
+}
+const only = (snap, prefixes) =>
+  Object.fromEntries(Object.entries(snap).filter(([k]) => prefixes.some((p) => k.startsWith(p))));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const statusOf = (out) =>
+  Object.fromEntries(
+    out.stdout
+      .trim()
+      .split("\n")
+      .map((l) => /^\d+ (\w+): (.*)$/.exec(l))
+      .filter(Boolean)
+      .map((m) => [m[1], m[2]]),
+  );
+
+// ---- check: each refusal with its reason ----
+{
+  const { r, folder } = root("refusals");
+  const bad = (name, doc, reason) => {
+    writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(doc));
+    const out = run(r, ["check"]);
+    ok(out.status === 1 && out.stderr.includes(reason), `check refuses ${name} saying "${reason}": ${out.stderr}`);
+  };
+  const doc = readerPath();
+  bad(
+    "a Section with no Leg",
+    { sections: [doc.sections[0], { title: "Empty", legs: [] }] },
+    "Section 2 (Empty) has no Leg",
+  );
+  const noStatement = readerPath();
+  delete noStatement.sections[0].legs[1].statement;
+  bad("a Leg with no statement", noStatement, "Section 1, Leg 2 (bravo) has no `statement`");
+  const twice = readerPath();
+  twice.sections[1].legs[1].id = "alpha";
+  bad("an id found twice", twice, "the id alpha is found twice");
+  bad(
+    "a passage naming no file",
+    readerPath({ echo: { passage: "no_such_passage" } }),
+    "the passage no_such_passage names no file",
+  );
+  writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(readerPath()));
+  const good = run(r, ["check"]);
+  ok(
+    good.status === 0 &&
+      /First things\n {2}1 alpha\n {2}2 bravo\n {2}3 charlie\nSecond things\n {2}4 delta\n {2}5 echo/.test(good.stdout),
+    `check prints each Section with its numbered Legs: ${good.stdout}`,
+  );
+}
+
+// ---- write, packets, draft, and what a change makes to be written ----
+const { r, folder } = root("main");
+const draft = join(folder, "draft");
+const packet = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "packet.md"), "utf8");
+const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "prose.md"), "utf8");
+{
+  const out = run(r, ["write"]);
+  ok(
+    out.status === 0 && out.calls.length === 5,
+    `write on the unwritten fixture calls the stand-in five times: ${out.calls} ${out.stderr}`,
+  );
+  const ids = Object.keys(STATEMENTS);
+  ok(
+    ids.every(
+      (id) =>
+        existsSync(join(draft, "legs", id, "1", "packet.md")) &&
+        existsSync(join(draft, "legs", id, "1", "prose.md")) &&
+        existsSync(join(draft, "legs", id, "1", "call.yaml")),
+    ),
+    "write leaves a Packet, a prose file and a call file for each Leg",
+  );
+  ok(existsSync(join(draft, "draft.md")), "write leaves draft.md");
+  ok(
+    ids.every(
+      (id) =>
+        TITLES.every((t) => packet(id).includes(`## ${t}`)) &&
+        ids.every((x, i) => packet(id).includes(`${i + 1}. ${STATEMENTS[x]}`)),
+    ),
+    "every Packet holds all five Statements with their numbers and both titles",
+  );
+  ok(
+    ids.every((id) => packet(id).includes(PASSAGES[PASSAGE_OF[id]])),
+    "every Packet holds the text of its Leg's Passage",
+  );
+  ok(
+    ids.every(
+      (id) =>
+        Object.keys(PASSAGES).every((slug) => !packet(id).includes(slug)) &&
+        !/slug:|section: a header|source: not given/.test(packet(id)),
+    ),
+    "no Packet holds a Passage's slug or a header line of a Passage file",
+  );
+  ok(packet("bravo").includes(prose("alpha").trim()), "the Packet of the second Leg holds the first Leg's prose");
+  ok(
+    packet("delta").includes("The text this section already holds:\nNone.") &&
+      !packet("delta").includes(prose("alpha").trim()),
+    "the Packet of the fourth Leg holds None. and no prose of the first Section",
+  );
+  const d = readFileSync(join(draft, "draft.md"), "utf8");
+  const at = [
+    `## ${TITLES[0]}`,
+    ...["alpha", "bravo", "charlie"].map((id) => prose(id).trim()),
+    `## ${TITLES[1]}`,
+    ...["delta", "echo"].map((id) => prose(id).trim()),
+  ].map((t) => d.indexOf(t));
+  ok(
+    at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])),
+    "draft.md holds the two titles and the five prose texts in order",
+  );
+}
+{
+  const before = snapshot(draft);
+  const out = run(r, ["write"]);
+  ok(
+    out.status === 0 && out.calls.length === 0 && same(before, snapshot(draft)),
+    `a second write with nothing changed makes no call and changes no file: ${out.calls}`,
+  );
+}
+{
+  const before = snapshot(draft);
+  writeFileSync(
+    join(folder, "reader-path.yaml"),
+    stringifyYaml(readerPath({ bravo: { statement: "A check looks where it is told, and nowhere else." } })),
+  );
+  const s = statusOf(run(r, ["status"]));
+  ok(
+    s.bravo?.startsWith("to be written") && s.charlie?.startsWith("to be written"),
+    `after the second Leg's Statement changes, status names the second and third Legs to be written: ${JSON.stringify(s)}`,
+  );
+  ok(
+    s.delta === "written under an earlier ReaderPath" && s.echo === "written under an earlier ReaderPath",
+    `and the fourth and fifth written under an earlier ReaderPath: ${JSON.stringify(s)}`,
+  );
+
+  // THE PAGE, drawn while Legs are to be written and others written under an earlier ReaderPath.
+  rmSync(LOG, { force: true });
+  const show = spawnSync(process.execPath, ["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"], {
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_PLANS_DIR: join(r, "plans"), KOGAKI_JUDGE_CLI: STANDIN, STANDIN_LOG: LOG },
+  });
+  const page = show.status === 0 ? readFileSync(new URL(show.stdout.trim()), "utf8") : "";
+  ok(show.status === 0 && calls().length === 0, `show draws the page and makes no call: ${show.stderr}`);
+  const t0 = page.indexOf(`>${TITLES[0]}</h3>`);
+  ok(t0 >= 0 && page.indexOf(`>${TITLES[1]}</h3>`) > t0, "the page holds the two titles in order");
+  for (const h of ["Statement", "Passage", "Packet", "Prose"])
+    ok(page.split(`<h4>${h}</h4>`).length - 1 === 5, `the page carries the heading ${h} on each of the five Legs`);
+  const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  ok(
+    ["alpha", "charlie", "delta", "echo"].every(
+      (id) => page.includes(STATEMENTS[id]) || page.includes(esc(STATEMENTS[id])),
+    ) && page.includes("A check looks where it is told, and nowhere else."),
+    "the page holds each Leg's Statement",
+  );
+  ok(
+    Object.values(PASSAGES).every((t) => page.includes(esc(t))),
+    "the page holds the Passages' text",
+  );
+  ok(page.includes(esc(packet("alpha").split("\n")[0])), "the page holds the Packet's first line");
+  ok(
+    Object.keys(STATEMENTS).every((id) => page.includes(esc(prose(id)))),
+    "the page holds each Leg's prose",
+  );
+  ok(
+    page.includes(esc(sheet.EARLIER_LINE)) && page.includes(esc(sheet.toBeWrittenLine("its Statement changed"))),
+    "the page marks a Leg to be written and a Leg written under an earlier ReaderPath",
+  );
+  ok(
+    page.split(esc(sheet.OTHER_WORDING_LINE)).length - 1 === 1,
+    "the page carries the line about another wording for the one Leg whose RS file was read from other text",
+  );
+  ok(page.includes(esc(sheet.NO_RS_LINE)), "the page draws a Leg with no RS file");
+
+  const out = run(r, ["write"]);
+  ok(
+    out.status === 0 && same(out.calls, ["2", "3"]),
+    `write after the Statement change calls the stand-in twice: ${out.calls}`,
+  );
+  const after = snapshot(draft);
+  const keep = ["legs/alpha/", "legs/delta/", "legs/echo/"];
+  ok(
+    same(only(before, keep), only(after, keep)),
+    "the first Leg's files and the second Section's files are unchanged, byte for byte",
+  );
+}
+{
+  writeFileSync(
+    join(folder, "reader-path.yaml"),
+    stringifyYaml(
+      readerPath({
+        bravo: { statement: "A check looks where it is told, and nowhere else.", passage: "geography_first" },
+      }),
+    ),
+  );
+  const out = run(r, ["write"]);
+  ok(
+    out.status === 0 && same(out.calls, ["2", "3"]),
+    `after the second Leg's passage alone changes, the same two Legs are written again: ${out.calls}`,
+  );
+}
+{
+  const out = run(r, ["write", "--leg", "delta"]);
+  ok(
+    out.status === 0 &&
+      same(out.calls, ["4"]) &&
+      existsSync(join(draft, "legs", "delta", "1", "prose.md")) &&
+      existsSync(join(draft, "legs", "delta", "2", "prose.md")),
+    `write --leg on a written Leg calls the stand-in once and keeps the earlier writing: ${out.calls}`,
+  );
+  ok(/delta: 2/.test(readFileSync(join(draft, "state.yaml"), "utf8")), "the new writing is the chosen one");
+  ok(
+    statusOf(run(r, ["status"])).echo?.startsWith("to be written"),
+    "status then names the Leg after it to be written",
+  );
+}
+{
+  run(r, ["write"]);
+  const out = run(r, ["choose", "--leg", "delta", "--writing", "1"]);
+  ok(out.status === 0 && out.calls.length === 0, `choose makes no call: ${out.stderr}`);
+  ok(
+    statusOf(run(r, ["status"])).echo?.startsWith("to be written"),
+    "status then names the later Legs of that Section to be written",
+  );
+}
+{
+  const { r: r2, folder: f2 } = root("dies");
+  const out = run(r2, ["write"], { STANDIN_DIE: "2" });
+  const d2 = join(f2, "draft", "legs");
+  ok(
+    out.status !== 0 && out.stderr.includes("Leg 2 bravo"),
+    `with a stand-in that dies at the second Leg the command ends non-zero naming it: ${out.stderr}`,
+  );
+  ok(
+    existsSync(join(d2, "alpha", "1", "prose.md")) &&
+      !existsSync(join(d2, "bravo")) &&
+      !existsSync(join(d2, "charlie")),
+    "the first Leg's prose is kept and its Section stops",
+  );
+  ok(
+    existsSync(join(d2, "delta", "1", "prose.md")) && existsSync(join(d2, "echo", "1", "prose.md")),
+    "the second Section is written",
+  );
+}
+
+rmSync(base, { recursive: true, force: true });
+if (fails.length) {
+  for (const f of fails) console.log(`FAIL: ${f}`);
+  process.exit(1);
+}
+console.log(`reader-path: ${cases} case(s) pass`);

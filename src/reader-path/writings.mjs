@@ -1,0 +1,143 @@
+// reader-path/writings — the writings of a ReaderPath's Legs under `draft/` in the plan's folder (kogaki#2064): the
+// Packet each writing was built from, the prose it got back, the hashes of its inputs, which writing of each Leg is
+// chosen, and whether a Leg is to be written. Everything here is read from the files each time; no model call is made.
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { promptFileSource, renderPromptFile } from "../prompt-file.mjs";
+import { parseYaml, stringifyYaml } from "../yaml.mjs";
+import { passagePath, passageText, rootOf } from "./file.mjs";
+
+export const WRITER_PROMPT = "reader-path/write-leg";
+export const DRAFT_DIR = "draft";
+export const NO_PROSE = "None.";
+export const WRITTEN = "written";
+export const TO_BE_WRITTEN = "to be written";
+export const EARLIER = "written under an earlier ReaderPath";
+// THE INPUTS A WRITING IS BUILT FROM, by the key `call.yaml` holds each hash under, and the reason a change in it gives.
+export const INPUTS = [
+  ["statement", "its Statement changed"],
+  ["passage", "its Passage's text changed"],
+  ["prompt", "the prompt file changed"],
+  ["section_prose", "the prose before it in its Section changed"],
+];
+export const NOT_CHOSEN = "no writing is chosen";
+export const BEFORE_IT = "a Leg before it in its Section is to be written";
+
+const sha = (text) => createHash("sha256").update(text).digest("hex");
+export const draftDir = (folder) => join(folder, DRAFT_DIR);
+export const legDir = (folder, id) => join(draftDir(folder), "legs", id);
+export const writingDir = (folder, id, k) => join(legDir(folder, id), String(k));
+
+// The writing numbers a Leg has, lowest first.
+export function writingsOf(folder, id) {
+  const dir = legDir(folder, id);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((n) => /^[1-9]\d*$/.test(n) && existsSync(join(dir, n, "prose.md")))
+    .map(Number)
+    .sort((a, b) => a - b);
+}
+
+// Which writing of each Leg is chosen, read from `state.yaml`.
+export function readChosen(folder) {
+  const path = join(draftDir(folder), "state.yaml");
+  if (!existsSync(path)) return {};
+  const doc = parseYaml(readFileSync(path, "utf8"), "state.yaml");
+  return Object.fromEntries(Object.entries(doc?.chosen ?? {}).map(([id, k]) => [id, Number(k)]));
+}
+
+export const stateText = (chosen) => stringifyYaml({ chosen });
+
+// A writing's prose, whole as the Writer gave it.
+export const proseOf = (folder, id, k) => readFileSync(join(writingDir(folder, id, k), "prose.md"), "utf8");
+
+// THE STATEMENTS PART OF EVERY PACKET: each Section's title, then its Statements numbered through the whole file.
+export function statementsText(rp) {
+  return rp.sections
+    .map((s) => [`## ${s.title}`, ...s.legs.map((l) => `${l.number}. ${l.statement}`)].join("\n"))
+    .join("\n\n");
+}
+
+// The chosen prose of the Legs before `leg` in its Section, in order, or NO_PROSE.
+export function sectionProse(rp, folder, chosen, leg) {
+  const before = rp.sections[leg.section].legs.filter((l) => l.number < leg.number);
+  const texts = before.filter((l) => chosen[l.id]).map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
+  return texts.length ? texts.join("\n\n") : NO_PROSE;
+}
+
+// THE PACKET OF ONE WRITING OF `leg` and the hashes of what it was built from.
+export function packetOf(rp, folder, chosen, leg) {
+  const passage = passageText(passagePath(rootOf(folder), leg.passage));
+  const statements = statementsText(rp);
+  const prose = sectionProse(rp, folder, chosen, leg);
+  const packet = renderPromptFile(WRITER_PROMPT, {
+    number: leg.number,
+    passage,
+    statements,
+    section_prose: prose,
+  });
+  const hashes = {
+    statement: sha(leg.statement),
+    passage: sha(passage),
+    prompt: sha(promptFileSource(WRITER_PROMPT)),
+    section_prose: sha(prose),
+    reader_path: sha(statements),
+  };
+  return { packet, hashes };
+}
+
+// The hashes a writing was built from, as its `call.yaml` holds them.
+export function callOf(folder, id, k) {
+  const path = join(writingDir(folder, id, k), "call.yaml");
+  return parseYaml(readFileSync(path, "utf8"), "call.yaml");
+}
+
+// THE STATE OF EVERY LEG, in the ReaderPath's order: `{ leg, state, reason, chosen, writings }`. A Leg is to be
+// written where it has no chosen writing or that writing was built from other inputs; every Leg after it in its
+// Section is to be written with it. A Leg whose own inputs stand while the Statements part changed is written under an
+// earlier ReaderPath.
+export function legStates(rp, folder) {
+  const chosen = readChosen(folder);
+  const statements = sha(statementsText(rp));
+  const out = [];
+  for (const s of rp.sections) {
+    let cascade = false;
+    for (const leg of s.legs) {
+      const writings = writingsOf(folder, leg.id);
+      const k = writings.includes(chosen[leg.id]) ? chosen[leg.id] : null;
+      const at = { leg, chosen: k, writings };
+      if (cascade) {
+        out.push({ ...at, state: TO_BE_WRITTEN, reason: BEFORE_IT });
+        continue;
+      }
+      if (k === null) {
+        out.push({ ...at, state: TO_BE_WRITTEN, reason: NOT_CHOSEN });
+        cascade = true;
+        continue;
+      }
+      const was = callOf(folder, leg.id, k).hashes || {};
+      const now = packetOf(rp, folder, chosen, leg).hashes;
+      const changed = INPUTS.find(([key]) => was[key] !== now[key]);
+      if (changed) {
+        out.push({ ...at, state: TO_BE_WRITTEN, reason: changed[1] });
+        cascade = true;
+      } else out.push({ ...at, state: was.reader_path === statements ? WRITTEN : EARLIER, reason: null });
+    }
+  }
+  return out;
+}
+
+// THE DRAFT: each Section's title, then the chosen prose of its Legs in order.
+export function draftText(rp, folder) {
+  const chosen = readChosen(folder);
+  return rp.sections
+    .map((s) => {
+      const prose = s.legs
+        .filter((l) => writingsOf(folder, l.id).includes(chosen[l.id]))
+        .map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
+      return [`## ${s.title}`, ...prose].join("\n\n");
+    })
+    .join("\n\n")
+    .concat("\n");
+}
