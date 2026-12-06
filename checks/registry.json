@@ -928,6 +928,23 @@
       }
     },
     {
+      "id": "passage-source-text",
+      "file": "checks/check-passage-source-text.sh",
+      "covers": ["src/passage-source-text.mjs", "checks/passage-source-text-cases.mjs", "checks/fixtures/passage-source-text/"],
+      "admission": {
+        "contract": "The command that writes the Passage files into one source-text file for the Move Package (kogaki#2066): `node src/passage-source-text.mjs --out <file> [--from <folder>]`. Its cases in `checks/passage-source-text-cases.mjs`, over a fixture folder of three Passage files and an `INDEX.md` written for the fixture: the written file holds three marker lines `<!-- passage <number> | <slug> | <section> -->` in the order of the numbers; the lines between a marker line and the next, without the blank line at each end, are the fixture file's text lines byte for byte; the expression `<!-- passage (\\d+) \\|` matches the three marker lines and no other line; the printed block parses as JSON and holds `dir`, `files` and `markers` and no other key; a second run writes the same bytes; and each of six refusals (a slug of `INDEX.md` with no file, a header with no `section:` line, a `slug:` that differs from the file's name, a section holding `|`, a text line the marker expression matches, an `--out` inside the repository that git does not ignore) ends non-zero with its reason and leaves no file at `--out`. No case calls a model.",
+        "license": "kogaki#2066",
+        "tier": "pre-push",
+        "case_floor": 39,
+        "runtime_ms": 600,
+        "runtime_ms_note": "MEASURED 2026-12-07 in the kogaki#2066 worktree: three plain serial runs of the member, 0.37, 0.36 and 0.36 s; 600 is 62% above the slowest. No model call and no gateway call.",
+        "efficacy": "case: checks/passage-source-text-cases.mjs::a text line the marker expression matches",
+        "efficacy_note": "mutation-verified at kogaki#2066: making src/passage-source-text.mjs skip its refusal of a text line the marker expression matches failed the three cases of that refusal (the run exits 0, gives no reason, and leaves a file at --out).",
+        "removal_signal": "a ruling retires the Move Package's source text as one Markdown file with marker lines, or the command that writes it",
+        "removal_instrument": "probe: ! test -f src/passage-source-text.mjs"
+      }
+    },
+    {
       "id": "record-schemas",
       "file": "checks/check-record-schemas.sh",
       "covers": ["schema/", "src/record-schema.mjs", "src/record-schema/"],
