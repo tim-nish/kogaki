@@ -40,7 +40,9 @@ const n = /Write the part for statement (\\d+)/.exec(p)[1];
 fs.appendFileSync(process.env.STANDIN_LOG, n + "\\n");
 if (process.env.STANDIN_DIE === n) { console.error("the stand-in dies"); process.exit(3); }
 const said = new RegExp("^" + n + "\\\\. (.*)$", "m").exec(p)[1];
-const calls = fs.readFileSync(process.env.STANDIN_LOG, "utf8").trim().split("\\n").length;
+// Counted over every run, never reset, so two writings of one Leg never give the same prose.
+fs.appendFileSync(process.env.STANDIN_LOG + ".all", n + "\\n");
+const calls = fs.readFileSync(process.env.STANDIN_LOG + ".all", "utf8").trim().split("\\n").length;
 console.log(JSON.stringify({ result: "Prose " + n + " of call " + calls + ": " + said }));
 `,
 );
