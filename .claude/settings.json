@@ -33,15 +33,6 @@
         ]
       },
       {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/policy/kit/bin/require-term-receipt.mjs\""
-          }
-        ]
-      },
-      {
         "matcher": "mcp__tsurezure__mondo_.*",
         "hooks": [
           {
@@ -65,6 +56,15 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/policy/kit/bin/gate-mondo-question.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/policy/kit/bin/require-glossary-receipt.mjs\""
           }
         ]
       }
@@ -153,7 +153,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/policy/kit/bin/list-terms-on-start.mjs\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/policy/kit/bin/list-glossary-on-start.mjs\""
           }
         ]
       }
