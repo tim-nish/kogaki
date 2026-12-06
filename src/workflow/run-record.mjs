@@ -182,7 +182,7 @@ export function clearOpenRunPointer() {
 // A read through the kit's named command `consult-query` (kogaki#2013): `{ ok: true, lines }`, the printed output split
 // into lines. A failed run ends the process through `fail`, or with `soft` returns `{ ok: false, reason }`.
 export function consultQuery(args, { soft = false } = {}) {
-  const res = spawnSync(process.execPath, ["policy/kit/bin/consult-query.mjs", "--consumer", "kogaki", ...args], {
+  const res = spawnSync(process.execPath, ["policy/kit/bin/consult-query.mjs", ...args], {
     cwd: REPO,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,

@@ -200,10 +200,13 @@ for (const p of SOURCES) {
     `(h) ${p} still names element_survey or the transport gateway-query.mjs`,
   );
 }
+const runRecord = readFileSync(join(repo, "src/workflow/run-record.mjs"), "utf8");
 ok(
-  readFileSync(join(repo, "src/workflow/run-record.mjs"), "utf8").includes('"policy/kit/bin/consult-query.mjs"'),
+  runRecord.includes('"policy/kit/bin/consult-query.mjs"'),
   "(h) consultQuery does not run the kit's named command policy/kit/bin/consult-query.mjs",
 );
+// The client reads `--consumer` without using it (kogaki#2058).
+ok(!runRecord.includes('"--consumer"'), '(h) src/workflow/run-record.mjs still passes "--consumer" to the client');
 
 if (fails.length) {
   for (const f of fails) console.log(`FAIL: ${f}`);
