@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "note": [
+    "THE WRITER OF A READERPATH (kogaki#2064): `node src/reader-path.mjs write` hands each Leg's Packet, as the whole",
+    "stdin and with no tool, to the model named here, one call for each writing. `call_limit_s` bounds one call.",
+    "`KOGAKI_JUDGE_CLI` replaces the resolved binary FOR FIXTURES ONLY."
+  ],
+  "writer": {
+    "model": "claude-fable-5-2",
+    "call_limit_s": 900
+  }
+}
