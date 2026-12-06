@@ -26,8 +26,8 @@ node_modules/
 reports/
 
 # The SHAPE READ (specs/spec-client-kit/SPEC.md §3.3, kogaki#325) — the second
-# member of exactly that class, and installed by policy/kit/install.sh step 4d
-# into every kit consumer. Repo-VISIBLE so every session and the owner read it
+# member of exactly that class, and written by an earlier install of the Gukan
+# client into every consumer. Repo-VISIBLE so every session and the owner read it
 # where they work; NOT committed, because it derives from hub owner-realm
 # material and this repository is public — committing it would be a
 # declassification act the spec grants no grounds for.
@@ -167,8 +167,8 @@ policy/shape.md
 # every clone).
 #
 # It fails on a distinction it did not have to make. That file is an INSTALL
-# OUTPUT — `policy/kit/install.sh` step 4c writes it from
-# `policy/kit/skills/consult-first.md` on every run — so tracking it made this
+# OUTPUT — the Gukan client's `install.sh` step 4c links it to
+# `~/.claude/gukan-client/skills/consult-first.md` on every run — so tracking it made this
 # repository hold an undeclared duplicate of a centrally-managed artifact, and
 # the served position admits only a load of the centre's artifact or a declared
 # fork carrying a version and a reason. The other four skills here are
@@ -314,16 +314,6 @@ corpus/
 # (tim-nish/claude-toolkit#1490), written by the session because a worker
 # cannot write .claude/.
 !.claude/issue-sync.json
-
-# THE INSTALLED CLIENT COPY (kogaki#1346). `policy/kit/` moved to its own
-# private repository, and this tree is now one of its installed consumers:
-# the copy is written by that repository's `install.sh --repo <this tree>
-# --consumer kogaki`, locally and in CI's `checks` job, and is never committed
-# -- a tracked copy would be an undeclared duplicate of the source, the same
-# ground the consult-first skill's line above stands on. Its stamp
-# (`policy/kit/.kit-version`) is ignored with it, so provenance is per
-# install rather than per clone.
-policy/kit/
 
 # The /mondo skill's installed copy (gukan-client#45), derived like consult-first.
 .claude/skills/mondo/SKILL.md

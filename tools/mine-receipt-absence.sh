@@ -34,7 +34,7 @@
 # tool could not run in another
 # kit-installing consumer, and a copy inside the kit would be a component whose
 # input does not exist at the other end. Story 1.40's proposer reads only the
-# hub's receipt grammar and is sited in `policy/kit/bin/` for the same reason
+# hub's receipt grammar and is sited in the Gukan client's `bin/` for the same reason
 # read the other way.
 #
 # PROPOSAL-ONLY. This writes to `policy/consultation-map.md` never, under any

@@ -9,7 +9,7 @@ consumer: kogaki
 packages: [coding]
 common_words: []
 consult_text_max: 600
-receipt_exempt: [policy/kit/, .claude/]
+receipt_exempt: [.claude/]
 threads:
   articles: writing, drafts, articles, publishing, Dev.to, Zenn, translation, projection
   claude-code-ops: hooks, checks, workers, Issues, review, sessions
