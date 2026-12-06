@@ -1,7 +1,7 @@
 {{!-- The Packet of one writing of a ReaderPath's Leg, built by src/reader-path.mjs (kogaki#2064). --}}
 Read the passage below. Then write, in English, the next part of an article.
 
-The article is built from the numbered statements below, in that order, under the section titles shown. Write the part for statement {{number}} and stop there. Write as many paragraphs as you need, at whatever length feels right, with rhetoric as refined as that of the passage. Your reply is the new paragraphs and nothing else.
+The article is built from the numbered statements below, in that order, under the section titles shown. Write the part for statement {{number}} and stop there. Write as many paragraphs as you need, at whatever length feels right. Give the part the rhetoric of the passage, from the way the passage opens to the way it turns. Your reply is the new paragraphs and nothing else.
 
 The passage:
 {{passage}}
