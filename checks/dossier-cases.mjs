@@ -1,4 +1,4 @@
-// The cases of checks/check-dossier.sh (kogaki#2072): the page `sheet.mjs show --plan` draws for a plan that has a
+// The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076): the page `sheet.mjs show --plan` draws for a plan that has a
 // ReaderPath, over a scratch plan this file writes of two Sections and three Legs, the first Leg's RS file citing two
 // Units, the second's none and the third's one whose text the fixture withholds, the first Leg written twice by a
 // stand-in program in the Writer's place. Run from the repository root; no model is called.
@@ -25,6 +25,7 @@ const ok = (cond, msg) => {
 };
 const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
 const { stringifyYaml } = await load("src/yaml.mjs");
+const { readChosen, stateText } = await load("src/reader-path/writings.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "dossier-"));
 const STANDIN = join(base, "standin.cjs");
@@ -174,17 +175,20 @@ try {
   const nav = between(page, '<details class="page-nav">', "</details>");
   const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   ok(
-    JSON.stringify(hrefs) === JSON.stringify(["top", "readerpath", "shared-roles", "roletree", "legs", "units"]),
-    `the control's links are the top and the five parts in order: ${hrefs.join(", ")}`,
+    JSON.stringify(hrefs) ===
+      JSON.stringify(["top", "readerpath", "shared-roles", "roletree", "legs", "draft", "units"]),
+    `the control's links are the top and the six parts in order: ${hrefs.join(", ")}`,
   );
   ok(
     hrefs.every((h) => page.includes(`id="${h}"`)),
     "each anchor the control names is on the page",
   );
-  const parts = ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Units"].map((h) => page.indexOf(`<h2>${h}</h2>`));
+  const parts = ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"].map((h) =>
+    page.indexOf(`<h2>${h}</h2>`),
+  );
   ok(
     parts.every((at, i) => at >= 0 && (i === 0 || at > parts[i - 1])),
-    "the five parts stand under their headings in their order",
+    "the six parts stand under their headings in their order",
   );
 
   // 3. No writing count.
@@ -203,6 +207,18 @@ try {
   // 4. One copy control on the ReaderPath table, copying the Statements as the Packet lists them.
   const readerPathPart = between(page, '<section class="card" id="readerpath">', "</section>");
   ok(readerPathPart.split('class="copy"').length - 1 === 1, "the ReaderPath part holds exactly one copy control");
+  ok(
+    /<div class="copy-line"><button type="button" class="copy" [^>]*>[^<]*<\/button><\/div><table>/.test(
+      readerPathPart,
+    ),
+    "the copy control stands in a block of its own directly before the ReaderPath table",
+  );
+  const style = between(page, "<style>", "</style>");
+  ok(
+    [...style.matchAll(/\.copy\{([^}]*)\}/g)].length > 0 &&
+      [...style.matchAll(/\.copy\{([^}]*)\}/g)].every((m) => !m[1].includes("float")),
+    "the stylesheet's rule for the copy control holds no float",
+  );
   ok(page.split('class="copy"').length - 1 === 1, "the page holds no other copy control");
   const copied = unesc(/class="copy" data-copy="([^"]*)"/.exec(readerPathPart)?.[1] ?? "");
   const packet = readFileSync(join(alphaDir, chosen, "packet.md"), "utf8");
@@ -259,6 +275,92 @@ try {
     `a Unit whose text the fixture withholds is labelled from the local name: ${labelsIn(rowOf("charlie")).map((m) => m[3])}`,
   );
   ok(!/unit-\d+"/.test(page) && !/>\s*Unit \d+/.test(page), "the page gives a Unit no number");
+
+  // 6. Links readable on the dark page (kogaki#2076).
+  ok(/(^|\})a\{color:#8ab4f8\}/.test(style), "the stylesheet gives a link the colour #8ab4f8");
+  ok(/(^|\})a:visited\{color:#c4a7f5\}/.test(style), "the stylesheet gives a visited link the colour #c4a7f5");
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const navBg = /\.page-nav\{[^}]*background:(#[0-9a-f]{6})/.exec(style)?.[1] ?? "none";
+  for (const colour of ["#8ab4f8", "#c4a7f5"])
+    for (const bg of ["#1a1a18", navBg])
+      ok(
+        bg !== "none" && contrast(colour, bg) > 7,
+        `${colour} stands above 7 to 1 against ${bg}: ${bg === "none" ? "no background" : contrast(colour, bg).toFixed(2)}`,
+      );
+  ok(/\.mermaid a[^{]*\{color:inherit\}/.test(style), "a link inside the graph inherits its colour");
+
+  // 7. The Draft part: each Section's title once, the chosen prose of its Legs in order, each led by its Leg's number.
+  ok(
+    page.split('<section class="card" id="draft">').length - 1 === 1,
+    "the page holds exactly one part headed Draft, anchored",
+  );
+  ok(page.split("<h2>Draft</h2>").length - 1 === 1, "exactly one part is headed Draft");
+  const draftOf = (html) => between(html, '<section class="card" id="draft">', "</section>");
+  const draftPart = draftOf(page);
+  const proseAt = (id) => {
+    const k = readChosen(folder)[id];
+    return readFileSync(join(folder, "draft", "legs", id, String(k), "prose.md"), "utf8");
+  };
+  const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const legMark = (n, id) => `<a class="leg-mark" href="#leg-${id}">${n}</a>`;
+  const expected = (legs) =>
+    [
+      `<h3 class="section-title">${TITLES[0]}</h3>`,
+      ...legs
+        .filter(([, id]) => id !== "charlie")
+        .map(([n, id]) => legMark(n, id) + `<div class="unit-text">${esc(proseAt(id))}</div>`),
+      `<h3 class="section-title">${TITLES[1]}</h3>`,
+      ...legs
+        .filter(([, id]) => id === "charlie")
+        .map(([n, id]) => legMark(n, id) + `<div class="unit-text">${esc(proseAt(id))}</div>`),
+    ].join("");
+  const all = [
+    [1, "alpha"],
+    [2, "bravo"],
+    [3, "charlie"],
+  ];
+  ok(
+    draftPart === `<section class="card" id="draft"><h2>Draft</h2>${expected(all)}`,
+    `the Draft part holds each title once and under it the chosen prose of its Legs, each led by its Leg's number:\n${draftPart}`,
+  );
+  for (const t of TITLES) ok(draftPart.split(esc(t)).length - 1 === 1, `the Draft part holds the title ${t} once`);
+  const other = writings.find((k) => k !== chosen);
+  const otherProse = other ? readFileSync(join(alphaDir, other, "prose.md"), "utf8").trim() : "no other writing";
+  ok(
+    draftPart.includes(esc(prose)) && !draftPart.includes(esc(otherProse)),
+    "for the Leg written twice the Draft part holds the chosen writing's prose and not the other's",
+  );
+  const marks = [...draftPart.matchAll(/<a class="leg-mark" href="#([^"]+)">(\d+)<\/a><div class="unit-text">/g)];
+  ok(
+    JSON.stringify(marks.map((m) => [m[2], m[1]])) === JSON.stringify(all.map(([n, id]) => [String(n), `leg-${id}`])) &&
+      marks.every((m) => page.includes(`<article class="rs-card" id="${m[1]}">`)),
+    "before each Leg's prose stands one link whose text is its number and whose target is its card's anchor",
+  );
+
+  // A Leg with no chosen writing adds nothing to the Draft part, which still holds the others.
+  const state = join(folder, "draft", "state.yaml");
+  const { bravo: _bravo, ...rest } = readChosen(folder);
+  writeFileSync(state, stateText(rest));
+  const show2 = node(["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"]);
+  const page2 = show2.status === 0 ? readFileSync(new URL(show2.stdout.trim()), "utf8") : "";
+  const draft2 = draftOf(page2);
+  ok(
+    show2.status === 0 &&
+      draft2 ===
+        `<section class="card" id="draft"><h2>Draft</h2>${expected([
+          [1, "alpha"],
+          [3, "charlie"],
+        ])}`,
+    `with no chosen writing for the second Leg, the Draft part holds nothing for it and still holds the others:\n${draft2}`,
+  );
 } finally {
   rmSync(base, { recursive: true, force: true });
 }
