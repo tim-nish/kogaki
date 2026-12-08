@@ -527,8 +527,9 @@ const cardName = (rs, i) => `${i + 1} · ${rs}`;
 // THE UNITS PART: each Unit the plan's RS files cite, once, in the order first cited down the plan's order. Under each
 // cite of its address stand the RS files citing it and, where the Unit was read, whether the hash cited is the one
 // served now; then the Unit's plain words where it has them and its text as the gateway serves it now, not folded. A
-// Unit whose text was not read stands with the reason. `served` is what `unitTexts` returned.
-function unitsPart(plan, records, served) {
+// Unit whose text was not read stands with the reason. `served` is what `unitTexts` returned. `anchored` gives each
+// entry its anchor, on the page of a plan that has a ReaderPath (kogaki#2072).
+function unitsPart(plan, records, served, anchored = false) {
   const byAddress = new Map();
   plan.order.forEach((rs, i) => {
     if (!records.has(rs)) return;
@@ -563,7 +564,7 @@ function unitsPart(plan, records, served) {
         )
         .join("");
       return (
-        `<div class="unit" id="${unitAnchor(address)}">${cited}` +
+        `<div class="unit"${anchored ? ` id="${unitAnchor(address)}"` : ""}>${cited}` +
         (unit
           ? (unit.gloss ? line(`In plain words: ${unit.gloss}`) : "") + `<div class="unit-text">${esc(unit.text)}</div>`
           : "") +
@@ -935,7 +936,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     rp.legs.map((l) => {
       const c = joinOf.get(l.id);
       return row([
-        `<a href="#${legAnchor(l.id)}">${esc(l.number)}</a>`,
+        esc(l.number),
         esc(l.id),
         esc(l.statement),
         esc(c ? c.relation : ""),
@@ -966,7 +967,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     part("Shared Roles", missing ? line(planPartsLine(missing), "muted") : sharedRolesPart(plan, records, shared)),
     part("RoleTree", missing ? line(planPartsLine(missing), "muted") : roleTreePart(plan, records)),
     part("Legs", sections),
-    part("Units", unitsPart({ order: ids }, records, served)),
+    part("Units", unitsPart({ order: ids }, records, served, true)),
   ];
   return (
     `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
