@@ -260,6 +260,21 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       !packet("delta").includes(prose("alpha").trim()),
     "the Packet of the fourth Leg holds None. and no prose of the first Section",
   );
+  const PERSON = (n) => `In that part, use the first person singular only if statement ${n} uses it.`;
+  ok(
+    ids.every((id) => packet(id).split("use the first person singular only if").length === 2),
+    "every Packet holds the sentence on the first person singular exactly once (kogaki#2074)",
+  );
+  ok(
+    ids.every((id, i) =>
+      packet(id).includes(`Write the part for statement ${i + 1} and stop there. ${PERSON(i + 1)}`),
+    ),
+    "in every Packet that sentence stands directly after the one naming its Leg, with the same number",
+  );
+  ok(
+    ids.every((id) => !packet(id).includes("{{")),
+    "no Packet holds an unfilled {{ mark",
+  );
   const d = readFileSync(join(draft, "draft.md"), "utf8");
   const at = [
     `## ${TITLES[0]}`,
