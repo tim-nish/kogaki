@@ -176,6 +176,7 @@ async function checkCanonical(article) {
 // `publish`: the uploaded draft made public, or a public article corrected to the Article `verify` passed. `before`,
 // given whether the article is public, runs after the checks and before anything is made public, and returns the
 // record (kogaki#2080).
+/** @param {(state: { isPublic: boolean }) => Promise<string>} [before] */
 export async function publish(article, recordBody, planNumber, before = async () => recordBody) {
   let rec = readRecord(recordBody);
   if (!rec.id) refuse("the record names no uploaded draft — run `upload` first; nothing was sent");
