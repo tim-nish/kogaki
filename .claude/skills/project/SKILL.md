@@ -1,6 +1,6 @@
 ---
 name: project
-description: Realize a Dev.to-ready Article from a reviewed Draft. Use when the owner wants the reviewed Draft turned into something they can paste into the Dev.to editor — "project the draft", "run /project", "build the dev.to article for <slug>". Reads only theses/<slug>/draft.reviewed.md, its sibling review.md and projection.md. Never rewrites prose, title or lede for a platform audience.
+description: Realize a Dev.to-ready Article from a plan's Draft or a reviewed Draft. Use when the owner wants the Draft turned into something they can paste into the Dev.to editor — "project the draft", "run /project", "build the dev.to article for plan <number>". With --plan it reads only the plan's draft/draft.md and projection.md; with --draft only theses/<slug>/draft.reviewed.md, its sibling review.md and projection.md. Never rewrites prose, title or lede for a platform audience.
 ---
 
 # Projection — invoking the Harness
@@ -26,7 +26,19 @@ file line is written as `key: <value as JSON>` — the same convention
 `draft.mjs` uses for `generated_by:` — so a hand-edited file and one `propose`
 writes parse under one grammar.
 
-## Entry points
+## A plan's Draft
+
+A plan's Draft is named by the plan's number. Its Draft is `draft/draft.md`
+in the plan's folder, read as it stands, and it needs no review record. The
+field file `projection.md` and the Article `article.dev.to.md` stand in the
+plan's folder. A Draft holding an image link with no scheme is refused,
+because the plan's folder is published at no address.
+
+                       node src/project.mjs run     --plan <number> --profile dev.to
+                       node src/project.mjs verify  --plan <number> --profile dev.to
+    [<reply JSON>]   | node src/project.mjs propose --plan <number> --profile dev.to
+
+## Entry points for a reviewed Draft
 
                        node src/project.mjs run     --draft <draft.reviewed.md> --profile dev.to
                        node src/project.mjs verify  --draft <draft.reviewed.md> --profile dev.to

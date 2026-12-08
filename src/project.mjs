@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// project — Projection: theses/<slug>/draft.reviewed.md -> a platform Article
-// (kogaki#1149; owner decision 2026-09-06, amended 2026-09-18).
+// project — Projection: theses/<slug>/draft.reviewed.md, or a plan's `draft/draft.md` named by `--plan <number>`
+// (kogaki#2068), -> a platform Article (kogaki#1149; owner decision 2026-09-06, amended 2026-09-18).
 //
 // SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982). See
 // `src/SPEC-REFERENCES.md` for what a copy is and what the markers mean.
@@ -22,6 +22,9 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { resolve, dirname, basename, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { planPathOf } from "./document-plan/place.mjs";
+import { planRunsDir } from "./document-plan/runs.mjs";
+import { draftDir } from "./reader-path/writings.mjs";
 
 function fail(msg) {
   process.stderr.write(`project: ${msg}\n`);
@@ -265,6 +268,36 @@ function readReviewedDraft(draftPath) {
   return { path: resolved, dir, slug: basename(dir), body, body_sha: sha256(body) };
 }
 
+// A PLAN'S DRAFT (kogaki#2068): `draft/draft.md` in the plan's folder, its whole text the body, with no frontmatter
+// and no review record. The field file and the Article stand in the plan's folder.
+function readPlanDraft(given) {
+  const named = planPathOf(String(given));
+  if (named.error) fail(named.error);
+  const dir = dirname(named.path);
+  const path = join(draftDir(dir), "draft.md");
+  if (!existsSync(path)) {
+    fail(`no Draft at ${path} — \`node src/reader-path.mjs write --plan ${given}\` writes it`);
+  }
+  const body = readFileSync(path, "utf8");
+  const link = body.match(/!\[[^\]]*\]\((?![a-z][a-z0-9+.-]*:)[^)]*\)/i);
+  if (link) {
+    fail(
+      `${path} holds the image link ${link[0]}, which opens with no scheme — a plan's folder is published at no address`,
+    );
+  }
+  return { path, dir, slug: basename(dir), body, body_sha: sha256(body), plan: named.path };
+}
+
+// THE DRAFT AN ACT IS GIVEN: `--plan <number>` or `--draft <file>`, exactly one.
+function readSource(args, usage) {
+  const hasPlan = args.plan !== undefined;
+  const hasDraft = args.draft !== undefined;
+  if (hasPlan && hasDraft) fail(`give --plan or --draft, not both\n${usage}`);
+  if (!hasPlan && !hasDraft) fail(`give --plan <number> or --draft <file>\n${usage}`);
+  if (hasPlan) return readPlanDraft(argString(args, "plan", usage));
+  return readReviewedDraft(argString(args, "draft", usage));
+}
+
 // ---------------------------------------------------------------------------
 // Converters — declared per profile, each one a forward/reverse pair over the
 // body text, applied only where the body carries the construct (`applies`).
@@ -335,6 +368,15 @@ function enterWorkspace(args, slug) {
   return enterProjectWorkspace(slug);
 }
 
+// A PLAN'S RUN RECORD stands in the plan's own folder under runs/ (kogaki#2068), written over at each run.
+function planWorkspace(planPath) {
+  const runs = planRunsDir(planPath);
+  if (runs.error) fail(runs.error);
+  const ws = join(runs.dir, "project");
+  mkdirSync(ws, { recursive: true });
+  return ws;
+}
+
 function profileFor(args) {
   const name = argString(args, "profile", "a --profile is required");
   const profile = PROFILES[name];
@@ -396,8 +438,11 @@ function validateFields(fields, profile, fieldFilePath) {
 // The Article — built once, forward, in `run`; recovered once, backward, in
 // `verify`. Both read the SAME profile converter list, in opposite order,
 // which is the whole of what "reverses the profile's converters" means.
+// A plan's Draft takes no converter: the one declared rewrites an image link to an address under `theses/`.
+const convertersOf = (profile, ctx) => (ctx.plan ? [] : profile.converters.map((mk) => mk(ctx)));
+
 function articleText(profile, fields, body, ctx) {
-  const converters = profile.converters.map((mk) => mk(ctx));
+  const converters = convertersOf(profile, ctx);
   let out = body;
   const fired = [];
   for (const c of converters) {
@@ -416,17 +461,25 @@ function articleText(profile, fields, body, ctx) {
     fm.push(`${key}: ${JSON.stringify(fields[key])}`);
   }
   fm.push("---");
-  return { text: fm.join("\n") + "\n\n" + out + "\n", fired };
+  return { text: fm.join("\n") + "\n\n" + out + (ctx.plan ? "" : "\n"), fired };
 }
 
 function articlePath(dir, profile) {
   return join(dir, `article.${profile.id}.md`);
 }
 
+// The text below an Article's frontmatter and the blank line after it, every byte kept.
+function bodyBelowFrontmatter(text, path) {
+  const end = text.startsWith("---\n") ? text.indexOf("\n---\n\n", 3) : -1;
+  if (end === -1) fail(`${path} opens with no frontmatter followed by a blank line`);
+  return text.slice(end + "\n---\n\n".length);
+}
+
 function reverseArticleBody(profile, articleRaw, path, ctx) {
+  if (ctx.plan) return bodyBelowFrontmatter(articleRaw, path);
   const { body } = splitFrontmatter(articleRaw, path);
   let out = body;
-  const converters = profile.converters.map((mk) => mk(ctx));
+  const converters = convertersOf(profile, ctx);
   for (let i = converters.length - 1; i >= 0; i--) {
     out = converters[i].reverse(out);
   }
@@ -435,23 +488,22 @@ function reverseArticleBody(profile, articleRaw, path, ctx) {
 
 // ---------------------------------------------------------------------------
 function cmdRun(args) {
-  const usage = "usage: project.mjs run --draft <draft.reviewed.md> --profile <name>";
-  const draftPath = argString(args, "draft", usage);
+  const usage = "usage: project.mjs run --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
-  const draft = readReviewedDraft(draftPath);
+  const draft = readSource(args, usage);
 
   const fieldPath = join(draft.dir, "projection.md");
   const prior = readFieldFile(fieldPath);
   if (!existsSync(fieldPath)) {
     fail(
-      `no projection.md beside ${draft.path} — the owner-supplied field file \`run\` reads. ` +
+      `no field file at ${fieldPath}, beside ${draft.path} — the owner-supplied field file \`run\` reads. ` +
         "The model may draft it (see `propose`); the Harness validates it and invents nothing in " +
         "the Article from it.",
     );
   }
   const fields = validateFields(prior.fields, profile, fieldPath);
 
-  const ctx = { slug: draft.slug };
+  const ctx = { slug: draft.slug, plan: draft.plan };
   const { text, fired } = articleText(profile, fields, draft.body, ctx);
   const outPath = articlePath(draft.dir, profile);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -478,7 +530,7 @@ function cmdRun(args) {
     `- **Source body sha.** \`${draft.body_sha}\``,
     `- **Profile.** \`${profile.id}\``,
     `- **Converters fired.** ${fired.length ? fired.map((f) => `\`${f.name}\` (${f.count})`).join(", ") : "none"}`,
-    `- **Verify.** ${verifyOk ? "recovers the reviewed Draft body byte for byte" : "DOES NOT recover the reviewed Draft body — the run wrote an unreversible Article"}`,
+    `- **Verify.** ${verifyOk ? "recovers the Draft body byte for byte" : "DOES NOT recover the Draft body — the run wrote an unreversible Article"}`,
   ];
   writeFieldFile(
     fieldPath,
@@ -490,7 +542,7 @@ function cmdRun(args) {
   // THE WORKSPACE, machine state with the review lane's own lifetime rule
   // (`runs/review/<slug>/`'s own convention): overwritten in place, keyed on
   // the slug, pruned by `src/runs.json`'s `project` lane on entry.
-  const ws = enterWorkspace(args, draft.slug);
+  const ws = draft.plan && !args.workspace ? planWorkspace(draft.plan) : enterWorkspace(args, draft.slug);
   writeFileSync(
     join(ws, "run.json"),
     JSON.stringify(
@@ -528,17 +580,17 @@ function cmdRun(args) {
 }
 
 function cmdVerify(args) {
-  const usage = "usage: project.mjs verify --draft <draft.reviewed.md> --profile <name>";
-  const draftPath = argString(args, "draft", usage);
+  const usage = "usage: project.mjs verify --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
-  const draft = readReviewedDraft(draftPath);
+  const draft = readSource(args, usage);
+  const given = draft.plan ? `--plan ${args.plan}` : `--draft ${args.draft}`;
 
   const outPath = articlePath(draft.dir, profile);
   if (!existsSync(outPath)) {
-    fail(`no Article at ${outPath} — run \`run --draft ${draftPath} --profile ${profile.id}\` first`);
+    fail(`no Article at ${outPath} — run \`run ${given} --profile ${profile.id}\` first`);
   }
   const raw = readFileSync(outPath, "utf8");
-  const ctx = { slug: draft.slug };
+  const ctx = { slug: draft.slug, plan: draft.plan };
   const recovered = reverseArticleBody(profile, raw, outPath, ctx);
   if (recovered !== draft.body) {
     const draftLines = draft.body.split("\n");
@@ -563,23 +615,23 @@ function cmdVerify(args) {
 // presence and cap and nothing about content, exactly as `run`'s field
 // validation does, because they are the same rule applied at two doors.
 function cmdPropose(args) {
-  const usage = "usage: <reply JSON on stdin> | project.mjs propose --draft <draft.reviewed.md> --profile <name>";
-  const draftPath = argString(args, "draft", usage);
+  const usage =
+    "usage: <reply JSON on stdin> | project.mjs propose --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
-  const draft = readReviewedDraft(draftPath);
+  const draft = readSource(args, usage);
   const fieldPath = join(draft.dir, "projection.md");
 
   const reply = readReply();
   if (reply.trim() === "") {
     process.stdout.write(
-      `project.mjs propose (${profile.id}): write a Title and a Description for the reviewed Draft ` +
+      `project.mjs propose (${profile.id}): write a Title and a Description for the Draft ` +
         `below, and reply on standard input as JSON: {"title": "...", "description": "..."}\n\n` +
         "The Harness owns only that both exist and fit their caps; their wording is yours, and " +
         "the Audience's persona and register are settled at the Brief boundary, not here.\n\n" +
         `  title        non-empty string, at most ${profile.caps.title} characters\n` +
         `  description  non-empty string, at most ${profile.caps.description} characters ` +
         "(profile-declared, provisional)\n\n" +
-        `--- reviewed Draft body (${draft.slug}) ---\n${draft.body}\n`,
+        `--- Draft body (${draft.slug}) ---\n${draft.body}\n`,
     );
     return;
   }
@@ -628,6 +680,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       cmdPropose(args);
       break;
     default:
-      fail("usage: project.mjs run|verify|propose --draft <draft.reviewed.md> --profile <name>");
+      fail("usage: project.mjs run|verify|propose --plan <number> | --draft <draft.reviewed.md> --profile <name>");
   }
 }

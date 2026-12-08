@@ -928,6 +928,26 @@
       }
     },
     {
+      "id": "project",
+      "file": "checks/check-project.sh",
+      "covers": [
+        "src/project.mjs",
+        "checks/project-cases.mjs"
+      ],
+      "admission": {
+        "contract": "Projection of a plan's Draft (kogaki#2068): `node src/project.mjs run|verify|propose --plan <number> --profile dev.to` reads `draft/draft.md` in the plan's folder as it stands, with no frontmatter and no review record, reads `projection.md` there and writes `article.dev.to.md` there, its run record under the plan's folder in runs/. Its cases in `checks/project-cases.mjs`, over scratch plan folders under a scratch root: `run` writes the Article whose frontmatter holds the title, the description and `published: false` and whose text below it equals the Draft byte for byte, with no review record anywhere; `verify` passes on it and refuses after one character of its body changes; a relative image link is refused, named, and no Article written, while an `https://` one passes; both `--plan` and `--draft`, and neither, are refused; a plan with no Draft is refused naming `node src/reader-path.mjs write`; `propose` prints the Draft with nothing piped in and records the title and description with a reply; and a plan with no field file is refused naming the file it looked for.",
+        "license": "kogaki#2068",
+        "tier": "pre-push",
+        "case_floor": 21,
+        "runtime_ms": 700,
+        "runtime_ms_note": "MEASURED 2026-12-08 in the kogaki#2068 worktree: three plain serial runs of the cases, 0.53, 0.51 and 0.52 s; 700 is 32% above the slowest. No model call and no gateway call.",
+        "efficacy": "case: checks/project-cases.mjs::run --plan refuses a Draft holding a relative image link",
+        "efficacy_note": "mutation-verified at kogaki#2068: disabling the relative image link refusal failed the three cases of that link; adding back the trailing newline the `--draft` form appends to the body failed the byte-for-byte, verify and `https://` cases.",
+        "removal_signal": "a ruling retires Projection or the `--plan` form of it",
+        "removal_instrument": "probe: ! test -f src/project.mjs"
+      }
+    },
+    {
       "id": "passage-source-text",
       "file": "checks/check-passage-source-text.sh",
       "covers": ["src/passage-source-text.mjs", "checks/passage-source-text-cases.mjs", "checks/fixtures/passage-source-text/"],
