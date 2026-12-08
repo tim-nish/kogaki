@@ -948,6 +948,23 @@
       }
     },
     {
+      "id": "dossier",
+      "file": "checks/check-dossier.sh",
+      "covers": ["src/brief-plan-playground/sheet.mjs", "checks/dossier-cases.mjs"],
+      "admission": {
+        "contract": "The page of a plan that has a ReaderPath joins its parts (kogaki#2072), drawn by `node src/brief-plan-playground/sheet.mjs show --plan <number>` with no model call. Its cases in `checks/dossier-cases.mjs`, over a scratch plan of two Sections and three Legs, the first Leg's RS file citing two Units whose texts the fixture supplies, the second's none and the third's one whose text it withholds, the first Leg written twice by a stand-in program in the Writer's place: each Leg's card holds an anchor and the graph's text holds one link per Leg naming it; the page holds exactly one navigation control, whose links are the top of the page and then ReaderPath, Shared Roles, RoleTree, Legs and Units in that order, each anchor on the page; no line reads `Writing <k> of <n>`, and the Leg written twice shows the chosen writing's prose and its written line; the ReaderPath part holds exactly one copy control, copying the Section titles and numbered Statements as the Packet lists them; the Leg citing two Units shows the labels `kind:title` of 24 characters, `…` ending a longer line, in its row's `units` cell and in its card, each a link to an anchor on that Unit's entry in the Units part and carrying the whole address; the Leg citing none has an empty cell and no label; a Unit whose text is withheld is labelled from its local name; and the page gives a Unit no number.",
+        "license": "kogaki#2072",
+        "tier": "pre-push",
+        "case_floor": 33,
+        "runtime_ms": 1900,
+        "runtime_ms_note": "MEASURED 2026-12-08 in the kogaki#2072 worktree: three plain serial runs of the cases, 1.37, 1.39 and 1.40 s; 1900 is 36% above the slowest. Two writes by the stand-in and one draw of the page; no model call and no gateway call.",
+        "efficacy": "case: checks/dossier-cases.mjs::the graph's text holds one link per Leg and no other",
+        "efficacy_note": "mutation-verified at kogaki#2072: dropping the line that makes each node of the graph a link to its Leg's card failed that case and the three cases naming each Leg's anchor; restored, the member returned to passing.",
+        "removal_signal": "a ruling retires the page of a plan that has a ReaderPath",
+        "removal_instrument": "probe: ! test -f checks/dossier-cases.mjs"
+      }
+    },
+    {
       "id": "passage-source-text",
       "file": "checks/check-passage-source-text.sh",
       "covers": ["src/passage-source-text.mjs", "checks/passage-source-text-cases.mjs", "checks/fixtures/passage-source-text/"],
