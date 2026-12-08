@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { planPathOf } from "./document-plan/place.mjs";
 import { planRunsDir } from "./document-plan/runs.mjs";
 import { draftDir } from "./reader-path/writings.mjs";
+import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
 
 function fail(msg) {
   process.stderr.write(`project: ${msg}\n`);
@@ -531,6 +532,7 @@ function cmdRun(args) {
     `- **Profile.** \`${profile.id}\``,
     `- **Converters fired.** ${fired.length ? fired.map((f) => `\`${f.name}\` (${f.count})`).join(", ") : "none"}`,
     `- **Verify.** ${verifyOk ? "recovers the Draft body byte for byte" : "DOES NOT recover the Draft body — the run wrote an unreversible Article"}`,
+    ...(prior.recordBody || "").split("\n").filter(isDevtoRecordLine),
   ];
   writeFieldFile(
     fieldPath,
@@ -667,6 +669,37 @@ function cmdPropose(args) {
   process.stdout.write(`projection.md: wrote title and description to ${fieldPath}\n`);
 }
 
+// ---------------------------------------------------------------------------
+// `upload` and `publish` (kogaki#2078): a plan's Article on Dev.to. Each first passes `verify` over the Article as
+// it stands, so what is sent is what `run` wrote from the Draft.
+async function cmdDevto(args, act) {
+  const usage = `usage: project.mjs ${act} --plan <number> --profile dev.to`;
+  if (args.draft !== undefined) fail(`${act} takes --plan only\n${usage}`);
+  const profile = profileFor(args);
+  if (profile.id !== "dev.to") fail(`${act} is declared for the profile dev.to only\n${usage}`);
+  const draft = readPlanDraft(argString(args, "plan", usage));
+  const outPath = articlePath(draft.dir, profile);
+  if (!existsSync(outPath)) fail(`no Article at ${outPath} — run \`run --plan ${args.plan} --profile dev.to\` first`);
+  const raw = readFileSync(outPath, "utf8");
+  if (reverseArticleBody(profile, raw, outPath, { slug: draft.slug, plan: draft.plan }) !== draft.body) {
+    fail(`\`verify --plan ${args.plan} --profile dev.to\` refuses ${outPath}; nothing was sent`);
+  }
+  const fieldPath = join(draft.dir, "projection.md");
+  const prior = readFieldFile(fieldPath);
+  try {
+    const out =
+      act === "upload"
+        ? await upload(articleFields(raw, outPath), prior.recordBody)
+        : await publish(articleFields(raw, outPath), prior.recordBody, args.plan);
+    writeFieldFile(fieldPath, prior.fields, Object.keys(prior.fields), out.recordBody);
+    const what = act === "upload" ? "draft" : out.corrected ? "corrected public article" : "public article";
+    process.stdout.write(`${act}: the ${what} on Dev.to is ${out.url}\n`);
+  } catch (e) {
+    if (e instanceof DevtoRefusal) fail(`${act}: ${e.message}`);
+    throw e;
+  }
+}
+
 const args = parseArgs(process.argv.slice(2));
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   switch (args._cmd) {
@@ -679,7 +712,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     case "propose":
       cmdPropose(args);
       break;
+    case "upload":
+    case "publish":
+      await cmdDevto(args, args._cmd);
+      break;
     default:
-      fail("usage: project.mjs run|verify|propose --plan <number> | --draft <draft.reviewed.md> --profile <name>");
+      fail(
+        "usage: project.mjs run|verify|propose --plan <number> | --draft <draft.reviewed.md> --profile <name>\n" +
+          "       project.mjs upload|publish --plan <number> --profile dev.to",
+      );
   }
 }
