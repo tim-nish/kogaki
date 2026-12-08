@@ -347,7 +347,8 @@ try {
 
   // A Leg with no chosen writing adds nothing to the Draft part, which still holds the others.
   const state = join(folder, "draft", "state.yaml");
-  const { bravo: _bravo, ...rest } = readChosen(folder);
+  const rest = readChosen(folder);
+  delete rest.bravo;
   writeFileSync(state, stateText(rest));
   const show2 = node(["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"]);
   const page2 = show2.status === 0 ? readFileSync(new URL(show2.stdout.trim()), "utf8") : "";
