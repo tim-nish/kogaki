@@ -266,9 +266,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     "every Packet holds the sentence on the first person singular exactly once (kogaki#2074)",
   );
   ok(
-    ids.every((id, i) =>
-      packet(id).includes(`Write the part for statement ${i + 1} and stop there. ${PERSON(i + 1)}`),
-    ),
+    ids.every((id, i) => packet(id).includes(`Write the part for statement ${i + 1} and stop there. ${PERSON(i + 1)}`)),
     "in every Packet that sentence stands directly after the one naming its Leg, with the same number",
   );
   ok(
