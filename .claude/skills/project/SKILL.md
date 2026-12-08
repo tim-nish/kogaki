@@ -70,7 +70,17 @@ converter that cannot be reversed is not admitted to a profile.
 
 ## Where it stops
 
-The command ends when the Article and its record exist. **Publishing is the
-owner's act**: paste `article.dev.to.md` into the Dev.to editor and press
-publish. No Dev.to API call is made here, and nothing is written to the
-`articles` repository — that workflow stays inside kogaki.
+The command ends when the Article and its record exist. Two more acts take a
+plan's Article to Dev.to (kogaki#2078):
+
+    node src/project.mjs upload  --plan <number> --profile dev.to
+    node src/project.mjs publish --plan <number> --profile dev.to
+
+`upload` puts the Article on Dev.to as a draft. A Session may run it. It
+prints the draft's address and records the article in `projection.md`.
+
+**Publishing is the owner's act**: the maintainer types the `publish` line.
+It makes the uploaded draft public, or sends a correction to a public article.
+A hook refuses a Session's shell call of it. The API key is read from
+`~/.config/kogaki/devto-api-key`. Nothing is written to the `articles`
+repository — that workflow stays inside kogaki.

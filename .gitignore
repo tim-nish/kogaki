@@ -256,6 +256,10 @@ policy/shape.md
 # there, not left to a machine-local wiring nothing here checks.
 !.claude/hooks/gate-skill-dispatch-under-run.py
 
+# THE DEV.TO PUBLISH GUARD (kogaki#2078): `checks/check-publish-guard.py` is its named reader, and it is
+# registered in the committed `.claude/settings.json`.
+!.claude/hooks/gate-devto-publish.py
+
 # THE LANE RULE'S EDIT HOOK AND ITS RULE FILE (kogaki#1746), re-included on the
 # same criterion: `checks/check-dependency-rules.sh` drives the hook over a
 # copied tree and reads the rule file, so both are repository material. The

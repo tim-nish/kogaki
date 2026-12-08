@@ -932,19 +932,39 @@
       "file": "checks/check-project.sh",
       "covers": [
         "src/project.mjs",
+        "src/project/devto.mjs",
         "checks/project-cases.mjs"
       ],
       "admission": {
-        "contract": "Projection of a plan's Draft (kogaki#2068): `node src/project.mjs run|verify|propose --plan <number> --profile dev.to` reads `draft/draft.md` in the plan's folder as it stands, with no frontmatter and no review record, reads `projection.md` there and writes `article.dev.to.md` there, its run record under the plan's folder in runs/. Its cases in `checks/project-cases.mjs`, over scratch plan folders under a scratch root: `run` writes the Article whose frontmatter holds the title, the description and `published: false` and whose text below it equals the Draft byte for byte, with no review record anywhere; `verify` passes on it and refuses after one character of its body changes; a relative image link is refused, named, and no Article written, while an `https://` one passes; both `--plan` and `--draft`, and neither, are refused; a plan with no Draft is refused naming `node src/reader-path.mjs write`; `propose` prints the Draft with nothing piped in and records the title and description with a reply; and a plan with no field file is refused naming the file it looked for.",
-        "license": "kogaki#2068",
+        "contract": "Projection of a plan's Draft (kogaki#2068): `node src/project.mjs run|verify|propose --plan <number> --profile dev.to` reads `draft/draft.md` in the plan's folder as it stands, with no frontmatter and no review record, reads `projection.md` there and writes `article.dev.to.md` there, its run record under the plan's folder in runs/. Its cases in `checks/project-cases.mjs`, over scratch plan folders under a scratch root: `run` writes the Article whose frontmatter holds the title, the description and `published: false` and whose text below it equals the Draft byte for byte, with no review record anywhere; `verify` passes on it and refuses after one character of its body changes; a relative image link is refused, named, and no Article written, while an `https://` one passes; both `--plan` and `--draft`, and neither, are refused; a plan with no Draft is refused naming `node src/reader-path.mjs write`; `propose` prints the Draft with nothing piped in and records the title and description with a reply; and a plan with no field file is refused naming the file it looked for. The Dev.to acts (kogaki#2078), against a stand-in for the API the cases start on 127.0.0.1 and never dev.to: `upload` creates one draft carrying the key in `api-key` and `published` false and records its id, address and the Article's sha; over a recorded draft it changes that id and creates nothing; it refuses a public article naming `publish`, a read-back body that differs naming the body with the record unchanged, and no Article, an Article `verify` refuses and no key file, sending nothing; `publish` refuses with no upload, after `run` wrote a different Article naming `upload`, when the draft differs, and when the canonical address answers not found; it sends one change with `published` true and records when; over a public article it sends the current Article as one change and records its sha, and nothing when `verify` refuses; `run` keeps the Dev.to lines; the key appears in no output and no plan file.",
+        "license": "kogaki#2068; the Dev.to `upload` and `publish` acts, kogaki#2078",
         "tier": "pre-push",
-        "case_floor": 21,
-        "runtime_ms": 700,
-        "runtime_ms_note": "MEASURED 2026-12-08 in the kogaki#2068 worktree: three plain serial runs of the cases, 0.53, 0.51 and 0.52 s; 700 is 32% above the slowest. No model call and no gateway call.",
+        "case_floor": 45,
+        "runtime_ms": 3400,
+        "runtime_ms_note": "MEASURED 2026-12-09 in the kogaki#2078 worktree: three plain serial runs of the cases, 2.63, 2.61 and 2.56 s; 3400 is 29% above the slowest. No model call, no gateway call and no call to dev.to.",
         "efficacy": "case: checks/project-cases.mjs::run --plan refuses a Draft holding a relative image link",
-        "efficacy_note": "mutation-verified at kogaki#2068: disabling the relative image link refusal failed the three cases of that link; adding back the trailing newline the `--draft` form appends to the body failed the byte-for-byte, verify and `https://` cases.",
+        "efficacy_note": "mutation-verified at kogaki#2068: disabling the relative image link refusal failed the three cases of that link; adding back the trailing newline the `--draft` form appends to the body failed the byte-for-byte, verify and `https://` cases. At kogaki#2078: removing the body comparison of the read-back failed the read-back, the changed-Article and the differing-draft cases.",
         "removal_signal": "a ruling retires Projection or the `--plan` form of it",
         "removal_instrument": "probe: ! test -f src/project.mjs"
+      }
+    },
+    {
+      "id": "publish-guard",
+      "file": "checks/check-publish-guard.py",
+      "covers": [
+        ".claude/hooks/",
+        ".claude/settings.json"
+      ],
+      "admission": {
+        "contract": "The Dev.to publish guard (kogaki#2078): given a PreToolUse payload for Bash, `.claude/hooks/gate-devto-publish.py` refuses `node src/project.mjs publish` as the plain line, with a leading assignment, after `cd <dir> &&`, by an absolute path, inside `sh -c` and inside `bash -c`, and refuses a command naming the key file; the refusal gives the line the maintainer types; it lets the `run`, `verify`, `propose` and `upload` lines and a grep for `publish` through; and `.claude/settings.json` registers the hook at PreToolUse for Bash and denies Read of the key file.",
+        "license": "kogaki#2078",
+        "tier": "pre-push",
+        "runtime_ms": 500,
+        "runtime_ms_note": "MEASURED 2026-12-09 in the kogaki#2078 worktree: three plain serial runs, 0.33, 0.36 and 0.34 s; 500 is 39% above the slowest. One hook process per case.",
+        "efficacy": "case: checks/check-publish-guard.py::inside sh -c",
+        "efficacy_note": "mutation-verified at kogaki#2078: disabling the hook's reading of a quoted command string failed the `sh -c` and `bash -c` cases.",
+        "removal_signal": "a ruling retires the `publish` act or moves who may run it",
+        "removal_instrument": "probe: ! test -f .claude/hooks/gate-devto-publish.py"
       }
     },
     {
