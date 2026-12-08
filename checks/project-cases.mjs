@@ -37,6 +37,12 @@ const DRAFT = [
   "",
 ].join("\n");
 const FIELDS = '---\ntitle: "A title"\ndescription: "A description"\n---\n';
+const FENCED = ["Text.", "", "```", "plain text", "```", "", "```js", "const x = 1;", "```", ""].join("\n");
+// The text of an Article below its frontmatter and the blank line after it.
+const articleFieldsBody = (path) => {
+  const text = readFileSync(path, "utf8");
+  return text.slice(text.indexOf("\n---\n\n", 3) + "\n---\n\n".length);
+};
 
 // A scratch plan folder `<number>_<label>`, with its Draft and field file where given.
 function plan(number, label, { draft = null, fields = null } = {}) {
@@ -49,6 +55,23 @@ function plan(number, label, { draft = null, fields = null } = {}) {
 }
 
 // THE DEV.TO ACTS (kogaki#2078), against a stand-in for the API this file starts on 127.0.0.1. No case calls dev.to.
+// Like Dev.to, the stand-in stores an opening fence of exactly three backticks with the label `plaintext` (kogaki#2082).
+function devtoStores(body) {
+  let open = null;
+  return body
+    .split("\n")
+    .map((line) => {
+      const m = line.match(/^(`{3,})(.*)$/);
+      if (open === null) {
+        if (!m) return line;
+        open = m[1];
+        return line === "```" ? "```plaintext" : line;
+      }
+      if (m && m[1].length >= open.length && m[2].trim() === "") open = null;
+      return line;
+    })
+    .join("\n");
+}
 const KEY = "scratch-key-0f3c9a";
 const api = { articles: new Map(), requests: [], nextId: 100, mangleBody: false, pages: new Set() };
 const server = createServer((req, res) => {
@@ -73,6 +96,7 @@ const server = createServer((req, res) => {
       );
     }
     const a = raw ? JSON.parse(raw).article : {};
+    if (typeof a.body_markdown === "string") a.body_markdown = devtoStores(a.body_markdown);
     const fields = (prev) => ({
       ...prev,
       ...Object.fromEntries(Object.entries(a).filter(([k]) => k !== "tags")),
@@ -299,6 +323,55 @@ async function devtoCases() {
   ok(
     fixBad.status !== 0 && sends().length === 0,
     "publish over a public article with an Article verify refuses sends nothing",
+  );
+
+  // A FENCE WITH NO LABEL (kogaki#2082): the stand-in labels it, and the Article already holds that label.
+  const fenced = plan("018", "fenced", { draft: FENCED, fields: FIELDS });
+  runPlan(18);
+  reset();
+  const upFenced = await act("upload", 18);
+  ok(
+    upFenced.status === 0 && /- \*\*Dev\.to uploaded Article sha\.\*\* `[0-9a-f]{64}`/.test(recordOf(fenced)),
+    `upload of an Article with an unlabelled fence succeeds against the labelling stand-in and records the sha (got ${upFenced.status}: ${upFenced.stderr.trim()})`,
+  );
+
+  // A CREATED DRAFT WHOSE READ-BACK DIFFERS is recorded with no uploaded sha.
+  const created19 = plan("019", "created", { draft: DRAFT, fields: FIELDS });
+  runPlan(19);
+  reset();
+  api.mangleBody = true;
+  const differs19 = await act("upload", 19);
+  const bodyLen = articleFieldsBody(join(created19, "article.dev.to.md")).length;
+  ok(differs19.status !== 0, "upload of a new draft refuses when the stand-in returns a different body");
+  ok(
+    differs19.stderr.includes(`${bodyLen} characters`) &&
+      differs19.stderr.includes(`${bodyLen + 1};`) &&
+      differs19.stderr.includes(`at character ${bodyLen}:`) &&
+      differs19.stderr.includes('the Article "", Dev.to "!"'),
+    `the refusal gives both lengths, the position of the first difference and both excerpts (got ${differs19.stderr.trim()})`,
+  );
+  const id19 = String(api.nextId - 1);
+  const rec19 = recordOf(created19);
+  ok(
+    rec19.includes(`- **Dev.to article id.** \`${id19}\``) &&
+      rec19.includes(`https://dev.to/me/article-${id19}`) &&
+      !rec19.includes("uploaded Article sha"),
+    "the record then holds the id and the address the stand-in returned and no uploaded sha",
+  );
+  reset();
+  const pubNoSha = await act("publish", 19);
+  ok(
+    pubNoSha.status !== 0 && pubNoSha.stderr.includes("upload --plan 19") && sends().length === 0,
+    "publish over a record with an id and no uploaded sha refuses, names upload and sends no change",
+  );
+  reset();
+  const retry19 = await act("upload", 19);
+  ok(
+    retry19.status === 0 &&
+      sends().length === 1 &&
+      sends()[0].method === "PUT" &&
+      sends()[0].path === `/api/articles/${id19}`,
+    `upload run again sends one change to that id and no create request (got ${retry19.status}: ${retry19.stderr.trim()})`,
   );
 
   // RUN keeps the Dev.to lines.
@@ -665,6 +738,58 @@ try {
     noFields.status !== 0 && noFields.stderr.includes(join(PLANS, "006_nofields", "projection.md")),
     "run --plan with no field file is refused naming the file it looked for",
   );
+  // THE CODE FENCE CONVERTER (kogaki#2082).
+  const fence = plan("007", "fence", { draft: FENCED, fields: FIELDS });
+  const fenceRun = project(["run", "--plan", "7", "--profile", "dev.to"]);
+  const fenceBody = existsSync(join(fence, "article.dev.to.md"))
+    ? articleFieldsBody(join(fence, "article.dev.to.md"))
+    : "";
+  ok(
+    fenceRun.status === 0 &&
+      fenceBody === FENCED.replace("```\nplain text", "```plaintext\nplain text") &&
+      fenceBody.includes("```js\nconst x = 1;\n```\n"),
+    `run --plan labels the unlabelled opening fence plaintext and leaves the js block and both closing fences (got ${fenceRun.status}: ${fenceRun.stderr.trim()})`,
+  );
+  ok(
+    readFileSync(join(fence, "projection.md"), "utf8").includes("`fence-plaintext` (1)"),
+    "the record names fence-plaintext with the count 1",
+  );
+  const fenceVerify = project(["verify", "--plan", "7", "--profile", "dev.to"]);
+  ok(fenceVerify.status === 0, `verify passes over the labelled Article (got ${fenceVerify.stderr.trim()})`);
+  const prose = "## A heading\n\nA paragraph with `code` and no code block.\n";
+  plan("031", "prose", { draft: prose, fields: FIELDS });
+  project(["run", "--plan", "31", "--profile", "dev.to"]);
+  ok(
+    articleFieldsBody(join(PLANS, "031_prose", "article.dev.to.md")) === prose &&
+      readFileSync(join(PLANS, "031_prose", "projection.md"), "utf8").includes("**Converters fired.** none"),
+    "a Draft with no code block gives an Article equal to it byte for byte and the record names no converter",
+  );
+  const labelled = plan("008", "labelled", { draft: "Text.\n\n```plaintext\nx\n```\n", fields: FIELDS });
+  const labelledRun = project(["run", "--plan", "8", "--profile", "dev.to"]);
+  ok(
+    labelledRun.status !== 0 &&
+      labelledRun.stderr.includes("line 3") &&
+      !existsSync(join(labelled, "article.dev.to.md")),
+    "run --plan refuses a Draft whose opening fence is labelled plaintext, names its line and writes no Article",
+  );
+  const nested = "````md\n```\ninside\n```\n````\n";
+  plan("009", "nested", { draft: nested, fields: FIELDS });
+  const nestedRun = project(["run", "--plan", "9", "--profile", "dev.to"]);
+  ok(
+    nestedRun.status === 0 && articleFieldsBody(join(PLANS, "009_nested", "article.dev.to.md")) === nested,
+    "a line of three backticks inside a block a longer fence opened is unchanged",
+  );
+  const three = "```\na\n```\n\n```\nb\n```\n\n```\nc\n```\n";
+  plan("030", "three", { draft: three, fields: FIELDS });
+  const threeRun = project(["run", "--plan", "30", "--profile", "dev.to"]);
+  const threeVerify = project(["verify", "--plan", "30", "--profile", "dev.to"]);
+  ok(
+    threeRun.status === 0 &&
+      threeVerify.status === 0 &&
+      readFileSync(join(PLANS, "030_three", "projection.md"), "utf8").includes("`fence-plaintext` (3)"),
+    "over three unlabelled code blocks the converter's reversal of its own output equals the Draft",
+  );
+
   const checkouts = makeCheckouts();
   const headsBefore = remoteHeads(checkouts);
   await devtoCases();
