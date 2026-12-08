@@ -24,7 +24,7 @@ import { PAGE_FILE, PLAN_RS_DIR, planPathOf, planRsDir } from "../document-plan/
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 import { unitTexts } from "../unit-address.mjs";
 import { passagePath, passageText, readReaderPath } from "../reader-path/file.mjs";
-import { EARLIER, legStates, proseOf, TO_BE_WRITTEN, writingDir } from "../reader-path/writings.mjs";
+import { EARLIER, legStates, proseOf, statementsText, TO_BE_WRITTEN, writingDir } from "../reader-path/writings.mjs";
 
 // THE BRIEFPLANPLAYGROUND'S PARTS, in order (kogaki#1776, kogaki#1805).
 export const BRIEF_PARTS = ["Thesis", "Claims", "Structure Mapping", "Legs"];
@@ -90,6 +90,7 @@ export const BRIEF_COLUMNS = [
   "Roles",
   "under it",
   "statement",
+  "units",
 ];
 // THE WORDS THE BRIEFPLANPLAYGROUND NEVER PRINTS: the owner was never given their meaning (kogaki#1776).
 export const BRIEF_RETIRED_WORDS = ["Trial", "Move", "Round"];
@@ -111,7 +112,7 @@ function heading(level, name) {
   return `<h${level}>${esc(name)}</h${level}>`;
 }
 const part = (name, body) =>
-  `<section class="card" id="${esc(name.toLowerCase().replace(/[^a-z]+/g, "-"))}">${heading(2, name)}${body}</section>`;
+  `<section class="card" id="${esc(sectionAnchor(name))}">${heading(2, name)}${body}</section>`;
 const table = (head, rows) => {
   const stray = head.find((h) => !BRIEF_COLUMNS.includes(h));
   if (stray !== undefined) throw new Error(`the BriefPlanPlayground has no column heading ${JSON.stringify(stray)}`);
@@ -498,14 +499,37 @@ export const unitCitedByLine = (cards) => `Cited by ${cards.join(", ")}`;
 const citesOf = (record) =>
   Object.hasOwn(record, RESTS_ON) ? record[RESTS_ON] : record.sources.map((s) => s.cite).filter(Boolean);
 const addressOf = (cite) => String(cite).split("@")[0];
+// THE ANCHOR OF A UNIT'S ENTRY IN THE UNITS PART, and of a Leg's card, made from the address or the id (kogaki#2072).
+export const unitAnchor = (address) => `unit-${String(address).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+export const legAnchor = (id) => `leg-${String(id).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+// THE LABEL OF A UNIT A LEG CITES (kogaki#2072): `kind:title`, the title the first 24 characters of the first line
+// of the Unit's text after its leading marks, `…` ending a longer line, or of the address's local name where the text
+// was not read. The page gives a Unit no number.
+export const UNIT_LABEL_CHARS = 24;
+export function unitLabel(address, text) {
+  const [, rest = ""] = String(address).split("::");
+  const [kind, local = ""] = rest.split("/");
+  if (text === null || text === undefined) return `${kind}:${[...local].slice(0, UNIT_LABEL_CHARS).join("")}`;
+  const first = [
+    ...(
+      String(text)
+        .split("\n")
+        .find((l) => l.trim()) ?? ""
+    )
+      .replace(/^[#*\s]+/, "")
+      .trimEnd(),
+  ];
+  return `${kind}:${first.slice(0, UNIT_LABEL_CHARS).join("")}${first.length > UNIT_LABEL_CHARS ? "…" : ""}`;
+}
 // An RS file's card as its heading names it.
 const cardName = (rs, i) => `${i + 1} · ${rs}`;
 
 // THE UNITS PART: each Unit the plan's RS files cite, once, in the order first cited down the plan's order. Under each
 // cite of its address stand the RS files citing it and, where the Unit was read, whether the hash cited is the one
 // served now; then the Unit's plain words where it has them and its text as the gateway serves it now, not folded. A
-// Unit whose text was not read stands with the reason. `served` is what `unitTexts` returned.
-function unitsPart(plan, records, served) {
+// Unit whose text was not read stands with the reason. `served` is what `unitTexts` returned. `anchored` gives each
+// entry its anchor, on the page of a plan that has a ReaderPath (kogaki#2072).
+function unitsPart(plan, records, served, anchored = false) {
   const byAddress = new Map();
   plan.order.forEach((rs, i) => {
     if (!records.has(rs)) return;
@@ -540,7 +564,7 @@ function unitsPart(plan, records, served) {
         )
         .join("");
       return (
-        `<div class="unit">${cited}` +
+        `<div class="unit"${anchored ? ` id="${unitAnchor(address)}"` : ""}>${cited}` +
         (unit
           ? (unit.gloss ? line(`In plain words: ${unit.gloss}`) : "") + `<div class="unit-text">${esc(unit.text)}</div>`
           : "") +
@@ -785,17 +809,44 @@ export const NO_WRITING_LINE = "No writing is chosen.";
 export const WRITTEN_LINE = "Written.";
 export const EARLIER_LINE = "Written under an earlier ReaderPath.";
 export const toBeWrittenLine = (reason) => `To be written: ${reason}.`;
-export const writingLine = (k, n) => `Writing ${k} of ${n}.`;
 export const planPartsLine = (rs) =>
   `Drawn only where every RS file the DocumentPlan orders exists; the RS ${rs} has no file.`;
-const RP_CSS = "h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}.rs-card details{margin:.3em 0}";
+const RP_CSS =
+  "h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}.rs-card details{margin:.3em 0}" +
+  ".unit-label{font-size:.8em;white-space:nowrap;margin-right:.5em}" +
+  ".copy{float:right;font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}" +
+  ".page-nav{position:fixed;right:1em;bottom:1em;z-index:10;font-size:.85em;background:#1d2128;border:1px solid #445;border-radius:6px;opacity:.85}" +
+  ".page-nav summary{cursor:pointer;list-style:none;padding:.25em .6em}.page-nav summary::-webkit-details-marker{display:none}" +
+  ".page-nav a{display:block;padding:.2em .9em}";
+// THE ONE NAVIGATION CONTROL (kogaki#2072): fixed at the lower right, closed until used, then the top of the page and
+// each part by its heading, in the page's order. The anchor of a part is the one `part` gives its section.
+export const sectionAnchor = (name) => name.toLowerCase().replace(/[^a-z]+/g, "-");
+export const TOP_LINK = "Top of the page";
+const pageNav = (names) =>
+  `<details class="page-nav"><summary title="Go to a part of the page">☰</summary><nav>` +
+  `<a href="#top">${esc(TOP_LINK)}</a>` +
+  names.map((n) => `<a href="#${sectionAnchor(n)}">${esc(n)}</a>`).join("") +
+  "</nav></details>";
+// THE COPY CONTROL ON THE READERPATH TABLE: it copies the Statements as a Packet lists them.
+export const COPY_LABEL = "Copy Statements";
+const copyControl = (text) => `<button type="button" class="copy" data-copy="${esc(text)}">${esc(COPY_LABEL)}</button>`;
+// Choosing a link of the navigation control closes it; the copy control writes its text to the clipboard, through
+// the older route where the page's origin gives no clipboard.
+const PAGE_SCRIPT =
+  'document.querySelector(".page-nav").addEventListener("click",(e)=>{if(e.target.closest("a"))e.currentTarget.open=false;});' +
+  'document.querySelectorAll("button.copy").forEach((b)=>b.addEventListener("click",()=>{const t=b.dataset.copy;' +
+  'const old=()=>{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();};' +
+  '(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(old).then(()=>{b.textContent="Copied";setTimeout(()=>{b.textContent=' +
+  JSON.stringify(COPY_LABEL) +
+  "},1500);});}));";
 
 // THE READERPATH GRAPH OVER LEGS: one node per Leg labelled with its number and id, one arrow per connection of the
-// DocumentPlan joining two Legs, the top Nucleus marked where it is a Leg.
+// DocumentPlan joining two Legs, the top Nucleus marked where it is a Leg, each node a link to its Leg's card.
 export function legsGraphText(legs, connections, top) {
   const at = new Map(legs.map((l) => [l.id, l.number]));
   const lines = ["flowchart LR"];
   for (const l of legs) lines.push(`  p${l.number}[${quote(`${l.number} · ${l.id}`)}]`);
+  for (const l of legs) lines.push(`  click p${l.number} href "#${legAnchor(l.id)}" _self`);
   for (const c of connections)
     if (at.has(c.satellite) && at.has(c.nucleus))
       lines.push(`  p${at.get(c.satellite)} -- ${quote(c.relation)} --> p${at.get(c.nucleus)}`);
@@ -804,18 +855,30 @@ export function legsGraphText(legs, connections, top) {
   return lines.join("\n");
 }
 
+// THE LABELS OF THE UNITS A LEG'S RS FILE CITES, each a link to the Unit's entry in the Units part, its whole
+// address shown when the pointer rests on it; nothing where it cites none.
+function unitLabels(rs, served) {
+  const addresses = rs ? [...new Set(citesOf(rs.record).map(addressOf))] : [];
+  return addresses
+    .map((a) => {
+      const text = served.ok ? served.units.get(a)?.text : undefined;
+      return `<a class="unit-label" href="#${unitAnchor(a)}" title="${esc(a)}">${esc(unitLabel(a, text))}</a>`;
+    })
+    .join(" ");
+}
+
 const folded = (summary, text) =>
   `<details><summary>${esc(summary)}</summary><div class="unit-text">${esc(text)}</div></details>`;
 
 // ONE LEG'S CARD. `d` is the Leg with its Passage's text and its writing's state; `rs` what readRs returned, or null.
-function legCard(d, rs, join, shared) {
+function legCard(d, rs, join, shared, served) {
   const { leg } = d;
   const record = rs?.record;
   const sameWords = record && Object.hasOwn(record, RESTS_ON) && record.sources[0].text.trim() === leg.statement;
   const state =
     d.state === TO_BE_WRITTEN ? toBeWrittenLine(d.reason) : d.state === EARLIER ? EARLIER_LINE : WRITTEN_LINE;
   const prose = d.chosen
-    ? line(writingLine(d.chosen, d.count)) + line(state) + `<div class="unit-text">${esc(d.prose)}</div>`
+    ? line(state) + `<div class="unit-text">${esc(d.prose)}</div>`
     : line(NO_WRITING_LINE, "muted") + line(state);
   const rsParts = record
     ? (sameWords ? "" : line(OTHER_WORDING_LINE, "muted")) +
@@ -843,10 +906,11 @@ function legCard(d, rs, join, shared) {
       discardedTable(record[DISCARDED])
     : line(NO_RS_LINE, "muted");
   return (
-    `<article class="rs-card"><h3>${esc(cardName(leg.id, leg.number - 1))}</h3>` +
+    `<article class="rs-card" id="${legAnchor(leg.id)}"><h3>${esc(cardName(leg.id, leg.number - 1))}</h3>` +
     (join ? line(`${join.relation} → ${join.nucleus}`) : "") +
     heading(4, "Statement") +
     `<p class="line">${sameWords ? markedStatement(leg.id, record, leg.statement, shared) : esc(leg.statement)}</p>` +
+    (unitLabels(rs, served) ? `<p class="line">${unitLabels(rs, served)}</p>` : "") +
     heading(4, "Passage") +
     line(leg.passage) +
     folded("The Passage's text", d.passage) +
@@ -868,10 +932,17 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
   const ids = rp.legs.map((l) => l.id);
   const otherOrder = plan.order.join(" ") !== ids.join(" ");
   const readerPath = table(
-    ["position", "rs", "statement", "relation", "nucleus"],
+    ["position", "rs", "statement", "relation", "nucleus", "units"],
     rp.legs.map((l) => {
       const c = joinOf.get(l.id);
-      return row([esc(l.number), esc(l.id), esc(l.statement), esc(c ? c.relation : ""), esc(c ? c.nucleus : "")]);
+      return row([
+        esc(l.number),
+        esc(l.id),
+        esc(l.statement),
+        esc(c ? c.relation : ""),
+        esc(c ? c.nucleus : ""),
+        unitLabels(records.get(l.id) ?? null, served),
+      ]);
     }),
   );
   const byId = new Map(legs.map((d) => [d.leg.id, d]));
@@ -879,7 +950,9 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     .map(
       (s) =>
         `<h3 class="section-title">${esc(s.title)}</h3><div class="cards">` +
-        s.legs.map((l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared)).join("") +
+        s.legs
+          .map((l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served))
+          .join("") +
         "</div>",
     )
     .join("");
@@ -888,20 +961,22 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
       "ReaderPath",
       (otherOrder ? line(ORDER_LINE, "muted") : "") +
         graphDiv(legsGraphText(rp.legs, plan.connections, top)) +
+        copyControl(statementsText(rp)) +
         readerPath,
     ),
     part("Shared Roles", missing ? line(planPartsLine(missing), "muted") : sharedRolesPart(plan, records, shared)),
     part("RoleTree", missing ? line(planPartsLine(missing), "muted") : roleTreePart(plan, records)),
     part("Legs", sections),
-    part("Units", unitsPart({ order: ids }, records, served)),
+    part("Units", unitsPart({ order: ids }, records, served, true)),
   ];
   return (
     `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>BriefPlanPlayground ${esc(name)}</title><style>${proofSheetCss()}\n${ACCENT}${BRIEF_CSS}${PLAN_CSS}${RP_CSS}</style>` +
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
-    `<h1>BriefPlanPlayground — ${esc(name)}</h1>` +
+    `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
     parts.join("") +
-    "</body></html>\n"
+    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Units"]) +
+    `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
 }
 
@@ -932,7 +1007,6 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
       state: s.state,
       reason: s.reason,
       chosen: s.chosen,
-      count: s.writings.length,
       passage: passageText(passagePath(root, s.leg.passage)),
       packet: dir ? readFileSync(join(dir, "packet.md"), "utf8") : null,
       prose: dir ? proseOf(folder, s.leg.id, s.chosen) : null,
