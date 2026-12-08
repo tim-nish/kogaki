@@ -1,6 +1,7 @@
 // The cases of check-draft-document-plan.sh: `node src/draft.mjs resolve|section|emit --document-plan` over a
 // DocumentPlan of two RS files, the ParagraphPlans made from it and a stand-in Writer. No model call is made.
 import {
+  cpSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -40,7 +41,7 @@ const ok = (cond, msg) => {
 
 const root = mkdtempSync(join(tmpdir(), "draft-document-plan-"));
 const folder = join(root, "plans", "001_p");
-for (const d of [join(root, "rs"), folder]) mkdirSync(d, { recursive: true });
+mkdirSync(join(folder, "rs"), { recursive: true });
 const cite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
 const role = (id, name, words, text = "S1") => ({
   id,
@@ -103,7 +104,7 @@ const B = {
   considered: joined("The statement joins the two by so."),
   rests_on: [cite("scope_lesson")],
 };
-const rsFile = (n) => join(root, "rs", `${n}.yaml`);
+const rsFile = (n) => join(folder, "rs", `${n}.yaml`);
 writeFileSync(rsFile("a"), stringifyYaml(A));
 writeFileSync(rsFile("b"), stringifyYaml(B));
 const plan = join(folder, "document-plan.yaml");
@@ -549,7 +550,7 @@ rmSync(join(moved, "paragraph-plan-3.yaml"));
 // plan over the same RS files, whose ParagraphPlan gives `a` no Segments.
 {
   const folder2 = join(root, "plans", "002_q");
-  mkdirSync(folder2, { recursive: true });
+  cpSync(join(moved, "rs"), join(folder2, "rs"), { recursive: true });
   const plan2 = join(folder2, "document-plan.yaml");
   writeFileSync(plan2, readFileSync(join(moved, "document-plan.yaml"), "utf8"));
   const read2 = readPlanLegs(plan2);

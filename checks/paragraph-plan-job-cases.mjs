@@ -192,7 +192,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   const { stringifyYaml, parseYaml } = await imp("src/yaml.mjs");
   const hRoot = join(root, "document-plan");
   const hFolder = join(hRoot, "plans", "001_p");
-  for (const d of [join(hRoot, "rs"), hFolder]) mkdirSync(d, { recursive: true });
+  mkdirSync(join(hFolder, "rs"), { recursive: true });
   const hRole = (id, name, words) => ({
     id,
     abstraction: { name, context: `A kind of ${name}.` },
@@ -234,7 +234,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
     considered: [],
     rests_on: [`coding::lesson/budget_lesson@${"b".repeat(64)}`],
   };
-  const hRs = (n) => join(hRoot, "rs", `${n}.yaml`);
+  const hRs = (n) => join(hFolder, "rs", `${n}.yaml`);
   writeFileSync(hRs("a"), stringifyYaml(hA));
   writeFileSync(hRs("b"), stringifyYaml(hB));
   const hPlan = join(hFolder, "document-plan.yaml");
@@ -503,14 +503,16 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   );
   // A plan naming an RS with no file, and both flags at once, start nothing.
   const hLone = join(hRoot, "plans", "002_lone", "document-plan.yaml");
-  mkdirSync(join(hRoot, "plans", "002_lone"));
+  cpSync(join(hFolder, "rs"), join(hRoot, "plans", "002_lone", "rs"), { recursive: true });
   writeFileSync(
     hLone,
     stringifyYaml({ order: ["a", "z"], connections: [{ satellite: "z", relation: "evidence", nucleus: "a" }] }),
   );
   const hNone = hStage(hLone);
   ok(
-    hNone.start.status === 1 && /the RS z has no file rs\/z\.yaml/.test(hNone.start.stderr) && !existsSync(hNone.dir),
+    hNone.start.status === 1 &&
+      /the RS z has no file plans\/002_lone\/rs\/z\.yaml/.test(hNone.start.stderr) &&
+      !existsSync(hNone.dir),
     `(h) a plan naming an RS with no file was not refused before anything started: ${hNone.out}`,
   );
   // A plan no job was started for: `status` says so, naming the command that starts one.
@@ -592,7 +594,7 @@ const c = runStage("ok", { brief: b.brief, priorRun: b.dir });
   // carried from an unfinished run only where the same Move, or none, was named for it then.
   {
     const iFolder = join(hRoot, "plans", "003_pin");
-    mkdirSync(iFolder);
+    cpSync(join(hFolder, "rs"), join(iFolder, "rs"), { recursive: true });
     const iPlan = join(iFolder, "document-plan.yaml");
     writeFileSync(iPlan, hPlanText);
     let iN = 0;

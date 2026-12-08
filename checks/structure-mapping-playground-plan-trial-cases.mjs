@@ -41,7 +41,7 @@ const COMMAND = join(tree, "src", "structure-mapping-playground", "plan-trial.mj
 // ---- the plan: three RS files, a, b and c, in that order ----
 const work = join(root, "work");
 const folder = join(work, "plans", "001_p");
-for (const d of [join(work, "rs"), folder]) mkdirSync(d, { recursive: true });
+mkdirSync(join(folder, "rs"), { recursive: true });
 const role = (id, name, words) => ({
   id,
   abstraction: { name, context: `A kind of ${name}.` },
@@ -69,7 +69,7 @@ const rs = (statement, [w1, w2, w3, v1, v2]) => ({
   considered: [{ relations: ["c_1", "c_2"], verdict: "connected", why: "The statement joins the two by so." }],
   rests_on: [`coding::lesson/scope_lesson@${"b".repeat(64)}`],
 });
-const rsFile = (n) => join(work, "rs", `${n}.yaml`);
+const rsFile = (n) => join(folder, "rs", `${n}.yaml`);
 writeFileSync(
   rsFile("a"),
   stringifyYaml(

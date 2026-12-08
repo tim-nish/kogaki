@@ -1,7 +1,9 @@
-// document-plan — the command that joins RS files under rs/ into one DocumentPlan (kogaki#1976), the file
-// plans/<number>_<label>/document-plan.yaml: the RSs in reading order and each connection's Satellite, relation and
-// Nucleus, as the maintainer settled them with the Session, the shared Roles `share` adds (kogaki#1981) and the Role
-// tree `tree` adds. It calls no model. The file's reader is src/document-plan/file.mjs.
+// document-plan — the command that opens a plan's folder plans/<number>_<label>/ (kogaki#2069) and joins the RS files
+// in its rs/ into one DocumentPlan (kogaki#1976), the file document-plan.yaml there: the RSs in reading order and each
+// connection's Satellite, relation and Nucleus, as the maintainer settled them with the Session, the shared Roles
+// `share` adds (kogaki#1981) and the Role tree `tree` adds. Each act given a plan that is not refused ends by drawing
+// the plan's page again (src/document-plan/page.mjs). It calls no model. The file's reader is
+// src/document-plan/file.mjs.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,18 +15,26 @@ import {
   SHARED_ROLES,
   topsOf,
 } from "./document-plan/file.mjs";
-import { DOCUMENT_PLAN_FILE, nextPlanNumber, planFolders, planPathOf, plansDir } from "./document-plan/place.mjs";
+import { redrawPage } from "./document-plan/page.mjs";
+import {
+  DOCUMENT_PLAN_FILE,
+  nextPlanNumber,
+  PLAN_RS_DIR,
+  planFolders,
+  planPathOf,
+  planRsDir,
+  plansDir,
+} from "./document-plan/place.mjs";
 import { treeAttachments } from "./document-plan/role-tree-file.mjs";
 import { treeAdd, treeDetach, treeHeldRefusal, treeAttach, treeRemove } from "./document-plan/role-tree.mjs";
 import { membersRefusal, PLAN_HEADER, roles, share, unshare } from "./document-plan/shared-roles.mjs";
 import { readRs, sentenceOf, SNAKE_WORD } from "./rs/file.mjs";
-import { REPO, relFromRepo } from "./workflow/run-record.mjs";
+import { relFromRepo } from "./workflow/run-record.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
-// `KOGAKI_RS_DIR` replaces rs/, and `KOGAKI_PLANS_DIR` (src/document-plan/place.mjs) plans/, FOR FIXTURES ONLY.
-const rsDir = () => process.env.KOGAKI_RS_DIR || join(REPO, "rs");
 const USAGE =
-  "usage: node src/document-plan.mjs create --label <label> --order <rs>[,<rs> ...] " +
+  "usage: node src/document-plan.mjs open --label <label>\n" +
+  "       node src/document-plan.mjs create --plan <number> --order <rs>[,<rs> ...] " +
   "--connect <satellite>:<relation>:<nucleus> [--connect ...]\n" +
   "       node src/document-plan.mjs share --plan <number | file> --name <name> --member <rs>:<role id> --member ... \n" +
   "       node src/document-plan.mjs unshare --plan <number | file> --name <name>\n" +
@@ -38,20 +48,38 @@ const CONNECT = /^([^:]+):([^:]+):([^:]+)$/;
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
 
-// CREATE (kogaki#1976): `{ status, lines }`; nothing is written unless `written:` is printed. The plan takes the next
-// number under plans/ and the label given, which names a folder and is read by no command afterwards.
-export function create({ label, order, connects }) {
+// OPEN (kogaki#2069): `{ status, lines, path }`; the folder of a new plan with an empty rs/ in it, before its first RS
+// file. The plan takes the next number under plans/ and the label given, which names a folder and is read by no
+// command afterwards. No plan file is written.
+export function open({ label }) {
   if (label === null) return refused("no --label is given");
   if (!SNAKE_WORD.test(label)) return refused(`--label ${JSON.stringify(label)} is not one snake_case word`);
   const taken = planFolders().find((f) => f.label === label);
   if (taken) return refused(`the label ${label} is held by ${relFromRepo(taken.dir)}`);
-  const folder = join(plansDir(), `${nextPlanNumber()}_${label}`);
-  const path = join(folder, DOCUMENT_PLAN_FILE);
+  const number = nextPlanNumber();
+  const folder = join(plansDir(), `${number}_${label}`);
+  mkdirSync(join(folder, PLAN_RS_DIR), { recursive: true });
+  return {
+    status: 0,
+    lines: [`opened: ${relFromRepo(folder)}`, `plan: ${number}`],
+    path: join(folder, DOCUMENT_PLAN_FILE),
+  };
+}
+
+// CREATE (kogaki#1976): `{ status, lines, path }`; nothing is written unless `written:` is printed. The plan is the
+// folder `open` made, and its RS files are read from the rs/ in it (kogaki#2069).
+export function create({ plan: given, order, connects }) {
+  if (given === null) return refused("no --plan is given; a plan's folder is made by `open --label <label>`");
+  const named = planPathOf(given);
+  if (named.error) return refused(named.error);
+  const { path } = named;
+  if (existsSync(path)) return refused(`${relFromRepo(path)} exists`);
+  const rsDir = planRsDir(path);
   const badOrder = orderRefusal(order, "--order");
   if (badOrder) return refused(badOrder);
   const records = new Map();
   for (const rs of order) {
-    const file = join(rsDir(), `${rs}.yaml`);
+    const file = join(rsDir, `${rs}.yaml`);
     if (!existsSync(file)) return refused(`the RS ${rs} has no file ${relFromRepo(file)}`);
     const r = readRs(file, relFromRepo(file));
     if (r.error) return refused(`the RS ${rs} is refused by readRs: ${r.error}`);
@@ -71,10 +99,10 @@ export function create({ label, order, connects }) {
   if (refusal) return refused(refusal);
   const [top] = topsOf(plan);
   const { record, apex } = records.get(top);
-  mkdirSync(folder, { recursive: true });
   writeFileSync(path, stringifyYaml(plan, { header: PLAN_HEADER }));
   return {
     status: 0,
+    path,
     lines: [
       `written: ${relFromRepo(path)}`,
       `top nucleus: ${top} ${sentenceOf(record, apex)}`,
@@ -101,7 +129,8 @@ export function check(files) {
       lines.push(`refused: ${r.error}`);
       continue;
     }
-    const members = membersRefusal(r.plan, at, rsDir()) ?? treeHeldRefusal(r.plan, at, rsDir());
+    const rsDir = planRsDir(path);
+    const members = membersRefusal(r.plan, at, rsDir) ?? treeHeldRefusal(r.plan, at, rsDir);
     if (members) {
       status = 1;
       lines.push(`refused: ${members}`);
@@ -115,6 +144,9 @@ export function check(files) {
   }
   return { status, lines };
 }
+
+// The act's result with the plan's file it was given, which the page is drawn from.
+const over = (path, r) => ({ ...r, path });
 
 // SHARE, UNSHARE, ROLES (kogaki#1981): the arguments each takes, read into the verb of src/document-plan/shared-roles.mjs.
 function sharedVerb(verb, rest) {
@@ -135,9 +167,10 @@ function sharedVerb(verb, rest) {
   const { path } = named;
   const at = relFromRepo(path);
   if (!existsSync(path)) return refused(`${at} does not exist`);
-  if (verb === "share") return share({ path, at, name, members, rsDir: rsDir() });
-  if (verb === "unshare") return unshare({ path, at, name });
-  return roles({ path, at, rsDir: rsDir() });
+  const rsDir = planRsDir(path);
+  if (verb === "share") return over(path, share({ path, at, name, members, rsDir }));
+  if (verb === "unshare") return over(path, unshare({ path, at, name }));
+  return over(path, roles({ path, at, rsDir }));
 }
 
 // TREE: the arguments `add`, `remove`, `attach` and `detach` each take, read into the verb of src/document-plan/role-tree.mjs.
@@ -164,25 +197,33 @@ function treeVerb(act, rest) {
   const { path } = named;
   const at = relFromRepo(path);
   if (!existsSync(path)) return refused(`${at} does not exist`);
-  const on = { path, at, rsDir: rsDir() };
+  const on = { path, at, rsDir: planRsDir(path) };
   const name = given["--name"] ?? null;
   const child = given["--child"] ?? null;
-  if (act === "add") return treeAdd({ ...on, name, mentions: given["--mention"] });
-  if (act === "remove") return treeRemove({ ...on, name });
-  if (act === "detach") return treeDetach({ ...on, child });
-  return treeAttach({ ...on, child, parent: given["--parent"] ?? null, holds: given["--holds"] ?? null });
+  if (act === "add") return over(path, treeAdd({ ...on, name, mentions: given["--mention"] }));
+  if (act === "remove") return over(path, treeRemove({ ...on, name }));
+  if (act === "detach") return over(path, treeDetach({ ...on, child }));
+  return over(path, treeAttach({ ...on, child, parent: given["--parent"] ?? null, holds: given["--holds"] ?? null }));
 }
 
 function main(argv) {
   const [verb, ...rest] = argv;
   let r;
-  if (verb === "create") {
+  if (verb === "open") {
     let label = null;
+    let stray = null;
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === "--label") label = rest[++i] ?? "";
+      else stray ??= rest[i];
+    }
+    r = stray !== null ? refused(`the argument ${JSON.stringify(stray)} is not declared`) : open({ label });
+  } else if (verb === "create") {
+    let plan = null;
     let order = [];
     const connects = [];
     let stray = null;
     for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--label") label = rest[++i] ?? "";
+      if (rest[i] === "--plan") plan = rest[++i] ?? "";
       else if (rest[i] === "--order") order = (rest[++i] ?? "").split(",").filter((s) => s !== "");
       else if (rest[i] === "--connect") connects.push(rest[++i] ?? "");
       else stray ??= rest[i];
@@ -190,7 +231,7 @@ function main(argv) {
     r =
       stray !== null
         ? refused(`the argument ${JSON.stringify(stray)} is not declared`)
-        : create({ label, order, connects });
+        : create({ plan, order, connects });
   } else if (verb === "share" || verb === "unshare" || verb === "roles") r = sharedVerb(verb, rest);
   else if (verb === "tree") r = treeVerb(rest[0], rest.slice(1));
   else if (verb === "check") r = check(rest);
@@ -198,7 +239,9 @@ function main(argv) {
     process.stderr.write(`${USAGE}\n`);
     process.exit(2);
   }
-  if (r.lines.length) process.stdout.write(`${r.lines.join("\n")}\n`);
+  // EVERY ACT GIVEN A PLAN, refused by none, draws the plan's page again (kogaki#2069).
+  const lines = r.status === 0 && r.path ? [...r.lines, redrawPage(r.path)] : r.lines;
+  if (lines.length) process.stdout.write(`${lines.join("\n")}\n`);
   process.exit(r.status);
 }
 

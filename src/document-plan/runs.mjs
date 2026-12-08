@@ -1,14 +1,13 @@
 // document-plan/runs — where the runs of one DocumentPlan leave their files: the folder `<root>/runs/<number>_<label>/`,
 // `<root>` the folder `plans/` stands in. It holds `draft-<n>/`, the Draft workspace of the ParagraphPlan numbered
-// `n`; `paragraph-plan/<start instant>/`, one folder for each /paragraph-plan job; and `page/`, the plan's page. The
-// folder is found by the plan's number, and its label is read by no command. No model call is made here.
+// `n`; and `paragraph-plan/<start instant>/`, one folder for each /paragraph-plan job. The folder is found by the
+// plan's number, and its label is read by no command. No model call is made here.
 import { mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { keepLast, pruneWithin } from "../runs.mjs";
 import { planFolder, planFolders } from "./place.mjs";
 
 export const PLAN_JOBS_DIR = "paragraph-plan";
-export const PLAN_PAGE_DIR = "page";
 const DRAFT_WORKSPACE = /^draft-[1-9]\d*$/;
 
 // THE FOLDER of the plan whose file is `planPath`, a `plans/<number>_<label>/document-plan.yaml`: `{ dir }`, the one
@@ -60,6 +59,3 @@ export function enterPlanJob(runsDir, stamp, { keep = null } = {}) {
   mkdirSync(dir, { recursive: true });
   return dir;
 }
-
-// THE FOLDER OF THE PLAN'S PAGE, written over at each showing.
-export const planPageDir = (runsDir) => join(runsDir, PLAN_PAGE_DIR);

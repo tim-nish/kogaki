@@ -1,6 +1,6 @@
 // The cases of checks/check-brief-plan-playground.sh but (m): the check of the structure a Brief is read into, the Legs
 // derived from it and the BriefPlanPlayground, each with no model call. Run from the repository root.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -939,8 +939,7 @@ ok(!existsSync(nHome) && !existsSync(join(nRoot, "out-bad")), "(n) a refused sat
 // Units: two no other file cites, one `a` was read from at the same hash, and one `a` was read from at another hash.
 const { PLAN_PARTS, TOP_NUCLEUS, SHARED_COLOURS } = await load("src/brief-plan-playground/sheet.mjs");
 const oRoot = join(root, "plan");
-mkdirSync(join(oRoot, "rs"), { recursive: true });
-mkdirSync(join(oRoot, "plans", "001_p"), { recursive: true });
+mkdirSync(join(oRoot, "plans", "001_p", "rs"), { recursive: true });
 const oCite = (n) => `coding::lesson/${n}@${"b".repeat(64)}`;
 const oOtherCite = (n) => `coding::lesson/${n}@${"d".repeat(64)}`;
 // The RS files are in the engine's form (kogaki#1991), each Role's name apart from its words.
@@ -1015,7 +1014,7 @@ for (const [n, r] of [
   ["b", oB],
   ["c", oC],
 ])
-  writeFileSync(join(oRoot, "rs", `${n}.yaml`), stringifyYaml(r));
+  writeFileSync(join(oRoot, "plans", "001_p", "rs", `${n}.yaml`), stringifyYaml(r));
 const oPlan = join(oRoot, "plans", "001_p", "document-plan.yaml");
 const oReader = {
   name: "reader",
@@ -1061,23 +1060,23 @@ const oRun = (args, env = {}) =>
     },
     timeout: 60000,
   });
-const oHome = join(oRoot, "runs", "001_p", "page");
+const oHome = join(oRoot, "plans", "001_p", "dossier.html");
 const oShow = (shared, env = {}) => {
-  rmSync(oHome, { recursive: true, force: true });
+  rmSync(oHome, { force: true });
   writeFileSync(oPlan, oPlanOf(["a", "b", "c"], shared));
   const r = oRun(["show", "--plan", oPlan], env);
-  const page = existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "";
+  const page = existsSync(oHome) ? readFileSync(oHome, "utf8") : "";
   return { r, page };
 };
 const { r: o, page: oPage } = oShow([oReader]);
 ok(
-  o.status === 0 && o.stdout === `${pathToFileURL(join(oHome, "sheet.html")).href}\n` && o.stderr === "",
+  o.status === 0 && o.stdout === `${pathToFileURL(oHome).href}\n` && o.stderr === "",
   `(o) show --plan did not exit 0 printing the page's file:// URL as its one line: ${o.status} ${o.stdout} ${o.stderr}`,
 );
 // The plan named by its number draws the same page, titled by the folder's name.
 {
   const byNumber = oRun(["show", "--plan", "1"]);
-  const again = existsSync(join(oHome, "sheet.html")) ? readFileSync(join(oHome, "sheet.html"), "utf8") : "";
+  const again = existsSync(oHome) ? readFileSync(oHome, "utf8") : "";
   ok(
     byNumber.status === 0 &&
       byNumber.stdout === o.stdout &&
@@ -1264,7 +1263,7 @@ ok(
     !existsSync(oHome),
   `(o) a shared Role naming b:r_9 did not exit 1 naming reader and b:r_9 with no page: ${oUnheld.status} ${oUnheld.stderr}`,
 );
-rmSync(oHome, { recursive: true, force: true });
+rmSync(oHome, { force: true });
 writeFileSync(oPlan, oPlanOf(["a", "b", "d"]));
 const oMissing = oRun(["show", "--plan", oPlan]);
 ok(
@@ -1391,7 +1390,7 @@ ok(
     `(q) the card of a file read from Units does not keep its table of id and cite: ${qAboveGraph(qCards[0])}`,
   );
   // A file resting on no Unit is named under none, and its card is what it was.
-  writeFileSync(join(oRoot, "rs", "b.yaml"), stringifyYaml({ ...oB, rests_on: [] }));
+  writeFileSync(join(oRoot, "plans", "001_p", "rs", "b.yaml"), stringifyYaml({ ...oB, rests_on: [] }));
   const { r: qNone, page: qNonePage } = oShow([oReader]);
   ok(
     qNone.status === 0 &&
@@ -1402,7 +1401,7 @@ ok(
       ),
     `(q) with b resting on no Unit its card changed or the Units part still names it: ${qNone.stderr} ${oPartOf(qNonePage, "Units")}`,
   );
-  writeFileSync(join(oRoot, "rs", "b.yaml"), stringifyYaml(oB));
+  writeFileSync(join(oRoot, "plans", "001_p", "rs", "b.yaml"), stringifyYaml(oB));
   // A plan whose RS files cite no Unit says so in one line.
   const { readRs } = await load("src/rs/file.mjs");
   writeFileSync(join(root, "lone.yaml"), stringifyYaml({ ...oB, rests_on: [] }));
@@ -1458,34 +1457,20 @@ ok(
   );
 }
 
-// (r) THE PAGE STANDS IN `page/` OF THE PLAN'S OWN FOLDER UNDER runs/, FOUND BY THE PLAN'S NUMBER: no folder
-// brief-plan-playground is made for a plan, a folder under runs/ renamed by hand is the one written to, and a number
-// two folders under runs/ carry is refused naming both.
+// (r) THE PAGE STANDS AS dossier.html IN THE PLAN'S OWN FOLDER (kogaki#2069): nothing is written under runs/, a
+// folder under runs/ carrying the plan's number included.
 {
   ok(
-    existsSync(join(oHome, "sheet.html")) && !existsSync(join(oRoot, "runs", "brief-plan-playground")),
-    "(r) the plan's page is not runs/001_p/page/sheet.html, or a folder brief-plan-playground was made for the plan",
+    existsSync(oHome) && !existsSync(join(oRoot, "runs")),
+    "(r) the plan's page is not plans/001_p/dossier.html, or a folder under runs/ was made for the plan",
   );
-  const qKept = join(oRoot, "runs", "001_kept_by_hand");
-  renameSync(join(oRoot, "runs", "001_p"), qKept);
+  mkdirSync(join(oRoot, "runs", "001_p"), { recursive: true });
   const q = oRun(["show", "--plan", "1"]);
   ok(
     q.status === 0 &&
-      q.stdout === `${pathToFileURL(join(qKept, "page", "sheet.html")).href}\n` &&
-      !existsSync(join(oRoot, "runs", "001_p")),
-    `(r) the page was not written in the folder under runs/ that carries the plan's number: ${q.status} ${q.stdout} ${q.stderr}`,
-  );
-  rmSync(join(qKept, "page"), { recursive: true });
-  mkdirSync(join(oRoot, "runs", "001_twin"));
-  const qTwin = oRun(["show", "--plan", "1"]);
-  ok(
-    qTwin.status === 1 &&
-      qTwin.stdout === "" &&
-      qTwin.stderr.includes("the number 001 names 2 folders under") &&
-      qTwin.stderr.includes("001_kept_by_hand, 001_twin") &&
-      !existsSync(join(qKept, "page")) &&
-      !existsSync(join(oRoot, "runs", "001_twin", "page")),
-    `(r) a number two folders under runs/ carry was not refused naming both: ${qTwin.status} ${qTwin.stdout} ${qTwin.stderr}`,
+      q.stdout === `${pathToFileURL(oHome).href}\n` &&
+      readdirSync(join(oRoot, "runs", "001_p")).length === 0,
+    `(r) the page was written outside the plan's folder: ${q.status} ${q.stdout} ${q.stderr}`,
   );
 }
 

@@ -11,6 +11,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,8 @@ const { stringifyYaml } = await load("src/yaml.mjs");
 const sheet = await load("src/brief-plan-playground/sheet.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "reader-path-"));
+// No file stands here, so the page reads no Unit and no gateway is called.
+const NO_UNITS = join(base, "no-units.json");
 const STANDIN = join(base, "standin.cjs");
 const LOG = join(base, "calls.log");
 writeFileSync(
@@ -107,19 +110,19 @@ const readerPath = (over = {}) => ({
   })),
 });
 
-// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan and ReaderPath, corpus/passages/ and rs/.
+// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan, its ReaderPath and its rs/, and corpus/passages/.
 function root(name) {
   const r = join(base, name);
   const folder = join(r, "plans", "001_fixture");
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(r, "corpus", "passages"), { recursive: true });
-  mkdirSync(join(r, "rs"), { recursive: true });
+  mkdirSync(join(folder, "rs"), { recursive: true });
   for (const [slug, text] of Object.entries(PASSAGES))
     writeFileSync(
       join(r, "corpus", "passages", `${slug}.md`),
       `slug: ${slug}\nsection: a header\nsource: not given\n\n${text}\n`,
     );
-  for (const [id, record] of Object.entries(RS)) writeFileSync(join(r, "rs", `${id}.yaml`), stringifyYaml(record));
+  for (const [id, record] of Object.entries(RS)) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(record));
   const plan = {
     order: ["alpha", "bravo", "charlie", "delta"],
     connections: [
@@ -138,7 +141,14 @@ function run(r, args, extra = {}) {
   rmSync(LOG, { force: true });
   const out = spawnSync(process.execPath, ["src/reader-path.mjs", ...args, "--plan", "1"], {
     encoding: "utf8",
-    env: { ...process.env, KOGAKI_PLANS_DIR: join(r, "plans"), KOGAKI_JUDGE_CLI: STANDIN, STANDIN_LOG: LOG, ...extra },
+    env: {
+      ...process.env,
+      KOGAKI_PLANS_DIR: join(r, "plans"),
+      KOGAKI_JUDGE_CLI: STANDIN,
+      STANDIN_LOG: LOG,
+      KOGAKI_RS_UNITS: NO_UNITS,
+      ...extra,
+    },
   });
   return { ...out, calls: calls() };
 }
@@ -290,7 +300,13 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   rmSync(LOG, { force: true });
   const show = spawnSync(process.execPath, ["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"], {
     encoding: "utf8",
-    env: { ...process.env, KOGAKI_PLANS_DIR: join(r, "plans"), KOGAKI_JUDGE_CLI: STANDIN, STANDIN_LOG: LOG },
+    env: {
+      ...process.env,
+      KOGAKI_PLANS_DIR: join(r, "plans"),
+      KOGAKI_JUDGE_CLI: STANDIN,
+      STANDIN_LOG: LOG,
+      KOGAKI_RS_UNITS: NO_UNITS,
+    },
   });
   const page = show.status === 0 ? readFileSync(new URL(show.stdout.trim()), "utf8") : "";
   ok(show.status === 0 && calls().length === 0, `show draws the page and makes no call: ${show.stderr}`);
@@ -323,6 +339,19 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     "the page carries the line about another wording for the one Leg whose RS file was read from other text",
   );
   ok(page.includes(esc(sheet.NO_RS_LINE)), "the page draws a Leg with no RS file");
+
+  // `check` DRAWS THE PAGE AGAIN (kogaki#2069): the page in the plan's folder is newer than before, and its path is the
+  // last line printed.
+  const dossier = join(folder, "dossier.html");
+  const past = new Date(2000, 0, 1);
+  utimesSync(dossier, past, past);
+  const checked = run(r, ["check"]);
+  ok(
+    checked.status === 0 &&
+      checked.stdout.trim().split("\n").at(-1) === dossier &&
+      statSync(dossier).mtimeMs > past.getTime(),
+    `check --plan did not draw the page again and print its path last: ${checked.status} ${checked.stdout}${checked.stderr}`,
+  );
 
   const out = run(r, ["write"]);
   ok(

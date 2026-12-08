@@ -4,7 +4,8 @@
 // two structures are two candidates, either written by `--reading --apex` with no call; (e) a source no Relation names
 // is left out; (f) the engine's refusals stop `form`; (g) a refused argument or an unserved address makes no call; (h)
 // a second file of the same name ends `_2`; (i) the `check` verb; (j) `create --statement` (kogaki#1975); (k) the
-// engine's record; (l) a Statute (kogaki#1989); (m) the engine missing; (n) the model call. A stub stands in for the
+// engine's record; (l) a Statute (kogaki#1989); (m) the engine missing; (n) the model call; (o) the plan whose rs/ an
+// RS file stands in (kogaki#2069). A stub stands in for the
 // model binary the engine's model command runs, and a file for the gateway; the engine is the one at SME_HOME, or
 // this repository's SME/.
 import {
@@ -18,7 +19,7 @@ import {
   chmodSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
@@ -35,7 +36,14 @@ const ok = (cond, msg) => {
 };
 const { parseYaml, stringifyYaml } = await import(pathToFileURL(join(repo, "src/yaml.mjs")).href);
 const root = mkdtempSync(join(tmpdir(), "rs-"));
-const rsDir = join(root, "rs");
+// EACH FOLDER OF RS FILES IS THE rs/ OF A PLAN of the cases' own (kogaki#2069), named to `--plan` by the path of the
+// plan's file, which no case writes.
+const plansDir = join(root, "plans");
+let planCount = 0;
+const planRs = (label) =>
+  join(plansDir, `${String(++planCount).padStart(3, "0")}_${label.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, "rs");
+const planOf = (dir) => join(dirname(dir), "document-plan.yaml");
+const rsDir = planRs("p");
 const engineHome = process.env.SME_HOME || join(repo, "SME");
 
 // THE SERVED UNITS, a file in place of the gateway.
@@ -136,25 +144,36 @@ chmodSync(stub, 0o755);
 
 const count = join(root, "count");
 const promptFile = join(root, "prompt.txt");
-const env = (mode, dir, extra) => ({
+const env = (mode, extra) => ({
   ...process.env,
   KOGAKI_JUDGE_CLI: stub,
   KOGAKI_RS_RUNS: join(root, "runs"),
   KOGAKI_RS_UNITS: units,
-  KOGAKI_RS_DIR: dir,
   STUB_COUNT: count,
   STUB_PROMPT: promptFile,
   STUB_MODE: mode,
   ...extra,
 });
+// An act over the plan whose rs/ is `dir`: `create` is given that plan, and `check` naming no file checks its rs/.
+// `out` is the output before the last line, which names the page drawn or says why none was, `page`.
+const PAGE_LINE = /(^|\n)((page: not drawn[^\n]*)|([^\n]*dossier\.html))\n$/;
 const rs = (args, mode = "two", dir = rsDir, extra = {}) => {
   writeFileSync(count, "");
-  const r = spawnSync(process.execPath, ["src/rs.mjs", ...args], {
+  const [verb, ...rest] = args;
+  const given =
+    verb === "create"
+      ? [verb, "--plan", planOf(dir), ...rest]
+      : verb === "check" && !rest.length
+        ? [verb, "--plan", planOf(dir)]
+        : args;
+  const r = spawnSync(process.execPath, ["src/rs.mjs", ...given], {
     encoding: "utf8",
     timeout: 60000,
-    env: env(mode, dir, extra),
+    env: env(mode, extra),
   });
-  return { status: r.status, out: r.stdout, err: r.stderr, calls: readFileSync(count, "utf8").length };
+  const m = r.status === 0 ? PAGE_LINE.exec(r.stdout) : null;
+  const out = m ? r.stdout.slice(0, m.index + m[1].length) : r.stdout;
+  return { status: r.status, out, page: m ? m[2] : null, err: r.stderr, calls: readFileSync(count, "utf8").length };
 };
 const files = () => (existsSync(rsDir) ? readdirSync(rsDir).sort() : []);
 const readFile = (name) => parseYaml(readFileSync(join(rsDir, name), "utf8"), name);
@@ -286,7 +305,7 @@ ok(
 // under `discarded` the other candidate's top Relation: its name, depth, sentence, words, Roles, the Relations under it
 // and the reading's reason it joined no other.
 {
-  const dir = join(root, "rs-candidates");
+  const dir = planRs("candidates");
   const inDir = () => (existsSync(dir) ? readdirSync(dir).sort() : []);
   const r = rs(["create", L1, L2, L3], "apart", dir);
   const lines = r.out.trim().split("\n");
@@ -455,7 +474,7 @@ for (const [mode, names] of [
     ],
   ],
 ]) {
-  const dir = join(root, `rs-${mode}`);
+  const dir = planRs(mode);
   const x = rs(["create", L1, L2], mode, dir);
   ok(
     x.status === 1 &&
@@ -469,7 +488,7 @@ for (const [mode, names] of [
 
 // (e) A SOURCE NO RELATION'S TARGET NAMES is left out of the one candidate, which is written at once.
 {
-  const dir = join(root, "rs-over");
+  const dir = planRs("over");
   const r = rs(["create", L1, L2], "over", dir);
   const f = existsSync(join(dir, "skips.yaml")) ? parseYaml(readFileSync(join(dir, "skips.yaml"), "utf8"), "o") : {};
   ok(
@@ -598,7 +617,7 @@ for (const [label, args, key] of [
   const STATEMENT = "A slow check is dropped by the team.\nNo one runs it after that.";
   const said = join(root, "statement.txt");
   writeFileSync(said, `\n${STATEMENT}\n\n`);
-  const dir = join(root, "rs-statement");
+  const dir = planRs("statement");
   const inDir = () => (existsSync(dir) ? readdirSync(dir).sort() : []);
   const at = (n) => parseYaml(readFileSync(join(dir, n), "utf8"), n);
   const lastInput = () => {
@@ -654,7 +673,7 @@ for (const [label, args, key] of [
     `(j) with no address rests_on is not empty, or a rests on line is printed: ${bare.out}${bare.err}`,
   );
 
-  const twoDir = join(root, "rs-statement-two");
+  const twoDir = planRs("statement-two");
   const two = rs(["create", "--statement", said, L1], "stated-two", twoDir);
   const twoLines = two.out.trim().split("\n");
   ok(
@@ -731,7 +750,7 @@ for (const [label, args, key] of [
 // (k) THE ENGINE'S RECORD (kogaki#1984, kogaki#1991): one Relation between two Roles and an empty `considered` write a
 // file of depth 1; over a statement, a Relation between Relations carries both sentences and its considered row.
 {
-  const dir = join(root, "rs-single");
+  const dir = planRs("single");
   const r = rs(["create", D1], "single", dir);
   const f = existsSync(join(dir, "trimmed.yaml"))
     ? parseYaml(readFileSync(join(dir, "trimmed.yaml"), "utf8"), "t")
@@ -747,7 +766,7 @@ for (const [label, args, key] of [
 {
   const said = join(root, "statement-high.txt");
   writeFileSync(said, "A slow check is dropped by the team.\nNo one runs it after that.\n");
-  const dir = join(root, "rs-statement-high");
+  const dir = planRs("statement-high");
   const r = rs(["create", "--statement", said, "--name", "x"], "stated-high", dir);
   ok(r.status === 0 && r.calls === 1, `(k) create --statement over a Relation between Relations: ${r.status} ${r.out}`);
   const f = existsSync(join(dir, "x.yaml")) ? parseYaml(readFileSync(join(dir, "x.yaml"), "utf8"), "x") : {};
@@ -790,7 +809,7 @@ for (const [file, digest] of [
 // (l) A STATUTE (kogaki#1989) is read by its headline, rests a statement, is cited by a file `check` passes, and is
 // named among the accepted forms.
 {
-  const dir = join(root, "rs-statute");
+  const dir = planRs("statute");
   const at = (n) => parseYaml(readFileSync(join(dir, n), "utf8"), n);
   const r = rs(["create", ST1], "single", dir);
   ok(
@@ -841,7 +860,7 @@ for (const [file, digest] of [
 // naming the folder, with no call and nothing written.
 {
   const none = join(root, "no-engine");
-  const dir = join(root, "rs-no-engine");
+  const dir = planRs("no-engine");
   for (const [label, args] of [
     ["create", ["create", L1, L2]],
     ["create --reading", ["create", "--reading", "2000-01-01T00-00-00-000Z", "--apex", "1"]],
@@ -864,7 +883,7 @@ for (const [file, digest] of [
 // (n) THE MODEL CALL (kogaki#1991): a call that dies stops `call` with the engine's line; a model binary that cannot
 // run, and the model command run with no binary named, never reach a `claude` on PATH.
 {
-  const dir = join(root, "rs-die");
+  const dir = planRs("die");
   const x = rs(["create", L1, L2], "die", dir);
   ok(
     x.status === 1 &&
@@ -895,6 +914,53 @@ for (const [file, digest] of [
   ok(
     z.status === 1 && z.stderr.includes("KOGAKI_RS_JUDGE") && !existsSync(ran),
     `(n) the model command with no binary named did not exit 1 before any call: ${z.status} ${z.stderr}`,
+  );
+}
+
+// (o) THE PLAN (kogaki#2069): `create` given no `--plan` is refused naming the flag, with no call and nothing written;
+// `check` naming no file and no plan is refused; a `create` into a plan with no plan file writes the RS file into
+// that plan's rs/ and says in its last line that no page is drawn; `check --plan` reads that rs/ alone.
+{
+  const bare = (args) => {
+    writeFileSync(count, "");
+    const r = spawnSync(process.execPath, ["src/rs.mjs", ...args], {
+      encoding: "utf8",
+      timeout: 60000,
+      env: env("two", {}),
+    });
+    return { status: r.status, out: r.stdout, calls: readFileSync(count, "utf8").length };
+  };
+  const runs = existsSync(join(root, "runs")) ? readdirSync(join(root, "runs")).length : 0;
+  const none = bare(["create", L1, L2]);
+  ok(
+    none.status === 1 &&
+      none.out.startsWith("stopped: arguments") &&
+      none.out.includes("--plan") &&
+      none.calls === 0 &&
+      readdirSync(join(root, "runs")).length === runs,
+    `(o) create with no --plan was not refused naming the flag with nothing written: ${none.status} ${none.calls} ${none.out}`,
+  );
+  const noFile = bare(["check"]);
+  ok(
+    noFile.status === 1 && noFile.out.includes("--plan"),
+    `(o) check naming no file and no --plan was not refused: ${noFile.status} ${noFile.out}`,
+  );
+  const dir = planRs("fresh");
+  const made = rs(["create", L1, L2], "two", dir);
+  ok(
+    made.status === 0 &&
+      readdirSync(dir).join() === "costly.yaml" &&
+      made.page?.startsWith("page: not drawn") &&
+      !existsSync(join(dirname(dir), "dossier.html")),
+    `(o) create --plan did not write into the plan's rs/ and say no page is drawn: ${made.status} ${made.out} ${made.page}`,
+  );
+  const checked = rs(["check"], "two", dir);
+  ok(
+    checked.status === 0 &&
+      checked.out.trim().split("\n").length === 1 &&
+      checked.out.startsWith(join(dir, "costly.yaml")) &&
+      checked.page?.startsWith("page: not drawn"),
+    `(o) check --plan did not read the plan's rs/ alone: ${checked.status} ${checked.out}`,
   );
 }
 

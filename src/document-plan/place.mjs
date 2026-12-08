@@ -1,12 +1,15 @@
 // document-plan/place — where a DocumentPlan stands, and where the files made from it stand beside it: the folder
-// `plans/<number>_<label>/` holds `document-plan.yaml`, each `paragraph-plan-<n>.yaml` and each `draft-<n>.md`. The
-// number names the plan and the label is read by no command. No model call is made here.
+// `plans/<number>_<label>/` holds `rs/` with the plan's RS files, `document-plan.yaml`, the page `dossier.html`
+// (kogaki#2069), each `paragraph-plan-<n>.yaml` and each `draft-<n>.md`. The number names the plan and the label is
+// read by no command. No model call is made here.
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { REPO } from "../workflow/run-record.mjs";
 
 export const PLANS_DIR = "plans";
 export const DOCUMENT_PLAN_FILE = "document-plan.yaml";
+export const PLAN_RS_DIR = "rs";
+export const PAGE_FILE = "dossier.html";
 const FOLDER = /^(\d+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/;
 const PARAGRAPH_PLAN = /^paragraph-plan-([1-9]\d*)\.yaml$/;
 
@@ -51,6 +54,9 @@ export function planPathOf(given, dir = plansDir()) {
     return { error: `${given} is not a plan's number or a ${PLANS_DIR}/<number>_<label>/${DOCUMENT_PLAN_FILE}` };
   return { path };
 }
+
+// THE FOLDER OF A PLAN'S RS FILES, `rs/` in the folder that holds its `document-plan.yaml`.
+export const planRsDir = (planPath) => join(dirname(planPath), PLAN_RS_DIR);
 
 export const paragraphPlanFile = (n) => `paragraph-plan-${n}.yaml`;
 // The file naming the Move each Leg of `paragraph-plan-<n>.yaml` was fitted to. A person reads it; no command that

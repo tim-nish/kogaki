@@ -72,7 +72,8 @@ how many Units of each kind they held, and what was looked for and not found.
 - The statements of the article are worked out in conversation with the
   maintainer. Each statement stands on its own and is approved in the
   maintainer's words.
-- `node src/rs.mjs create --statement <file> <address> ...` reads one
-  statement into an RS file, and the addresses name the Units it rests on.
+- `node src/rs.mjs create --plan <number> --statement <file> <address> ...`
+  reads one statement into an RS file in that plan's `rs/`, and the
+  addresses name the Units it rests on.
 - Where the record holds no Unit for something the article needs, say so.
   A Decision is recorded only on the maintainer's word.

@@ -1,11 +1,15 @@
 // rs — the command that reads served Lessons or Decisions, or a written statement, into one RelationalStructure and
-// keeps it under rs/ (kogaki#1970, kogaki#1973, kogaki#1975). `create` makes one reading and keeps it; each Relation no
-// other names is a candidate, written at once where it is the only one and otherwise by `--reading --apex` with no
-// call. `check` reads the files under rs/. The file's reader is src/rs/file.mjs; the reading is the engine's `read`,
-// through src/rs/engine.mjs, whose three calls are the limit (kogaki#1991).
+// keeps it in the rs/ of the plan it is given (kogaki#1970, kogaki#1973, kogaki#1975, kogaki#2069). `create` makes one
+// reading and keeps it; each Relation no other names is a candidate, written at once where it is the only one and
+// otherwise by `--reading --apex` with no call. `check` reads the files named, or those of a plan. An act given a plan
+// that is not refused ends by drawing the plan's page again (src/document-plan/page.mjs). The file's reader is
+// src/rs/file.mjs; the reading is the engine's `read`, through src/rs/engine.mjs, whose three calls are the limit
+// (kogaki#1991).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { redrawPage } from "./document-plan/page.mjs";
+import { planPathOf, planRsDir } from "./document-plan/place.mjs";
 import { engineMissing, engineRead } from "./rs/engine.mjs";
 import {
   readRs,
@@ -34,9 +38,8 @@ import {
 } from "./unit-address.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
-// `KOGAKI_RS_RUNS` replaces runs/rs/ and `KOGAKI_RS_UNITS` the gateway; `KOGAKI_RS_DIR` replaces rs/ FOR FIXTURES ONLY.
+// `KOGAKI_RS_RUNS` replaces runs/rs/ and `KOGAKI_RS_UNITS` the gateway, FOR FIXTURES ONLY.
 const runsRoot = () => process.env.KOGAKI_RS_RUNS || join(REPO, "runs", "rs");
-const rsDir = () => process.env.KOGAKI_RS_DIR || join(REPO, "rs");
 const JOURNEY = /^[^\s:/@]+::journey\//;
 const BRACED = /\{([^{}]*)\}/g;
 // THE MODEL COMMAND the engine runs for each of its calls (kogaki#1991).
@@ -51,10 +54,11 @@ const STATEMENT_HEADER =
   "its Roles, with the statement's own words for them, and its Relations; `rests_on` cites the served Units the " +
   "statement rests on. Edited by hand; `node src/rs.mjs check` reads it.";
 const USAGE =
-  "usage: node src/rs.mjs create [--name <name>] <address> [<address> ...]\n" +
-  "       node src/rs.mjs create --statement <file> [--name <name>] [<address> ...]\n" +
-  "       node src/rs.mjs create --reading <stamp> --apex <n> [--name <name>]\n" +
-  "       node src/rs.mjs check [<file> ...]";
+  "usage: node src/rs.mjs create --plan <number> [--name <name>] <address> [<address> ...]\n" +
+  "       node src/rs.mjs create --plan <number> --statement <file> [--name <name>] [<address> ...]\n" +
+  "       node src/rs.mjs create --plan <number> --reading <stamp> --apex <n> [--name <name>]\n" +
+  "       node src/rs.mjs check --plan <number>\n" +
+  "       node src/rs.mjs check <file> [<file> ...]";
 
 // A source as the file holds it: a statement's carries no cite (kogaki#1975).
 const sourceEntry = ({ id, cite, text }) => (cite === undefined ? { id, text } : { id, cite, text });
@@ -74,10 +78,10 @@ function servedUnit(address, pkg) {
   return readServedUnit(address, pkg);
 }
 
-const fileAt = (name) => join(rsDir(), `${name}.yaml`);
+const fileAt = (dir, name) => join(dir, `${name}.yaml`);
 
 // The arguments refused, or null.
-function argumentsRefusal(addresses, name) {
+function argumentsRefusal(addresses, name, dir) {
   if (!addresses.length) return "no address is given";
   const twice = addresses.find((a, i) => addresses.indexOf(a) !== i);
   if (twice !== undefined) return `the address ${twice} is given twice`;
@@ -85,22 +89,22 @@ function argumentsRefusal(addresses, name) {
   if (journey !== undefined) return `the address ${journey} is of kind journey, and a Journey is not read`;
   const bad = addresses.find((a) => !READ_ADDRESS.test(a));
   if (bad !== undefined) return `the address ${bad} is not ${formsOf(READ_KINDS)}`;
-  return nameRefusal(name);
+  return nameRefusal(name, dir);
 }
 
 // The arguments beside `--statement` refused, or null.
-function statementRefusal(addresses, name) {
+function statementRefusal(addresses, name, dir) {
   const twice = addresses.find((a, i) => addresses.indexOf(a) !== i);
   if (twice !== undefined) return `the address ${twice} is given twice`;
   const bad = addresses.find((a) => !CITED_ADDRESS.test(a));
   if (bad !== undefined) return `the address ${bad} is not ${formsOf(CITED_KINDS)}`;
-  return nameRefusal(name);
+  return nameRefusal(name, dir);
 }
 
 // The `--name` refused, or null.
-function nameRefusal(name) {
+function nameRefusal(name, dir) {
   if (name !== null && !SNAKE_WORD.test(name)) return `--name ${JSON.stringify(name)} is not one snake_case word`;
-  if (name !== null && existsSync(fileAt(name))) return `${relFromRepo(fileAt(name))} exists`;
+  if (name !== null && existsSync(fileAt(dir, name))) return `${relFromRepo(fileAt(dir, name))} exists`;
   return null;
 }
 
@@ -205,8 +209,8 @@ function diedLines(dir) {
 const readingFile = (stamp) => join(runsRoot(), stamp, "reading.json");
 const STAMP = /^[0-9TZ-]+$/;
 
-// The candidate written as a file under rs/: `{ status, lines }`.
-function writeCandidate(record, candidate, name) {
+// The candidate written as a file in `dir`, the plan's rs/: `{ status, lines }`.
+function writeCandidate(record, candidate, name, dir) {
   const file = candidateRecord(candidate);
   const discarded = discardedOf(record, candidate);
   if (discarded.length) file[DISCARDED] = discarded;
@@ -214,9 +218,9 @@ function writeCandidate(record, candidate, name) {
   if (refusals.length) return stop("form", refusals);
   const [apex] = topsOf(file);
   let base = name ?? nameOf(apex);
-  for (let k = 2; name === null && existsSync(fileAt(base)); k++) base = `${nameOf(apex)}_${k}`;
-  const path = fileAt(base);
-  mkdirSync(rsDir(), { recursive: true });
+  for (let k = 2; name === null && existsSync(fileAt(dir, base)); k++) base = `${nameOf(apex)}_${k}`;
+  const path = fileAt(dir, base);
+  mkdirSync(dir, { recursive: true });
   writeFileSync(path, stringifyYaml(file, { header: file[RESTS_ON] ? STATEMENT_HEADER : HEADER }));
   const adopted = new Set(candidate.sources.map((s) => s.id));
   return {
@@ -262,12 +266,13 @@ function statementText(path) {
   return text ? { text } : { refusal: `the statement ${path} holds no text` };
 }
 
-// CREATE (kogaki#1970, kogaki#1973): `{ status, lines }`; nothing is written under rs/ unless a file line is printed.
-// With `statement`, the file's text is the one source and the addresses are the Units it rests on (kogaki#1975).
-export function create(addresses, { name = null, statement = null } = {}) {
+// CREATE (kogaki#1970, kogaki#1973): `{ status, lines }`; nothing is written in `dir`, the plan's rs/, unless a file
+// line is printed. With `statement`, the file's text is the one source and the addresses are the Units it rests on
+// (kogaki#1975).
+export function create(addresses, { name = null, statement = null, dir: into }) {
   const missing = engineMissing();
   if (missing) return stop("engine", [missing]);
-  const bad = statement === null ? argumentsRefusal(addresses, name) : statementRefusal(addresses, name);
+  const bad = statement === null ? argumentsRefusal(addresses, name, into) : statementRefusal(addresses, name, into);
   if (bad) return stop("arguments", [bad]);
   const said = statement === null ? null : statementText(statement);
   if (said?.refusal) return stop("arguments", [said.refusal]);
@@ -305,31 +310,30 @@ export function create(addresses, { name = null, statement = null } = {}) {
   if (restsOn) record[RESTS_ON] = restsOn;
   writeFileSync(readingFile(stamp), `${JSON.stringify(record, null, 2)}\n`);
   const candidates = candidatesOf(record);
-  if (candidates.length === 1) return writeCandidate(record, candidates[0], name);
+  if (candidates.length === 1) return writeCandidate(record, candidates[0], name, into);
   return { status: 0, lines: candidateLines(record, candidates, stamp) };
 }
 
 // CREATE FROM A KEPT READING (kogaki#1973): candidate `apex`, counted from 1 in the order printed, with no call.
-export function createFromReading(stamp, apex, { name = null } = {}) {
+export function createFromReading(stamp, apex, { name = null, dir }) {
   const missing = engineMissing();
   if (missing) return stop("engine", [missing]);
   if (!STAMP.test(stamp) || !existsSync(readingFile(stamp)))
     return stop("arguments", [`no reading is kept under ${stamp}`]);
-  const bad = nameRefusal(name);
+  const bad = nameRefusal(name, dir);
   if (bad) return stop("arguments", [bad]);
   const record = JSON.parse(readFileSync(readingFile(stamp), "utf8"));
   const candidates = candidatesOf(record);
   const n = /^[1-9][0-9]*$/.test(apex) ? Number(apex) : 0;
   if (n < 1 || n > candidates.length)
     return stop("arguments", [`--apex ${apex} names no candidate; the reading holds ${candidates.length}`]);
-  return writeCandidate(record, candidates[n - 1], name);
+  return writeCandidate(record, candidates[n - 1], name, dir);
 }
 
-// CHECK (kogaki#1970): every file named, or every file under rs/; `{ status, lines }`.
-export function check(files) {
+// CHECK (kogaki#1970): every file named, or every file in `dir`, a plan's rs/ (kogaki#2069); `{ status, lines }`.
+export function check(files, dir = null) {
   const missing = engineMissing();
   if (missing) return stop("engine", [missing]);
-  const dir = rsDir();
   const paths = files.length
     ? files.map((f) => resolve(f))
     : existsSync(dir)
@@ -357,9 +361,19 @@ export function check(files) {
   return { status, lines };
 }
 
+// THE PLAN `--plan` NAMES: `{ path, dir }`, its plan file and its rs/, or `{ refusal }`.
+function planOf(plan) {
+  if (plan === null) return { refusal: "no --plan is given; an RS file stands in a plan's rs/" };
+  const named = planPathOf(plan);
+  if (named.error) return { refusal: named.error };
+  return { path: named.path, dir: planRsDir(named.path) };
+}
+
 function main(argv) {
   const [verb, ...rest] = argv;
   let r;
+  let plan = null;
+  let on = null;
   if (verb === "create") {
     let name = null;
     let stamp = null;
@@ -368,24 +382,40 @@ function main(argv) {
     const addresses = [];
     for (let i = 0; i < rest.length; i++) {
       if (rest[i] === "--name") name = rest[++i] ?? "";
+      else if (rest[i] === "--plan") plan = rest[++i] ?? "";
       else if (rest[i] === "--reading") stamp = rest[++i] ?? "";
       else if (rest[i] === "--apex") apex = rest[++i] ?? "";
       else if (rest[i] === "--statement") statements.push(rest[++i] ?? "");
       else addresses.push(rest[i]);
     }
-    if (statements.length > 1) r = stop("arguments", ["--statement is given twice"]);
+    on = planOf(plan);
+    const dir = on.dir;
+    if (on.refusal) r = stop("arguments", [on.refusal]);
+    else if (statements.length > 1) r = stop("arguments", ["--statement is given twice"]);
     else if (statements.length && (stamp !== null || apex !== null))
       r = stop("arguments", ["--statement is given beside --reading or --apex"]);
-    else if (stamp === null && apex === null) r = create(addresses, { name, statement: statements[0] ?? null });
+    else if (stamp === null && apex === null) r = create(addresses, { name, statement: statements[0] ?? null, dir });
     else if (stamp === null || apex === null) r = stop("arguments", ["--reading and --apex are given together"]);
     else if (addresses.length) r = stop("arguments", ["an address is given beside --reading"]);
-    else r = createFromReading(stamp, apex, { name });
-  } else if (verb === "check") r = check(rest);
-  else {
+    else r = createFromReading(stamp, apex, { name, dir });
+  } else if (verb === "check") {
+    const at = rest.indexOf("--plan");
+    if (at < 0) r = rest.length ? check(rest) : stop("arguments", ["check names no file and no --plan"]);
+    else {
+      plan = rest[at + 1] ?? "";
+      on = planOf(plan);
+      const files = rest.filter((_, i) => i !== at && i !== at + 1);
+      if (on.refusal) r = stop("arguments", [on.refusal]);
+      else if (files.length) r = stop("arguments", ["a file is named beside --plan"]);
+      else r = check([], on.dir);
+    }
+  } else {
     process.stderr.write(`${USAGE}\n`);
     process.exit(2);
   }
-  if (r.lines.length) process.stdout.write(`${r.lines.join("\n")}\n`);
+  // AN ACT GIVEN A PLAN, refused by none, draws the plan's page again (kogaki#2069).
+  const lines = r.status === 0 && on?.path ? [...r.lines, redrawPage(on.path)] : r.lines;
+  if (lines.length) process.stdout.write(`${lines.join("\n")}\n`);
   process.exit(r.status);
 }
 

@@ -239,11 +239,11 @@ ok(
 
 // `show --plan` REFUSED: an attachment naming a Role its RS file does not hold exits 1 naming it and writes no page.
 const root = mkdtempSync(join(tmpdir(), "role-tree-page-"));
-mkdirSync(join(root, "rs"));
-mkdirSync(join(root, "plans", "001_p"), { recursive: true });
+mkdirSync(join(root, "plans", "001_p", "rs"), { recursive: true });
 const held = structuredClone(FILES);
 held.b.roles.pop();
-for (const [n, record] of Object.entries(held)) writeFileSync(join(root, "rs", `${n}.yaml`), stringifyYaml(record));
+for (const [n, record] of Object.entries(held))
+  writeFileSync(join(root, "plans", "001_p", "rs", `${n}.yaml`), stringifyYaml(record));
 const planFile = join(root, "plans", "001_p", "document-plan.yaml");
 const show = (plan) => {
   writeFileSync(planFile, stringifyYaml(plan));
@@ -259,12 +259,12 @@ const refused = show(unheld);
 ok(
   refused.status === 1 &&
     refused.stderr.includes("c:r_9 names a Role the RS c does not hold") &&
-    !existsSync(join(root, "runs", "001_p", "page", "sheet.html")),
+    !existsSync(join(root, "plans", "001_p", "dossier.html")),
   `(t) show --plan over an attachment naming c:r_9 does not exit 1 naming it with no page written: ${refused.status} ${refused.stdout}${refused.stderr}`,
 );
 const drawn = show(PLAN);
 ok(
-  drawn.status === 0 && existsSync(join(root, "runs", "001_p", "page", "sheet.html")),
+  drawn.status === 0 && existsSync(join(root, "plans", "001_p", "dossier.html")),
   `(t) show --plan over the plan with its RoleTree does not write the page: ${drawn.status} ${drawn.stdout}${drawn.stderr}`,
 );
 rmSync(root, { recursive: true, force: true });
