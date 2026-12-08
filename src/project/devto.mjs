@@ -126,15 +126,31 @@ export function writeRecord(recordBody, rec) {
   return [...(kept.length ? kept : ["## Record", ""]), ...lines].join("\n");
 }
 
-async function readBackEquals(key, id, article) {
+// Where two bodies first differ (kogaki#2082): both lengths, the position, and sixty characters of each from there.
+export function bodyDifference(ours, theirs) {
+  let at = 0;
+  while (at < ours.length && at < theirs.length && ours[at] === theirs[at]) at++;
+  const cut = (s) => JSON.stringify(s.slice(at, at + 60));
+  return (
+    `the Article's body is ${ours.length} characters and Dev.to's ${theirs.length}; they first differ at character ` +
+    `${at}: the Article ${cut(ours)}, Dev.to ${cut(theirs)}`
+  );
+}
+
+const differenceOf = (diff, article, remote) =>
+  diff === "the body" ? `the body (${bodyDifference(article.body, String(remote.body_markdown ?? ""))})` : diff;
+
+async function readBackEquals(key, id, article, recordState = "the record is unchanged") {
   const remote = await readArticle(key, id);
   const diff = firstDifference(article, remote);
-  if (diff) refuse(`Dev.to returned ${diff} different from the Article; the record is unchanged`);
+  if (diff) refuse(`Dev.to returned ${differenceOf(diff, article, remote)} different from the Article; ${recordState}`);
   return remote;
 }
 
-// `upload`: the Article, which `verify` has already passed, as a draft.
-export async function upload(article, recordBody) {
+// `upload`: the Article, which `verify` has already passed, as a draft. `record` saves the record; a created draft is
+// recorded with no uploaded sha before the read-back, so a refused read-back leaves it named (kogaki#2082).
+/** @param {(recordBody: string) => void} record */
+export async function upload(article, recordBody, record) {
   const key = readKey();
   const rec = readRecord(recordBody);
   let sent;
@@ -149,8 +165,15 @@ export async function upload(article, recordBody) {
     sent = await call(key, "PUT", `/articles/${rec.id}`, payload(article, false));
   } else {
     sent = await call(key, "POST", "/articles", payload(article, false));
+    recordBody = writeRecord(recordBody, { id: String(sent.id), url: sent.url });
+    record(recordBody);
   }
-  const remote = await readBackEquals(key, sent.id, article);
+  const remote = await readBackEquals(
+    key,
+    sent.id,
+    article,
+    rec.id ? "the record is unchanged" : `the record names draft ${sent.id} and no uploaded sha`,
+  );
   const next = {
     ...rec,
     id: String(sent.id),
@@ -180,6 +203,12 @@ async function checkCanonical(article) {
 export async function publish(article, recordBody, planNumber, before = async () => recordBody) {
   let rec = readRecord(recordBody);
   if (!rec.id) refuse("the record names no uploaded draft — run `upload` first; nothing was sent");
+  if (!rec.sha) {
+    refuse(
+      `the record names Dev.to draft ${rec.id} with no uploaded sha, so its last upload did not read back equal — ` +
+        `run \`node src/project.mjs upload --plan ${planNumber} --profile dev.to\` again; nothing was sent`,
+    );
+  }
   const key = readKey();
   const remote = await readArticle(key, rec.id);
   const now = new Date().toISOString();
@@ -198,7 +227,11 @@ export async function publish(article, recordBody, planNumber, before = async ()
     );
   }
   const diff = firstDifference(article, remote);
-  if (diff) refuse(`the draft on Dev.to holds ${diff} different from the Article; nothing was made public`);
+  if (diff) {
+    refuse(
+      `the draft on Dev.to holds ${differenceOf(diff, article, remote)} different from the Article; nothing was made public`,
+    );
+  }
   recordBody = await before({ isPublic: false });
   rec = readRecord(recordBody);
   await checkCanonical(article);

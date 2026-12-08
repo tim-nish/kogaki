@@ -315,6 +315,58 @@ function readSource(args, usage) {
 // boundary, and no footnotes, so there is no live case to build a reversible
 // converter against yet — adding one on spec rather than against a case is
 // exactly the invention this Harness refuses everywhere else.
+// `fence-plaintext` (kogaki#2082): Dev.to stores an opening fence of exactly three backticks with the label
+// `plaintext`, so the Article holds that label and its read-back compares equal.
+const FENCE_RE = /^(`{3,}|~{3,})(.*)$/;
+
+// Each line of `body` with whether it opens a code block; a line inside a block or closing one opens nothing.
+function fenceLines(body) {
+  const lines = body.split("\n");
+  let open = null;
+  return lines.map((line) => {
+    const m = line.match(FENCE_RE);
+    if (open === null) {
+      if (m) open = m[1];
+      return { line, opens: Boolean(m) };
+    }
+    if (m && m[1][0] === open[0] && m[1].length >= open.length && m[2].trim() === "") open = null;
+    return { line, opens: false };
+  });
+}
+
+function fencePlaintextConverter() {
+  const swap = (body, from, to) => {
+    let count = 0;
+    const out = fenceLines(body).map(({ line, opens }) => {
+      if (!opens || line !== from) return line;
+      count++;
+      return to;
+    });
+    return { body: out.join("\n"), count };
+  };
+  return {
+    name: "fence-plaintext",
+    plan: true,
+    refusal(body) {
+      const at = fenceLines(body).findIndex(({ line, opens }) => opens && line === "```plaintext");
+      if (at === -1) return null;
+      return (
+        `the Draft's line ${at + 1} opens a code block labelled \`plaintext\` — write that fence with no label; ` +
+        "Projection adds the label for Dev.to and must be able to take it away again"
+      );
+    },
+    applies(body) {
+      return swap(body, "```", "```plaintext").count > 0;
+    },
+    forward(body) {
+      return swap(body, "```", "```plaintext");
+    },
+    reverse(body) {
+      return swap(body, "```plaintext", "```").body;
+    },
+  };
+}
+
 function imageAbsoluteUrlConverter(ctx) {
   const prefix = `https://raw.githubusercontent.com/tim-nish/kogaki/master/theses/${ctx.slug}/`;
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -322,6 +374,7 @@ function imageAbsoluteUrlConverter(ctx) {
   const REVERSE_RE = new RegExp(`!\\[([^\\]]*)\\]\\(${escapedPrefix}([^)]+)\\)`, "g");
   return {
     name: "image-absolute-url",
+    plan: false,
     applies(body) {
       return new RegExp(FORWARD_RE).test(body);
     },
@@ -353,7 +406,7 @@ const PROFILES = {
     // hard cap and is not revisited on the same schedule.
     caps: { title: 128, description: 160 },
     frontmatterOrder: ["title", "description", "tags", "cover_image", "series", "canonical_url", "published"],
-    converters: [imageAbsoluteUrlConverter],
+    converters: [imageAbsoluteUrlConverter, fencePlaintextConverter],
   },
 };
 
@@ -441,8 +494,8 @@ function validateFields(fields, profile, fieldFilePath) {
 // The Article — built once, forward, in `run`; recovered once, backward, in
 // `verify`. Both read the SAME profile converter list, in opposite order,
 // which is the whole of what "reverses the profile's converters" means.
-// A plan's Draft takes no converter: the one declared rewrites an image link to an address under `theses/`.
-const convertersOf = (profile, ctx) => (ctx.plan ? [] : profile.converters.map((mk) => mk(ctx)));
+// A plan's Draft takes only the converters marked `plan`: `image-absolute-url` rewrites to an address under `theses/`.
+const convertersOf = (profile, ctx) => profile.converters.map((mk) => mk(ctx)).filter((c) => !ctx.plan || c.plan);
 
 function articleText(profile, fields, body, ctx) {
   const converters = convertersOf(profile, ctx);
@@ -479,9 +532,7 @@ function bodyBelowFrontmatter(text, path) {
 }
 
 function reverseArticleBody(profile, articleRaw, path, ctx) {
-  if (ctx.plan) return bodyBelowFrontmatter(articleRaw, path);
-  const { body } = splitFrontmatter(articleRaw, path);
-  let out = body;
+  let out = ctx.plan ? bodyBelowFrontmatter(articleRaw, path) : splitFrontmatter(articleRaw, path).body;
   const converters = convertersOf(profile, ctx);
   for (let i = converters.length - 1; i >= 0; i--) {
     out = converters[i].reverse(out);
@@ -507,6 +558,10 @@ function cmdRun(args) {
   const fields = validateFields(prior.fields, profile, fieldPath);
 
   const ctx = { slug: draft.slug, plan: draft.plan };
+  for (const c of convertersOf(profile, ctx)) {
+    const why = c.refusal ? c.refusal(draft.body) : null;
+    if (why) fail(`${draft.path}: ${why}; no Article was written`);
+  }
   const { text, fired } = articleText(profile, fields, draft.body, ctx);
   const outPath = articlePath(draft.dir, profile);
   mkdirSync(dirname(outPath), { recursive: true });
@@ -715,7 +770,7 @@ async function cmdDevto(args, act) {
     };
     const out =
       act === "upload"
-        ? await upload(article, prior.recordBody)
+        ? await upload(article, prior.recordBody, save)
         : await publish(article, prior.recordBody, args.plan, before);
     save(out.recordBody);
     const what = act === "upload" ? "draft" : out.corrected ? "corrected public article" : "public article";
