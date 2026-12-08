@@ -20,8 +20,7 @@ import { relationsAmongRelations, relationsAmongRoles } from "../structure-mappi
 import { undeclaredLegKeyRefusal } from "../compose/leg-schema.mjs";
 import { readDocumentPlan } from "../document-plan/file.mjs";
 import { roleTreeHeldRefusal, roleTreeOf } from "../document-plan/role-tree-file.mjs";
-import { planPathOf } from "../document-plan/place.mjs";
-import { planPageDir, planRunsDir } from "../document-plan/runs.mjs";
+import { PAGE_FILE, PLAN_RS_DIR, planPathOf, planRsDir } from "../document-plan/place.mjs";
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "../rs/file.mjs";
 import { unitTexts } from "../unit-address.mjs";
 import { passagePath, passageText, readReaderPath } from "../reader-path/file.mjs";
@@ -912,7 +911,7 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
   let missing = null;
   for (const rs of [...plan.order, ...rp.legs.map((l) => l.id)]) {
     if (records.has(rs)) continue;
-    const file = join(root, "rs", `${rs}.yaml`);
+    const file = join(folder, PLAN_RS_DIR, `${rs}.yaml`);
     if (!existsSync(file)) {
       if (plan.order.includes(rs) && !missing) missing = rs;
       continue;
@@ -949,8 +948,8 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
 }
 
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
-// that path, and its RS files at `<root>/rs/`, the page written in `page/` of the plan's folder under `<root>/runs/`
-// and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
+// that path, and its RS files in the `rs/` of the plan's folder, the page written as `dossier.html` in the plan's
+// folder (kogaki#2069) and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
 // through the gateway for the Units part; no model is called.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
@@ -983,7 +982,7 @@ function showPlanMain(planPath) {
   }
   const records = new Map();
   for (const rs of read.plan.order) {
-    const file = join(root, "rs", `${rs}.yaml`);
+    const file = join(planRsDir(abs), `${rs}.yaml`);
     const r = existsSync(file) ? readRs(file, at(file)) : { error: `the RS ${rs} has no file ${at(file)}` };
     if (r.error) {
       process.stderr.write(`sheet: ${r.error.startsWith("the RS") ? r.error : `the RS ${rs}: ${r.error}`}\n`);
@@ -1003,16 +1002,9 @@ function showPlanMain(planPath) {
   writePlanPage(abs, renderPlanPage({ name, plan: read.plan, top: read.top, records, served }));
 }
 
-// The page of the plan whose file is `abs`, written in `page/` of the plan's folder under `<root>/runs/`.
+// The page of the plan whose file is `abs`, written beside it (kogaki#2069).
 function writePlanPage(abs, html) {
-  const runs = planRunsDir(abs);
-  if (runs.error) {
-    process.stderr.write(`sheet: ${runs.error}\n`);
-    process.exit(1);
-  }
-  const home = planPageDir(runs.dir);
-  mkdirSync(home, { recursive: true });
-  const out = join(home, "sheet.html");
+  const out = join(dirname(abs), PAGE_FILE);
   writeFileSync(out, html);
   process.stdout.write(`${pathToFileURL(out).href}\n`);
 }

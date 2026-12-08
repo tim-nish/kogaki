@@ -1,12 +1,15 @@
 // reader-path — the one command that writes a Draft from a plan's ReaderPath (kogaki#2064): `check`, `status`, `write`
 // and `choose`, over `reader-path.yaml` in the plan's folder, each writing left under `draft/` there. The Writer is
 // called once for each writing, the Packet its whole input, with no tool; `check`, `status` and `choose` make no call.
+// Each verb, once it is past its refusals, ends by drawing the plan's page again (src/document-plan/page.mjs,
+// kogaki#2069).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answerText } from "./analogy.mjs";
-import { planPathOf } from "./document-plan/place.mjs";
+import { redrawPage } from "./document-plan/page.mjs";
+import { DOCUMENT_PLAN_FILE, planPathOf } from "./document-plan/place.mjs";
 import { readReaderPath } from "./reader-path/file.mjs";
 import {
   draftDir,
@@ -34,6 +37,10 @@ function exit(code, lines, stream = process.stderr) {
   for (const l of lines) stream.write(`${l}\n`);
   process.exit(code);
 }
+
+// The plan's page drawn again, its line the last on stdout.
+const pageLine = (folder) => redrawPage(join(folder, DOCUMENT_PLAN_FILE));
+const redraw = (folder) => process.stdout.write(`${pageLine(folder)}\n`);
 
 // The plan's folder and its ReaderPath, or an exit naming what stopped it.
 function planOf(given) {
@@ -133,6 +140,7 @@ async function write(folder, rp, only) {
     died = (await Promise.all(runs)).filter(Boolean);
   }
   process.stdout.write(`draft: ${writeDraft(folder, rp)}\n`);
+  redraw(folder);
   if (died.length)
     exit(
       1,
@@ -153,13 +161,13 @@ async function main(argv) {
   if (named !== undefined && !leg) exit(1, [`refused: the ReaderPath holds no Leg ${named}`]);
   if (verb === "check") {
     const lines = rp.sections.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
-    return exit(0, lines, process.stdout);
+    return exit(0, [...lines, pageLine(folder)], process.stdout);
   }
   if (verb === "status") {
     const lines = legStates(rp, folder).map(
       (s) => `${s.leg.number} ${s.leg.id}: ${s.state}${s.reason ? ` (${s.reason})` : ""}`,
     );
-    return exit(0, lines, process.stdout);
+    return exit(0, [...lines, pageLine(folder)], process.stdout);
   }
   if (verb === "write") return write(folder, rp, leg);
   const k = Number(arg("writing"));
@@ -168,6 +176,7 @@ async function main(argv) {
   saveChosen(folder, { ...readChosen(folder), [leg.id]: k });
   process.stdout.write(`chosen: Leg ${leg.number} ${leg.id}, writing ${k}\n`);
   process.stdout.write(`draft: ${writeDraft(folder, rp)}\n`);
+  redraw(folder);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

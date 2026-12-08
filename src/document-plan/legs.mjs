@@ -8,7 +8,14 @@ import { nameOf, readRs, sentenceOf } from "../rs/file.mjs";
 import { legRows, legSentences, legSymbolSentences } from "../structure-mapping/arguments.mjs";
 import { parseYaml, stringifyYaml } from "../yaml.mjs";
 import { readDocumentPlan } from "./file.mjs";
-import { paragraphPlanFile, paragraphPlanMovesFile, paragraphPlanNumbers, planFolder, planPathOf } from "./place.mjs";
+import {
+  paragraphPlanFile,
+  paragraphPlanMovesFile,
+  paragraphPlanNumbers,
+  planFolder,
+  planPathOf,
+  PLAN_RS_DIR,
+} from "./place.mjs";
 
 const HEADER = [
   "The paragraph plan for one article. Under every RS of the DocumentPlan in this folder, in its order: the Leg's",
@@ -43,7 +50,7 @@ export function packetStructureOfRs(record) {
 }
 
 // READ A DOCUMENTPLAN AS LEGS, the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or
-// by that path, and its RS files at `<root>/rs/`:
+// by that path, and its RS files in the `rs/` of the plan's folder (kogaki#2069):
 // `{ name, number, folder, root, path, at, text, plan, top, legs, sentences, readings, structures, records }` or
 // `{ error }`. `readings` holds, per Leg, what a reading of its Senses is handed: the sentences in symbols and the table.
 // `name` is the folder's name and `number` its number. A Leg is one RS: its id the RS's name, its relation the RS's
@@ -67,7 +74,7 @@ export function readPlanLegs(planPath) {
   const records = [];
   const readings = [];
   for (const rs of read.plan.order) {
-    const file = join(root, "rs", `${rs}.yaml`);
+    const file = join(folder, PLAN_RS_DIR, `${rs}.yaml`);
     if (!existsSync(file)) return { error: `the RS ${rs} has no file ${at(file)}` };
     const r = readRs(file, at(file));
     if (r.error) return { error: `the RS ${rs}: ${r.error}` };

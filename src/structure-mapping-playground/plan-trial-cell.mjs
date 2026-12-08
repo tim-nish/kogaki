@@ -9,6 +9,7 @@ import { sha256 } from "../compose/record.mjs";
 import { loadMoveContracts } from "../compose.mjs";
 import { promptFilePath } from "../prompt-file.mjs";
 import { packetStructureOfRs, readPlanLegs } from "../document-plan/legs.mjs";
+import { PLAN_RS_DIR } from "../document-plan/place.mjs";
 import { legRows } from "../structure-mapping/arguments.mjs";
 import { resolveJudgeBinary, settingValue } from "../workflow/judge.mjs";
 import { readRowTable } from "../workflow/run-record.mjs";
@@ -79,7 +80,7 @@ export function readTrial(folder) {
   const named = legs.map((id, k) => {
     const i = first + k;
     const structure = packetStructureOfRs(read.records[i]);
-    const rsPath = join(read.root, "rs", `${id}.yaml`);
+    const rsPath = join(read.folder, PLAN_RS_DIR, `${id}.yaml`);
     return {
       id,
       leg: read.legs[i],
