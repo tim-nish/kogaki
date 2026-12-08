@@ -82,5 +82,11 @@ prints the draft's address and records the article in `projection.md`.
 **Publishing is the owner's act**: the maintainer types the `publish` line.
 It makes the uploaded draft public, or sends a correction to a public article.
 A hook refuses a Session's shell call of it. The API key is read from
-`~/.config/kogaki/devto-api-key`. Nothing is written to the `articles`
-repository — that workflow stays inside kogaki.
+`~/.config/kogaki/devto-api-key`.
+
+With the settings file `~/.config/kogaki/publish.json` (kogaki#2080),
+`publish` writes to two places before anything is made public: three files
+to the `articles` repository, under `kogaki/<the plan's folder name>/`, and
+one to the website, `content/articles/<slug>.md`. It then waits until the
+website's page answers. `upload` then requires the field file's
+`canonical_url` to be that page.

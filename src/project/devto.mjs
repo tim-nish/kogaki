@@ -173,14 +173,18 @@ async function checkCanonical(article) {
   if (!res.ok) refuse(`the canonical address ${url} answered ${res.status}; nothing was made public`);
 }
 
-// `publish`: the uploaded draft made public, or a public article corrected to the Article `verify` passed.
-export async function publish(article, recordBody, planNumber) {
-  const rec = readRecord(recordBody);
+// `publish`: the uploaded draft made public, or a public article corrected to the Article `verify` passed. `before`,
+// given whether the article is public, runs after the checks and before anything is made public, and returns the
+// record (kogaki#2080).
+/** @param {(state: { isPublic: boolean }) => Promise<string>} [before] */
+export async function publish(article, recordBody, planNumber, before = async () => recordBody) {
+  let rec = readRecord(recordBody);
   if (!rec.id) refuse("the record names no uploaded draft — run `upload` first; nothing was sent");
   const key = readKey();
   const remote = await readArticle(key, rec.id);
   const now = new Date().toISOString();
   if (remote.published) {
+    recordBody = await before({ isPublic: true });
     await checkCanonical(article);
     await call(key, "PUT", `/articles/${rec.id}`, payload(article, true));
     const back = await readBackEquals(key, rec.id, article);
@@ -195,6 +199,8 @@ export async function publish(article, recordBody, planNumber) {
   }
   const diff = firstDifference(article, remote);
   if (diff) refuse(`the draft on Dev.to holds ${diff} different from the Article; nothing was made public`);
+  recordBody = await before({ isPublic: false });
+  rec = readRecord(recordBody);
   await checkCanonical(article);
   await call(key, "PUT", `/articles/${rec.id}`, { article: { published: true } });
   const back = await readBackEquals(key, rec.id, article);

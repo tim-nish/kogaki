@@ -21,11 +21,13 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync, rmSync } from "node:fs";
 import { resolve, dirname, basename, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { planPathOf } from "./document-plan/place.mjs";
 import { planRunsDir } from "./document-plan/runs.mjs";
 import { draftDir } from "./reader-path/writings.mjs";
 import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
+import { SiteRefusal, isSiteRecordLine, readSettings, slugOf, toWebsite } from "./project/site.mjs";
 
 function fail(msg) {
   process.stderr.write(`project: ${msg}\n`);
@@ -532,7 +534,7 @@ function cmdRun(args) {
     `- **Profile.** \`${profile.id}\``,
     `- **Converters fired.** ${fired.length ? fired.map((f) => `\`${f.name}\` (${f.count})`).join(", ") : "none"}`,
     `- **Verify.** ${verifyOk ? "recovers the Draft body byte for byte" : "DOES NOT recover the Draft body — the run wrote an unreversible Article"}`,
-    ...(prior.recordBody || "").split("\n").filter(isDevtoRecordLine),
+    ...(prior.recordBody || "").split("\n").filter((l) => isDevtoRecordLine(l) || isSiteRecordLine(l)),
   ];
   writeFieldFile(
     fieldPath,
@@ -686,18 +688,49 @@ async function cmdDevto(args, act) {
   }
   const fieldPath = join(draft.dir, "projection.md");
   const prior = readFieldFile(fieldPath);
+  const article = articleFields(raw, outPath);
+  const save = (recordBody) => writeFieldFile(fieldPath, prior.fields, Object.keys(prior.fields), recordBody);
   try {
+    // THE WEBSITE (kogaki#2080): with a settings file, the draft names the website's page from the start, and
+    // `publish` puts the article there before anything is made public.
+    const settings = readSettings();
+    if (settings) slugOf(settings, prior.fields.canonical_url);
+    const before = async ({ isPublic }) => {
+      if (!settings) return prior.recordBody;
+      let recordBody = prior.recordBody;
+      await toWebsite(settings, {
+        planDir: draft.dir,
+        files: { draft: draft.body, article: raw, fieldFile: readFileSync(fieldPath, "utf8"), recordBody },
+        title: prior.fields.title,
+        body: draft.body,
+        canonicalUrl: prior.fields.canonical_url,
+        kogakiHead: kogakiHead(),
+        wait: !isPublic,
+        record: (next) => {
+          recordBody = next;
+          save(next);
+        },
+      });
+      return recordBody;
+    };
     const out =
       act === "upload"
-        ? await upload(articleFields(raw, outPath), prior.recordBody)
-        : await publish(articleFields(raw, outPath), prior.recordBody, args.plan);
-    writeFieldFile(fieldPath, prior.fields, Object.keys(prior.fields), out.recordBody);
+        ? await upload(article, prior.recordBody)
+        : await publish(article, prior.recordBody, args.plan, before);
+    save(out.recordBody);
     const what = act === "upload" ? "draft" : out.corrected ? "corrected public article" : "public article";
     process.stdout.write(`${act}: the ${what} on Dev.to is ${out.url}\n`);
   } catch (e) {
-    if (e instanceof DevtoRefusal) fail(`${act}: ${e.message}`);
+    if (e instanceof DevtoRefusal || e instanceof SiteRefusal) fail(`${act}: ${e.message}`);
     throw e;
   }
+}
+
+// The commit the Kogaki checkout stands at, for the website file's `generated_by`.
+function kogakiHead() {
+  const r = spawnSync("git", ["-C", REPO, "rev-parse", "HEAD"], { encoding: "utf8" });
+  if (r.status !== 0) fail(`the Kogaki checkout ${REPO} names no commit (${(r.stderr || "").trim()})`);
+  return r.stdout.trim();
 }
 
 const args = parseArgs(process.argv.slice(2));
