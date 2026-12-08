@@ -50,7 +50,7 @@ function plan(number, label, { draft = null, fields = null } = {}) {
 
 // THE DEV.TO ACTS (kogaki#2078), against a stand-in for the API this file starts on 127.0.0.1. No case calls dev.to.
 const KEY = "scratch-key-0f3c9a";
-const api = { articles: new Map(), requests: [], nextId: 100, mangleBody: false };
+const api = { articles: new Map(), requests: [], nextId: 100, mangleBody: false, pages: new Set() };
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -63,6 +63,8 @@ const server = createServer((req, res) => {
     };
     if (url.pathname === "/page-ok") return send(200, {});
     if (url.pathname === "/page-missing") return send(404, {});
+    const page = url.pathname.match(/^\/writing\/([a-z0-9-]+)\/$/);
+    if (page) return send(api.pages.has(page[1]) ? 200 : 404, {});
     if (req.method === "GET" && url.pathname === "/api/articles/me/all") {
       const list = url.searchParams.get("page") === "1" ? [...api.articles.values()] : [];
       return send(
@@ -102,6 +104,7 @@ const projectAsync = (argv, env = {}) =>
         KOGAKI_PLANS_DIR: PLANS,
         KOGAKI_DEVTO_API: `${API}/api`,
         KOGAKI_DEVTO_KEY_FILE: keyFile,
+        KOGAKI_PUBLISH_SETTINGS: join(base, "absent-publish.json"),
         ...env,
       },
     });
@@ -312,6 +315,267 @@ async function devtoCases() {
   );
 }
 
+// THE WEBSITE (kogaki#2080): two scratch git checkouts, each with a bare remote under the scratch root. No case
+// pushes to GitHub or calls tim-nish.dev.
+const sh = (dir, ...argv) => {
+  const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${argv.join(" ")} in ${dir}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const HOOK_FLAG = join(base, "hook-refuses");
+
+function makeCheckout(name, hook) {
+  const remote = join(base, `${name}.git`);
+  const dir = join(base, name);
+  spawnSync("git", ["init", "--quiet", "--bare", remote]);
+  sh(remote, "symbolic-ref", "HEAD", "refs/heads/main");
+  spawnSync("git", ["clone", "--quiet", remote, dir]);
+  sh(dir, "config", "user.name", "Scratch");
+  sh(dir, "config", "user.email", "scratch@example.invalid");
+  sh(dir, "config", "commit.gpgsign", "false");
+  sh(dir, "checkout", "--quiet", "-b", "main");
+  writeFileSync(join(dir, "README.md"), `${name}\n`);
+  sh(dir, "add", "README.md");
+  sh(dir, "commit", "--quiet", "-m", "start");
+  sh(dir, "push", "--quiet", "-u", "origin", "main");
+  if (hook) {
+    mkdirSync(join(dir, ".hooks"));
+    writeFileSync(
+      join(dir, ".hooks", "pre-commit"),
+      `#!/bin/sh\nif [ -f "${HOOK_FLAG}" ]; then echo "scratch hook: this projection is refused"; exit 1; fi\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(join(dir, ".git", "info", "exclude"), ".hooks/\n");
+    sh(dir, "config", "core.hooksPath", ".hooks");
+  }
+  return { dir, remote };
+}
+
+function makeCheckouts() {
+  const a = makeCheckout("articles", false);
+  const w = makeCheckout("website", true);
+  return { articles: a.dir, articlesRemote: a.remote, website: w.dir, websiteRemote: w.remote };
+}
+
+const remoteHeads = (c) => [sh(c.articlesRemote, "rev-parse", "main"), sh(c.websiteRemote, "rev-parse", "main")];
+
+async function websiteCases(c) {
+  const SITE = `${API}/writing/`;
+  const settingsFile = join(base, "publish.json");
+  const settings = {
+    site_base: SITE,
+    website_checkout: c.website,
+    articles_checkout: c.articles,
+    source_name: "articles",
+  };
+  writeFileSync(settingsFile, JSON.stringify(settings));
+  const env = { KOGAKI_PUBLISH_SETTINGS: settingsFile };
+  const act = (name, n, extra = {}) =>
+    projectAsync([name, "--plan", String(n), "--profile", "dev.to"], { ...env, ...extra });
+  const runPlan = (n) => project(["run", "--plan", String(n), "--profile", "dev.to"]);
+  const withCanon = (url) => FIELDS.replace(/---\n$/, `canonical_url: "${url}"\n---\n`);
+  const published = () => sends().filter((r) => JSON.parse(r.body).article.published === true);
+  const remoteFile = (remote, path) =>
+    spawnSync("git", ["-C", remote, "show", `main:${path}`], { encoding: "utf8" }).stdout;
+  const remoteLog = (remote) => sh(remote, "log", "--format=%H %s", "main").split("\n");
+
+  // THE SETTINGS FILE.
+  const partial = join(base, "partial.json");
+  writeFileSync(partial, JSON.stringify({ ...settings, site_base: undefined }));
+  plan("020", "nosite", { draft: DRAFT, fields: withCanon(`${SITE}nosite/`) });
+  runPlan(20);
+  reset();
+  const noSite = await act("upload", 20, { KOGAKI_PUBLISH_SETTINGS: partial });
+  ok(
+    noSite.status !== 0 && noSite.stderr.includes("site_base") && sends().length === 0,
+    "a settings file without site_base is refused, the message names site_base",
+  );
+
+  // UPLOAD with a settings file.
+  plan("021", "nocanon", { draft: DRAFT, fields: FIELDS });
+  runPlan(21);
+  reset();
+  const noCanon = await act("upload", 21);
+  ok(
+    noCanon.status !== 0 && noCanon.stderr.includes(`${SITE}<slug>/`) && sends().length === 0,
+    "upload with no canonical_url in the field file refuses, gives the form and sends nothing",
+  );
+  plan("022", "elsewhere", { draft: DRAFT, fields: withCanon("https://example.com/writing/elsewhere/") });
+  runPlan(22);
+  reset();
+  const elsewhere = await act("upload", 22);
+  ok(
+    elsewhere.status !== 0 && sends().length === 0,
+    "upload with a canonical_url under another address than site_base refuses and sends nothing",
+  );
+  const slug = "a-first-article";
+  const live = plan("023", "site", { draft: DRAFT, fields: withCanon(`${SITE}${slug}/`) });
+  runPlan(23);
+  reset();
+  const up = await act("upload", 23);
+  ok(up.status === 0, `upload with site_base, a valid slug and / uploads (got ${up.status}: ${up.stderr.trim()})`);
+
+  // PUBLISH refuses over an unclean checkout, writing nothing to either.
+  const heads0 = remoteHeads(c);
+  writeFileSync(join(c.articles, "stray.txt"), "stray\n");
+  reset();
+  const stray = await act("publish", 23);
+  ok(
+    stray.status !== 0 &&
+      stray.stderr.includes(c.articles) &&
+      JSON.stringify(remoteHeads(c)) === JSON.stringify(heads0) &&
+      !existsSync(join(c.articles, "kogaki")) &&
+      !existsSync(join(c.website, "content")) &&
+      sends().length === 0,
+    "publish over an untracked file in the articles checkout refuses, names it, writes nothing and sends nothing",
+  );
+  rmSync(join(c.articles, "stray.txt"));
+  writeFileSync(join(c.website, "local.txt"), "local\n");
+  sh(c.website, "add", "local.txt");
+  sh(c.website, "commit", "--quiet", "-m", "a local commit");
+  reset();
+  const ahead = await act("publish", 23);
+  ok(
+    ahead.status !== 0 &&
+      ahead.stderr.includes(c.website) &&
+      JSON.stringify(remoteHeads(c)) === JSON.stringify(heads0) &&
+      !existsSync(join(c.articles, "kogaki")) &&
+      sends().length === 0,
+    "publish with the website checkout one commit ahead refuses, names it, writes nothing and sends nothing",
+  );
+  sh(c.website, "reset", "--quiet", "--hard", "origin/main");
+
+  // PUBLISH with every check passing.
+  const hadContent = existsSync(join(c.website, "content"));
+  api.pages.add(slug);
+  reset();
+  const pub = await act("publish", 23);
+  ok(pub.status === 0, `publish with every check passing exits 0 (got ${pub.status}: ${pub.stderr.trim()})`);
+  const aLog = remoteLog(c.articlesRemote);
+  const dir = "kogaki/023_site";
+  ok(
+    aLog.length === 2 && aLog[0].includes("[skip ci]"),
+    "the articles remote holds one new commit whose message holds [skip ci]",
+  );
+  ok(
+    remoteFile(c.articlesRemote, `${dir}/draft.md`) === DRAFT &&
+      remoteFile(c.articlesRemote, `${dir}/article.dev.to.md`) ===
+        readFileSync(join(live, "article.dev.to.md"), "utf8") &&
+      !remoteFile(c.articlesRemote, `${dir}/projection.md`).includes("## Record") &&
+      remoteFile(c.articlesRemote, `${dir}/projection.md`).includes("canonical_url"),
+    "in it the Draft, the Article and the field file with no Record heading stand under kogaki/<the plan's folder>/",
+  );
+  const sourceCommit = aLog[0].split(" ")[0];
+  const site = remoteFile(c.websiteRemote, `content/articles/${slug}.md`);
+  const front = site.split("\n---\n")[0];
+  ok(
+    JSON.stringify(
+      front
+        .split("\n")
+        .slice(1)
+        .map((l) => l.split(":")[0]),
+    ) === JSON.stringify(["title", "slug", "source", "variant", "language", "published", "generated_by"]),
+    "the website file's front matter holds the seven keys in order",
+  );
+  ok(
+    front.includes(`source: articles@${sourceCommit}`) && /^generated_by: kogaki@[0-9a-f]{7}$/m.test(front),
+    "its source names the full id of the articles commit and its generated_by is kogaki@ and seven characters",
+  );
+  ok(site.slice(site.indexOf("\n---\n\n") + 6) === DRAFT, "the text below the front matter equals the Draft");
+  const okAt = api.requests.findIndex((r) => r.path === `/writing/${slug}/`);
+  const pubAt = api.requests.findIndex(
+    (r) => r.method === "PUT" && r.body && JSON.parse(r.body).article.published === true,
+  );
+  ok(
+    okAt !== -1 && pubAt > okAt && published().length === 1,
+    "the stand-in received published true only after it had answered the page's address",
+  );
+  const webCommit = sh(c.websiteRemote, "rev-parse", "main");
+  const rec = recordOf(live);
+  ok(
+    rec.includes(sourceCommit) &&
+      rec.includes(webCommit) &&
+      rec.includes(`${SITE}${slug}/`) &&
+      /- \*\*Website first published on\.\*\* `\d{4}-\d{2}-\d{2}`/.test(rec),
+    "the record holds the source commit, the website's commit, the page's address and the day",
+  );
+  runPlan(23);
+  ok(recordOf(live).includes(webCommit), "run keeps the record's website lines");
+
+  // THE PAGE NOT ANSWERING within the limit; then the line typed again.
+  const slow = "a-slow-page";
+  plan("024", "slow", { draft: DRAFT, fields: withCanon(`${SITE}${slow}/`) });
+  runPlan(24);
+  await act("upload", 24);
+  const heads1 = remoteHeads(c);
+  reset();
+  const late = await act("publish", 24, { KOGAKI_PUBLISH_WAIT_SECONDS: "1" });
+  const heads2 = remoteHeads(c);
+  ok(
+    late.status !== 0 &&
+      late.stderr.includes("still a draft") &&
+      published().length === 0 &&
+      heads2[0] !== heads1[0] &&
+      heads2[1] !== heads1[1],
+    `publish refuses when the page answers not found past the limit, sends nothing public, and both remotes hold new commits (got ${late.status}: ${late.stderr.trim()})`,
+  );
+  api.pages.add(slow);
+  reset();
+  const resumed = await act("publish", 24);
+  ok(
+    resumed.status === 0 && JSON.stringify(remoteHeads(c)) === JSON.stringify(heads2) && published().length === 1,
+    `typed again with the page answering, publish makes no new commit and sends published true (got ${resumed.status}: ${resumed.stderr.trim()})`,
+  );
+
+  // THE WEBSITE'S HOOK REFUSING.
+  const hooked = "a-refused-page";
+  plan("025", "hooked", { draft: DRAFT, fields: withCanon(`${SITE}${hooked}/`) });
+  runPlan(25);
+  await act("upload", 25);
+  api.pages.add(hooked);
+  writeFileSync(HOOK_FLAG, "");
+  reset();
+  const refused = await act("publish", 25);
+  ok(
+    refused.status !== 0 &&
+      refused.stderr.includes("scratch hook: this projection is refused") &&
+      published().length === 0,
+    "when the website's commit hook fails, publish stops, prints what it said and sends nothing public",
+  );
+  rmSync(HOOK_FLAG);
+  sh(c.website, "clean", "--quiet", "-fd", "content");
+
+  // A PUBLIC ARTICLE, corrected after `run` wrote a different Article.
+  const sitePath = join(c.website, "content", "articles", `${slug}.md`);
+  writeFileSync(
+    sitePath,
+    readFileSync(sitePath, "utf8")
+      .replace(/^published: .*$/m, "published: 2000-01-02")
+      .replace(/^generated_by: .*$/m, "generated_by: kogaki@0000000"),
+  );
+  sh(c.website, "commit", "--quiet", "-am", "set the birth record");
+  sh(c.website, "push", "--quiet");
+  writeFileSync(join(live, "draft", "draft.md"), DRAFT + "A correction.\n");
+  runPlan(23);
+  reset();
+  const fix = await act("publish", 23);
+  const fixed = remoteFile(c.websiteRemote, `content/articles/${slug}.md`);
+  const newSource = sh(c.articlesRemote, "log", "-1", "--format=%H", "main", "--", dir);
+  ok(
+    fix.status === 0 &&
+      newSource !== sourceCommit &&
+      fixed.includes(`source: articles@${newSource}`) &&
+      fixed.includes("published: 2000-01-02") &&
+      fixed.includes("generated_by: kogaki@0000000") &&
+      sends().length === 1,
+    `publish over a public article puts a new source on the website, keeps published and generated_by, and sends one change (got ${fix.status}: ${fix.stderr.trim()})`,
+  );
+  ok(
+    !hadContent && existsSync(sitePath),
+    "a website checkout with no content/articles/ folder got the folder and the file",
+  );
+}
+
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
     d.isDirectory() ? files(join(dir, d.name)) : [join(dir, d.name)],
@@ -401,7 +665,16 @@ try {
     noFields.status !== 0 && noFields.stderr.includes(join(PLANS, "006_nofields", "projection.md")),
     "run --plan with no field file is refused naming the file it looked for",
   );
+  const checkouts = makeCheckouts();
+  const headsBefore = remoteHeads(checkouts);
   await devtoCases();
+  ok(
+    JSON.stringify(remoteHeads(checkouts)) === JSON.stringify(headsBefore) &&
+      !existsSync(join(checkouts.articles, "kogaki")) &&
+      !existsSync(join(checkouts.website, "content")),
+    "with no settings file, upload and publish write to no checkout",
+  );
+  await websiteCases(checkouts);
 } finally {
   server.close();
   rmSync(base, { recursive: true, force: true });
