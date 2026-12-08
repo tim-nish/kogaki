@@ -51,6 +51,7 @@ export const BRIEF_HEADINGS = [
   "Passage",
   "Packet",
   "Prose",
+  "Draft",
 ];
 // THE LINE UNDER THAT HEADING ON AN RS FILE'S CARD.
 export const DISCARDED_LINE =
@@ -811,13 +812,21 @@ export const EARLIER_LINE = "Written under an earlier ReaderPath.";
 export const toBeWrittenLine = (reason) => `To be written: ${reason}.`;
 export const planPartsLine = (rs) =>
   `Drawn only where every RS file the DocumentPlan orders exists; the RS ${rs} has no file.`;
+// LINKS READABLE ON THE DARK PAGE (kogaki#2076), each colour above 7 to 1 against the page and the navigation control;
+// a link in a graph keeps the colour the graph gives its node.
+export const LINK_COLOUR = "#8ab4f8";
+export const VISITED_COLOUR = "#c4a7f5";
+const LINK_CSS =
+  `a{color:${LINK_COLOUR}}a:visited{color:${VISITED_COLOUR}}` + ".mermaid a,.mermaid a:visited{color:inherit}";
 const RP_CSS =
   "h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}.rs-card details{margin:.3em 0}" +
   ".unit-label{font-size:.8em;white-space:nowrap;margin-right:.5em}" +
-  ".copy{float:right;font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}" +
+  ".copy-line{text-align:right;margin:.3em 0}.copy{font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}" +
   ".page-nav{position:fixed;right:1em;bottom:1em;z-index:10;font-size:.85em;background:#1d2128;border:1px solid #445;border-radius:6px;opacity:.85}" +
   ".page-nav summary{cursor:pointer;list-style:none;padding:.25em .6em}.page-nav summary::-webkit-details-marker{display:none}" +
-  ".page-nav a{display:block;padding:.2em .9em}";
+  ".page-nav a{display:block;padding:.2em .9em}" +
+  LINK_CSS +
+  ".leg-mark{font-size:.75em;opacity:.7}";
 // THE ONE NAVIGATION CONTROL (kogaki#2072): fixed at the lower right, closed until used, then the top of the page and
 // each part by its heading, in the page's order. The anchor of a part is the one `part` gives its section.
 export const sectionAnchor = (name) => name.toLowerCase().replace(/[^a-z]+/g, "-");
@@ -829,7 +838,8 @@ const pageNav = (names) =>
   "</nav></details>";
 // THE COPY CONTROL ON THE READERPATH TABLE: it copies the Statements as a Packet lists them.
 export const COPY_LABEL = "Copy Statements";
-const copyControl = (text) => `<button type="button" class="copy" data-copy="${esc(text)}">${esc(COPY_LABEL)}</button>`;
+const copyControl = (text) =>
+  `<div class="copy-line"><button type="button" class="copy" data-copy="${esc(text)}">${esc(COPY_LABEL)}</button></div>`;
 // Choosing a link of the navigation control closes it; the copy control writes its text to the clipboard, through
 // the older route where the page's origin gives no clipboard.
 const PAGE_SCRIPT =
@@ -923,6 +933,27 @@ function legCard(d, rs, join, shared, served) {
   );
 }
 
+// THE DRAFT PART (kogaki#2076): what the plan's Draft holds, in its order, as `draftText` builds it — each Section's
+// title, then the chosen prose of its Legs, a Leg with no chosen writing adding nothing — each prose led by its Leg's
+// number, a link to that Leg's card.
+function draftPart(rp, byId) {
+  return rp.sections
+    .map(
+      (s) =>
+        `<h3 class="section-title">${esc(s.title)}</h3>` +
+        s.legs
+          .map((l) => byId.get(l.id))
+          .filter((d) => d.chosen)
+          .map(
+            (d) =>
+              `<a class="leg-mark" href="#${legAnchor(d.leg.id)}">${esc(d.leg.number)}</a>` +
+              `<div class="unit-text">${esc(d.prose)}</div>`,
+          )
+          .join(""),
+    )
+    .join("");
+}
+
 // `legs` holds, for each Leg in the ReaderPath's order, the Leg and what `legCard` draws; `records` maps a Leg's id,
 // and each RS the DocumentPlan orders, to what readRs returned where its file exists; `missing` names the first RS
 // the DocumentPlan orders that has no file, or null.
@@ -967,6 +998,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     part("Shared Roles", missing ? line(planPartsLine(missing), "muted") : sharedRolesPart(plan, records, shared)),
     part("RoleTree", missing ? line(planPartsLine(missing), "muted") : roleTreePart(plan, records)),
     part("Legs", sections),
+    part("Draft", draftPart(rp, byId)),
     part("Units", unitsPart({ order: ids }, records, served, true)),
   ];
   return (
@@ -975,7 +1007,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
     `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
     parts.join("") +
-    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Units"]) +
+    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]) +
     `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
 }
