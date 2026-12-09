@@ -3,7 +3,7 @@ import concurrent.futures, json, os, pathlib, subprocess, sys, tempfile, time
 
 WORKFLOW = "checks.yml"
 
-# The Gukan client's ratified degrade exit (kogaki#1141). Named here
+# The policy client's ratified degrade exit (kogaki#1141). Named here
 # rather than spelled inline at the grading site, so the one number this
 # file borrows from the kit's contract has one site.
 KIT_DEGRADE_EXIT = 11

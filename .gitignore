@@ -26,7 +26,7 @@ node_modules/
 reports/
 
 # The SHAPE READ (specs/spec-client-kit/SPEC.md §3.3, kogaki#325) — the second
-# member of exactly that class, and written by an earlier install of the Gukan
+# member of exactly that class, and written by an earlier install of the policy
 # client into every consumer. Repo-VISIBLE so every session and the owner read it
 # where they work; NOT committed, because it derives from hub owner-realm
 # material and this repository is public — committing it would be a
@@ -167,7 +167,7 @@ policy/shape.md
 # every clone).
 #
 # It fails on a distinction it did not have to make. That file is an INSTALL
-# OUTPUT — the Gukan client's `install.sh` step 4c links it to
+# OUTPUT — the policy client's `install.sh` step 4c links it to
 # `~/.claude/gukan-client/skills/consult-first.md` on every run — so tracking it made this
 # repository hold an undeclared duplicate of a centrally-managed artifact, and
 # the served position admits only a load of the centre's artifact or a declared
@@ -319,5 +319,5 @@ corpus/
 # cannot write .claude/.
 !.claude/issue-sync.json
 
-# The /mondo skill's installed copy (gukan-client#45), derived like consult-first.
+# The /mondo skill's installed copy, derived like consult-first.
 .claude/skills/mondo/SKILL.md

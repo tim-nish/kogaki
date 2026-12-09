@@ -5,7 +5,7 @@ grain: lesson
 
 ## Trigger — what happened
 
-Drafted 2026-10-22 in the same kogaki sitting as one-unit-one-responsibility, as a hub Rule, and never filed where Rules live: no file in gukan grains/rules or mondo/staging carries it as of 2026-10-23. Re-emitted verbatim so the intake miner reaches it.
+Drafted 2026-10-22 in the same kogaki sitting as one-unit-one-responsibility, as a hub Rule, and never filed where Rules live: no file in the hub's grains/rules or mondo/staging carries it as of 2026-10-23. Re-emitted verbatim so the intake miner reaches it.
 
 ## The learning
 

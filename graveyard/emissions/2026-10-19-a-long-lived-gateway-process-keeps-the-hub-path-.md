@@ -5,7 +5,7 @@ grain: lesson
 
 ## Trigger — what happened
 
-On 2026-10-19 the hub checkout was renamed from product-lab to gukan and the operator config was updated, but this session's gateway tool, started earlier, still failed every call with 'cannot resolve hub HEAD at /home/tomoya/work/product-lab'. The kit's own client, policy/kit/bin/gateway-query.mjs, starts a fresh gateway per call and read the renamed hub correctly, so the consult receipt for kogaki#1460 was emitted through it.
+On 2026-10-19 the hub checkout was renamed from product-lab to its present name and the operator config was updated, but this session's gateway tool, started earlier, still failed every call with 'cannot resolve hub HEAD at /home/tomoya/work/product-lab'. The kit's own client, policy/kit/bin/gateway-query.mjs, starts a fresh gateway per call and read the renamed hub correctly, so the consult receipt for kogaki#1460 was emitted through it.
 
 ## The learning
 

@@ -5,7 +5,7 @@ grain: lesson
 
 ## Trigger — what happened
 
-Drafted 2026-10-22 in the kogaki sitting that recorded the instruction-creep chain (policy/emissions/2026-10-22-instruction-creep-produces-prose-bloat-and-prose.md), as a hub Rule, and never filed where Rules live: no file in gukan grains/rules or mondo/staging carries it as of 2026-10-23. Re-emitted verbatim so the intake miner reaches it.
+Drafted 2026-10-22 in the kogaki sitting that recorded the instruction-creep chain (policy/emissions/2026-10-22-instruction-creep-produces-prose-bloat-and-prose.md), as a hub Rule, and never filed where Rules live: no file in the hub's grains/rules or mondo/staging carries it as of 2026-10-23. Re-emitted verbatim so the intake miner reaches it.
 
 ## The learning
 
