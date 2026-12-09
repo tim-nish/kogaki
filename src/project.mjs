@@ -27,6 +27,7 @@ import { planPathOf } from "./document-plan/place.mjs";
 import { planRunsDir } from "./document-plan/runs.mjs";
 import { draftDir } from "./reader-path/writings.mjs";
 import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
+import { readingReport } from "./project/reading.mjs";
 import { SiteRefusal, isSiteRecordLine, readSettings, slugOf, toWebsite } from "./project/site.mjs";
 
 function fail(msg) {
@@ -777,6 +778,8 @@ async function cmdDevto(args, act) {
     if (e instanceof DevtoRefusal || e instanceof SiteRefusal) fail(`${act}: ${e.message}`);
     throw e;
   }
+  // THE READING of the other public plans (kogaki#2088), after the publication and never undoing it.
+  if (act === "publish") await readingReport(draft.dir, (text) => process.stdout.write(text));
 }
 
 // The commit the Kogaki checkout stands at, for the website file's `generated_by`.
