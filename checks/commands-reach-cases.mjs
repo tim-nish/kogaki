@@ -49,10 +49,11 @@ function reachFailures(root) {
   return failures;
 }
 
-// A SCRATCH COPY of the tree's src/ in a repository of its own, every file tracked.
+// A SCRATCH COPY of the tracked files of the tree's src/ in a repository of its own, every file tracked.
 function scratch(change) {
   const root = mkdtempSync(join(tmpdir(), "commands-reach-"));
-  cpSync("src", join(root, "src"), { recursive: true });
+  const listed = spawnSync("git", ["ls-files", "src"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+  for (const file of listed) cpSync(file, join(root, file));
   change(root);
   const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q");

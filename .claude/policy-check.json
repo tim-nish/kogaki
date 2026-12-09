@@ -13,6 +13,7 @@
     "src/yaml.mjs",
     "tools/assert-licensed.sh",
     "tools/ci-shape-env.sh",
+    "tools/derive_schema.py",
     "tools/digest-check-catches.sh",
     "tools/mine-receipt-absence.sh",
     "tools/run-registered-checks.sh"
