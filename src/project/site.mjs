@@ -55,8 +55,9 @@ export function slugOf(settings, canonicalUrl) {
   return slug;
 }
 
-// STEP 1: a checkout with no uncommitted or untracked change, neither ahead of nor behind its remote branch.
-function checkCheckout(dir, key) {
+// STEP 1: a checkout with no uncommitted or untracked change, not behind its remote branch, and ahead of it only by
+// commits `own` shows are `publish`'s, which `pushOwn` pushes once both checkouts pass (kogaki#2084).
+function checkCheckout(dir, key, own) {
   const status = git(dir, ["status", "--porcelain"]);
   if (!status.ok) refuse(`the ${key} ${dir}: git status failed (${status.err})`);
   if (status.out !== "") refuse(`the ${key} ${dir} holds uncommitted or untracked changes:\n${status.out}`);
@@ -65,8 +66,41 @@ function checkCheckout(dir, key) {
   const count = git(dir, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);
   if (!count.ok) refuse(`the ${key} ${dir} has no remote branch its branch follows (${count.err})`);
   const [ahead, behind] = count.out.split(/\s+/).map(Number);
-  if (ahead !== 0 || behind !== 0) {
-    refuse(`the ${key} ${dir} is ${ahead} commit(s) ahead of and ${behind} behind its remote branch`);
+  const refusal = `the ${key} ${dir} is ${ahead} commit(s) ahead of and ${behind} behind its remote branch`;
+  if (behind !== 0) refuse(refusal);
+  if (ahead === 0) return { dir, key, shas: [] };
+  const read = (argv) => {
+    const r = git(dir, argv);
+    if (!r.ok) refuse(`the ${key} ${dir}: git ${argv[0]} failed (${r.err})`);
+    return r.out;
+  };
+  const shas = read(["rev-list", "--reverse", "@{upstream}..HEAD"]).split("\n");
+  for (const sha of shas) {
+    const message = read(["log", "-1", "--format=%B", sha]);
+    const paths = read(["diff-tree", "--no-commit-id", "--name-only", "-r", sha]).split("\n");
+    if (!own(message, paths)) {
+      refuse(`${refusal}; commit ${sha.slice(0, 7)} "${message.split("\n")[0]}" is not one publish made`);
+    }
+  }
+  return { dir, key, shas };
+}
+
+// The commits `checkCheckout` showed are `publish`'s, named on one line and pushed.
+function pushOwn({ dir, key, shas }) {
+  if (shas.length === 0) return;
+  const short = shas.map((sha) => sha.slice(0, 7)).join(", ");
+  process.stdout.write(`publish: the ${key} ${dir} pushes its unpushed commit(s) ${short}\n`);
+  push(dir, key);
+}
+
+// A failed push leaves its commit in the checkout, which the line typed again pushes (kogaki#2084).
+function push(dir, key) {
+  const r = git(dir, ["push", "--quiet"]);
+  if (!r.ok) {
+    refuse(
+      `the ${key} ${dir}: the push failed (${r.err}). The commit is made and not pushed; ` +
+        "typing the line again pushes it",
+    );
   }
 }
 
@@ -80,8 +114,7 @@ function commitAndPush(dir, key, path, message) {
     git(dir, ["reset", "--quiet", "--", path]);
     refuse(`the ${key} ${dir} refused the commit; its hook said:\n${commit.err}`);
   }
-  const push = git(dir, ["push", "--quiet"]);
-  if (!push.ok) refuse(`the ${key} ${dir}: the push failed (${push.err})`);
+  push(dir, key);
   return true;
 }
 
@@ -186,8 +219,21 @@ export function writeRecord(recordBody, rec) {
 // Steps 1 to 4. `files` holds the plan's Draft, Article and field file as text; `wait` is false for a public article.
 export async function toWebsite(settings, { planDir, files, title, body, canonicalUrl, kogakiHead, wait, record }) {
   const slug = slugOf(settings, canonicalUrl);
-  checkCheckout(settings.articles_checkout, "articles checkout");
-  checkCheckout(settings.website_checkout, "website checkout");
+  const name = basename(planDir);
+  const article = join("content", "articles", `${slug}.md`);
+  const articles = checkCheckout(
+    settings.articles_checkout,
+    "articles checkout",
+    (message, paths) =>
+      message === `kogaki: plan ${name} [skip ci]` && paths.every((p) => p.startsWith(`kogaki/${name}/`)),
+  );
+  const website = checkCheckout(
+    settings.website_checkout,
+    "website checkout",
+    (message, paths) => message.startsWith(`Article ${slug} from `) && paths.length === 1 && paths[0] === article,
+  );
+  pushOwn(articles);
+  pushOwn(website);
   const source = writeArticles(settings, planDir, files);
   const site = writeWebsite(settings, slug, title, body, source, kogakiHead);
   record(writeRecord(files.recordBody, { source, commit: site.commit, url: canonicalUrl, published: site.published }));
