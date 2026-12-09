@@ -396,12 +396,18 @@ const sh = (dir, ...argv) => {
   return r.stdout.trim();
 };
 const HOOK_FLAG = join(base, "hook-refuses");
+const pushFlag = (name) => join(base, `${name}-push-refuses`);
 
 function makeCheckout(name, hook) {
   const remote = join(base, `${name}.git`);
   const dir = join(base, name);
   spawnSync("git", ["init", "--quiet", "--bare", remote]);
   sh(remote, "symbolic-ref", "HEAD", "refs/heads/main");
+  writeFileSync(
+    join(remote, "hooks", "pre-receive"),
+    `#!/bin/sh\nif [ -f "${pushFlag(name)}" ]; then echo "scratch remote: this push is refused"; exit 1; fi\n`,
+    { mode: 0o755 },
+  );
   spawnSync("git", ["clone", "--quiet", remote, dir]);
   sh(dir, "config", "user.name", "Scratch");
   sh(dir, "config", "user.email", "scratch@example.invalid");
@@ -506,15 +512,18 @@ async function websiteCases(c) {
   writeFileSync(join(c.website, "local.txt"), "local\n");
   sh(c.website, "add", "local.txt");
   sh(c.website, "commit", "--quiet", "-m", "a local commit");
+  const localWeb = sh(c.website, "rev-parse", "--short=7", "HEAD");
   reset();
   const ahead = await act("publish", 23);
   ok(
     ahead.status !== 0 &&
       ahead.stderr.includes(c.website) &&
+      ahead.stderr.includes(localWeb) &&
+      ahead.stderr.includes("a local commit") &&
       JSON.stringify(remoteHeads(c)) === JSON.stringify(heads0) &&
       !existsSync(join(c.articles, "kogaki")) &&
       sends().length === 0,
-    "publish with the website checkout one commit ahead refuses, names it, writes nothing and sends nothing",
+    "publish with the website checkout one commit ahead by another commit refuses, names it and that commit, writes nothing and sends nothing",
   );
   sh(c.website, "reset", "--quiet", "--hard", "origin/main");
 
@@ -647,6 +656,127 @@ async function websiteCases(c) {
     !hadContent && existsSync(sitePath),
     "a website checkout with no content/articles/ folder got the folder and the file",
   );
+  await ownCommitCases(c, { SITE, act, runPlan, withCanon, published, remoteFile, remoteLog });
+}
+
+// A COMMIT PUBLISH MADE AND LEFT UNPUSHED (kogaki#2084): pushed by the line typed again; any other refused.
+async function ownCommitCases(c, { SITE, act, runPlan, withCanon, published, remoteFile, remoteLog }) {
+  const ready = (n, label, slug) => {
+    const dir = plan(n, label, { draft: DRAFT, fields: withCanon(`${SITE}${slug}/`) });
+    runPlan(Number(n));
+    api.pages.add(slug);
+    return dir;
+  };
+  const localCommits = (dir) => sh(dir, "rev-list", "--count", "HEAD");
+
+  // The articles remote refuses the push; typed again with it accepting, the commit is pushed and published.
+  const aSlug = "an-articles-push";
+  ready("026", "apush", aSlug);
+  await act("upload", 26);
+  const before = remoteHeads(c);
+  writeFileSync(pushFlag("articles"), "");
+  reset();
+  const refusedPush = await act("publish", 26);
+  rmSync(pushFlag("articles"));
+  const made = sh(c.articles, "rev-parse", "HEAD");
+  ok(
+    refusedPush.status !== 0 &&
+      refusedPush.stderr.includes("made and not pushed") &&
+      refusedPush.stderr.includes("typing the line again pushes it") &&
+      JSON.stringify(remoteHeads(c)) === JSON.stringify(before) &&
+      published().length === 0,
+    `a refused push of the articles checkout refuses, says the commit is made and not pushed and that the line typed again pushes it (got ${refusedPush.status}: ${refusedPush.stderr.trim()})`,
+  );
+  const aCount = localCommits(c.articles);
+  const aRemoteLen = remoteLog(c.articlesRemote).length;
+  reset();
+  const aResumed = await act("publish", 26);
+  const aSite = remoteFile(c.websiteRemote, `content/articles/${aSlug}.md`);
+  ok(
+    aResumed.status === 0 &&
+      aResumed.stdout.includes(made.slice(0, 7)) &&
+      sh(c.articlesRemote, "rev-parse", "main") === made &&
+      localCommits(c.articles) === aCount &&
+      remoteLog(c.articlesRemote).length === aRemoteLen + 1 &&
+      aSite.includes(`source: articles@${made}`) &&
+      published().length === 1,
+    `the articles checkout one unpushed commit of publish's own ahead: publish names and pushes it, makes no second commit, writes the website file whose source names it and sends published true (got ${aResumed.status}: ${aResumed.stderr.trim()})`,
+  );
+
+  // The website remote refuses the push; typed again, the commit is pushed and published.
+  const wSlug = "a-website-push";
+  ready("027", "wpush", wSlug);
+  await act("upload", 27);
+  writeFileSync(pushFlag("website"), "");
+  reset();
+  const wRefused = await act("publish", 27);
+  rmSync(pushFlag("website"));
+  const wMade = sh(c.website, "rev-parse", "HEAD");
+  const wCount = localCommits(c.website);
+  reset();
+  const wResumed = await act("publish", 27);
+  ok(
+    wRefused.status !== 0 &&
+      published().length === 1 &&
+      wResumed.status === 0 &&
+      wResumed.stdout.includes(wMade.slice(0, 7)) &&
+      sh(c.websiteRemote, "rev-parse", "main") === wMade &&
+      localCommits(c.website) === wCount,
+    `the website checkout one unpushed commit of publish's own ahead: publish pushes it, makes no second commit and sends published true (got ${wResumed.status}: ${wResumed.stderr.trim()})`,
+  );
+
+  // Another commit ahead in the articles checkout.
+  const oSlug = "an-other-commit";
+  ready("028", "other", oSlug);
+  await act("upload", 28);
+  writeFileSync(join(c.articles, "note.txt"), "note\n");
+  sh(c.articles, "add", "note.txt");
+  sh(c.articles, "commit", "--quiet", "-m", "a note of my own");
+  const other = sh(c.articles, "rev-parse", "--short=7", "HEAD");
+  const heads3 = remoteHeads(c);
+  reset();
+  const otherRun = await act("publish", 28);
+  ok(
+    otherRun.status !== 0 &&
+      otherRun.stderr.includes(other) &&
+      otherRun.stderr.includes("a note of my own") &&
+      JSON.stringify(remoteHeads(c)) === JSON.stringify(heads3) &&
+      sends().length === 0,
+    "the articles checkout one commit ahead with another message: publish refuses naming its short id and first line, pushes nothing and sends nothing",
+  );
+  sh(c.articles, "reset", "--quiet", "--hard", "origin/main");
+
+  // publish's message, and a file outside the plan's folder.
+  mkdirSync(join(c.articles, "kogaki", "028_other"), { recursive: true });
+  writeFileSync(join(c.articles, "kogaki", "028_other", "draft.md"), DRAFT);
+  writeFileSync(join(c.articles, "outside.txt"), "outside\n");
+  sh(c.articles, "add", "kogaki", "outside.txt");
+  sh(c.articles, "commit", "--quiet", "-m", "kogaki: plan 028_other [skip ci]");
+  reset();
+  const outside = await act("publish", 28);
+  ok(
+    outside.status !== 0 && JSON.stringify(remoteHeads(c)) === JSON.stringify(heads3) && sends().length === 0,
+    "the articles checkout one commit ahead with publish's message that changes a file outside the plan's folder: publish refuses and pushes nothing",
+  );
+  sh(c.articles, "reset", "--quiet", "--hard", "origin/main");
+
+  // The articles checkout one commit behind its remote.
+  const other2 = join(base, "articles-other");
+  spawnSync("git", ["clone", "--quiet", c.articlesRemote, other2]);
+  sh(other2, "config", "user.name", "Scratch");
+  sh(other2, "config", "user.email", "scratch@example.invalid");
+  sh(other2, "config", "commit.gpgsign", "false");
+  writeFileSync(join(other2, "elsewhere.txt"), "elsewhere\n");
+  sh(other2, "add", "elsewhere.txt");
+  sh(other2, "commit", "--quiet", "-m", "made elsewhere");
+  sh(other2, "push", "--quiet");
+  reset();
+  const behindRun = await act("publish", 28);
+  ok(
+    behindRun.status !== 0 && behindRun.stderr.includes("1 behind") && sends().length === 0,
+    "the articles checkout one commit behind its remote: publish refuses as before",
+  );
+  sh(c.articles, "merge", "--quiet", "--ff-only", "origin/main");
 }
 
 const files = (dir) =>
