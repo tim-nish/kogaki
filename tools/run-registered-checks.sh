@@ -127,27 +127,15 @@ export ONLY_IDS_JOINED
 # file's own convention rather than a live failure.
 if ((${#REMAINING_ARGS[@]})); then set -- "${REMAINING_ARGS[@]}"; else set --; fi
 
-# THE SUITE GETS ITS OWN OPEN-GATE DIRECTORY (kogaki#1028 item 5).
-#
-# The guard members source refuses when `KOGAKI_OPEN_GATES` is unset, because a
-# check that starts the executor otherwise mints pointers in the owner's live
-# directory — and that directory now gates a live session. The runner is the one
-# place that can supply one for the whole suite, so it does, and says so: the
-# suite is unaffected, a check run BY HAND without one still refuses, and no run
-# of either kind reaches the live directory.
-#
-# A CALLER'S OWN SETTING IS NEVER OVERRIDDEN. A member being debugged against a
-# prepared directory keeps it.
-#
-# THE TRAP REMOVES ONLY WHAT THIS RUN MADE (kogaki#1153). There are now two
-# such directories, so the cleanup is a list rather than a literal: a trap
+# THE TRAP REMOVES ONLY WHAT THIS RUN MADE (kogaki#1153). More than one
+# directory may be made, so the cleanup is a list rather than a literal: a trap
 # naming both variables would delete a caller-supplied directory the moment
 # the OTHER one was defaulted, which is the read this block already forbids.
 SUITE_OWNED_TMPDIRS=()
 trap 'if ((${#SUITE_OWNED_TMPDIRS[@]})); then rm -rf "${SUITE_OWNED_TMPDIRS[@]}"; fi' EXIT
 
-# THE CI SHAPE ITSELF (kogaki#1182): applied here, before the open-gate
-# directory and the gate-declaration sidecar, so every one of them -- and
+# THE CI SHAPE ITSELF (kogaki#1182): applied here, before the
+# gate-declaration sidecar, so every one of them -- and
 # every member that follows -- runs inside it rather than
 # under whatever PATH and gateway the caller's own shell happened to have.
 # The declaration lives in tools/ci-shape-env.sh, sourced rather than
@@ -159,16 +147,6 @@ if (( CI_SHAPE )); then
   ci_shape_apply >/dev/null
   SUITE_OWNED_TMPDIRS+=("${CI_SHAPE_DIR}")
   echo "ci-shape: PATH restricted to ${CI_SHAPE_DIR} (${#CI_SHAPE_BINARIES[@]} declared binaries; kogaki#1182); TSUREZURE_GATEWAY_JS -> ${TSUREZURE_GATEWAY_JS}; CHECKS_FORCE=1"
-fi
-
-if [[ -z "${KOGAKI_OPEN_GATES:-}" ]]; then
-  KOGAKI_OPEN_GATES="$(mktemp -d "${TMPDIR:-/tmp}/kogaki-open-gates-suite.XXXXXX")"
-  export KOGAKI_OPEN_GATES
-  SUITE_OWNED_TMPDIRS+=("${KOGAKI_OPEN_GATES}")
-  echo "open-gates: this run writes its gate pointers to ${KOGAKI_OPEN_GATES} (kogaki#1028)"
-else
-  export KOGAKI_OPEN_GATES
-  echo "open-gates: using the caller's KOGAKI_OPEN_GATES=${KOGAKI_OPEN_GATES}"
 fi
 
 # THE SUITE GETS ITS OWN GATE-DECLARATION SIDECAR DIRECTORY (kogaki#1153).

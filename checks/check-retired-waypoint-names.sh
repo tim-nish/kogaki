@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# No file under `src/`, `prompts/` or `.claude/skills/`, and not `specs/spec-draft-pipeline/SPEC.md`,
+# No file under `src/`, `prompts/` or `.claude/skills/`
 # holds the word `waypoint` (kogaki#1885, maintainer's decision 2026-11-19): the list of claims a Leg
 # was decomposed into left the implementation and the records, and nothing is renamed to keep it.
 # THE PREDICATE IS OVER THE WORD: `waypoint` in any case and with any ending, also inside a longer
@@ -41,7 +41,7 @@ print("ok: fixture pass (%d case(s)) — the retired-word predicate discriminate
 if "--self-test" in sys.argv:
     sys.exit(0)
 
-files = subprocess.run(["git", "ls-files", "src/", "prompts/", "specs/spec-draft-pipeline/SPEC.md", ".claude/skills/"],
+files = subprocess.run(["git", "ls-files", "src/", "prompts/", ".claude/skills/"],
                        capture_output=True, text=True, check=True).stdout.split()
 failures, read, skipped = [], 0, []
 for f in files:
@@ -65,6 +65,6 @@ if failures:
     print("The list of claims a Leg was decomposed into left Kogaki (kogaki#1885): remove what the line")
     print("describes, and do not keep it under another word.")
     sys.exit(1)
-print("ok: check-retired-waypoint-names — read %d of %d file(s) under src/, prompts/ and .claude/skills/ and the "
-      "draft-pipeline spec; none holds the retired word (kogaki#1885, kogaki#1890)" % (read, len(files)))
+print("ok: check-retired-waypoint-names — read %d of %d file(s) under src/, prompts/ and .claude/skills/; "
+      "none holds the retired word (kogaki#1885, kogaki#1890)" % (read, len(files)))
 PYX

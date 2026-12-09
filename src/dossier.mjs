@@ -1,13 +1,5 @@
 // The Dossier (kogaki#2069, kogaki#2085): the page of one plan under `plans/`, written as `dossier.html` in the plan's
 // folder and drawn with no model call, its parts in a fixed order and every heading from one fixed list.
-//
-// SPEC REFERENCES IN THIS FILE (kogaki#902). The rule these entries are written under lives in
-// `src/SPEC-REFERENCES.md` and is not restated here.
-//
-// THE NAMES THIS FILE USES, and the spec each one names:
-//   The BriefPlanPlayground
-//       specs/spec-draft-pipeline/SPEC.md
-//
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

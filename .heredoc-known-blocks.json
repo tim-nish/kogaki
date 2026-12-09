@@ -4,8 +4,6 @@
   {"file": "checks/check-loop-vocabulary.sh", "interpreter": "node", "lines": 91},
   {"file": "checks/check-registry-conformance.sh", "interpreter": "python3", "lines": 1432},
   {"file": "checks/check-retired-waypoint-names.sh", "interpreter": "python3", "lines": 60},
-  {"file": "checks/check-section-numbers.sh", "interpreter": "python3", "lines": 89},
-  {"file": "checks/check-spec-headings.sh", "interpreter": "python3", "lines": 97},
   {"file": "tools/digest-check-catches.sh", "interpreter": "python3", "lines": 104},
   {"file": "tools/mine-receipt-absence.sh", "interpreter": "python3", "lines": 206}
 ]

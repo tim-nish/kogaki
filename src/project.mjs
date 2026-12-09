@@ -2,9 +2,6 @@
 // project — Projection: theses/<slug>/draft.reviewed.md, or a plan's `draft/draft.md` named by `--plan <number>`
 // (kogaki#2068), -> a platform Article (kogaki#1149; owner decision 2026-09-06, amended 2026-09-18).
 //
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982). See
-// `src/SPEC-REFERENCES.md` for what a copy is and what the markers mean.
-//
 // THE BOUNDARY, in the owner's words: "Projection is a content-neutral
 // transformation; editing based on reader personas or style is outside its
 // boundary." This file selects and maps fields and applies only DECLARED,

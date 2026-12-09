@@ -1,7 +1,6 @@
 // workflow/judge/binary — the judge's invocation record and the binary it is run with. Cut from
 // src/workflow/judge.mjs along its headed sections (kogaki#1800); the design and its rulings are
 // stated at the entry and in the Issues each block below names.
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, resolve, sep } from "node:path";

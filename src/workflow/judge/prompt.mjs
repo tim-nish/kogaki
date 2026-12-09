@@ -1,7 +1,6 @@
 // workflow/judge/prompt — the judge prompt: its markers, its refusal block, its record example and
 // its text. Cut from src/workflow/judge.mjs along its headed sections (kogaki#1800); the design and
 // its rulings are stated at the entry and in the Issues each block below names.
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { INSTRUCTION_KEYS, REPO, fail, flow } from "../run-record.mjs";

@@ -3,11 +3,8 @@
   "module_max_lines_exempt": [],
   "comment_block_max_lines": 12,
   "comment_block_exempt": [
-    ".claude/hooks/gate-skill-dispatch-under-run.py",
-    ".claude/hooks/write-gate-capture.py",
     "checks/check-registry-conformance.sh",
     "checks/check-runs-retention.sh",
-    "checks/check-section-numbers.sh",
     "src/project.mjs",
     "src/runs.mjs",
     "src/yaml.mjs",

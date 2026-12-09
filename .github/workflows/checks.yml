@@ -1,4 +1,4 @@
-# The mechanical gate half (specs/SPEC.md §4): runs unconditionally in CI.
+# The mechanical gate half: runs unconditionally in CI.
 # Discovery is registry-driven — the suite runs only checks registered in
 # checks/registry.json; an enumerated check list here would be the shape the
 # registry exists to prevent (kogaki#6, story 1.2).
@@ -57,7 +57,7 @@ jobs:
       # `node_modules`, and `npm ci` is what `.gitignore` names as its source.
       - name: Install npm devDependencies
         run: npm ci
-      # Reported, never gated (specs/SPEC.md, "The npm advisories", kogaki#1795).
+      # Reported, never gated (kogaki#1795).
       - name: Report npm advisories at high
         continue-on-error: true
         run: npm audit --audit-level=high

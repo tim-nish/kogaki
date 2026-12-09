@@ -1,5 +1,5 @@
 // The Call Record (kogaki#1717): one directory per judged model call, holding what the
-// model received and what it returned. Its files are named in specs/spec-draft-pipeline/SPEC.md.
+// model received and what it returned.
 // `writeCallRecord` is the one writer, called by the short Trial, the detached job
 // supervisor and the synchronous judge; `readCallRecord` reads one back.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from "node:fs";
