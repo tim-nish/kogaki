@@ -2,7 +2,6 @@
 // run an act belongs to, and who executed a transition.
 // Shared by every command that runs a workflow table, so it lives outside every command
 // directory (kogaki#1259, kogaki#1302).
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982): see `src/SPEC-REFERENCES.md`.
 import { spawnSync, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,8 +11,6 @@ import { laneDir } from "../runs.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = resolve(HERE, "../..");
-export const GATE_SCHEMA = readJson(join(REPO, "src/gate-schema.json"));
-export const GATES_REGISTRY = readJson(join(REPO, "src/gate-registry.json"));
 
 export function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -135,12 +132,11 @@ export function runDir(args) {
 // ---- WHICH RUN THE ADVANCE IS AN ADVANCE OF (PR #1034 round 1, blocking) ----
 // kogaki#1027 removed `--run-dir` as the session's run-identity carrier; without one the default
 // branch mints a new workspace per invocation and orphans the open run's gate pointer.
-// The carrier is a pointer file in the lane directory: written at `start`, read by the advance,
-// removed at the run's terminal. Machine-local under `runs/`, never committed.
+// The carrier was a pointer file in the lane directory; what stays removes it at the run's terminal.
+// Machine-local under `runs/`, never committed.
 const OPEN_RUN_POINTER = "open-run";
 
-// `KOGAKI_OPEN_RUN` overrides the pointer path for tests, on the idiom
-// `KOGAKI_OPEN_GATES` already sets one seam over. It exists because the
+// `KOGAKI_OPEN_RUN` overrides the pointer path for tests. It exists because the
 // alternative is exercising `runDir`'s DEFAULT branch, which `terrain-runtime`'s
 // own registry record declines to assert for a stated reason: driving it prunes
 // this repository's real terrain lane, so a fixture pass would evict an owner's
@@ -148,22 +144,6 @@ const OPEN_RUN_POINTER = "open-run";
 export function openRunPointerPath() {
   const f = flow();
   return process.env[f.openRunEnv] || join(laneDir(f.lane), OPEN_RUN_POINTER);
-}
-
-export function readOpenRunPointer() {
-  const p = openRunPointerPath();
-  if (!existsSync(p)) return null;
-  const dir = readFileSync(p, "utf8").trim();
-  // A POINTER TO A DIRECTORY THAT IS GONE IS NOT A RUN. A `runs/` prune, a
-  // deleted workspace or a hand-cleaned lane each leave the file behind, and
-  // resolving it would advance into a directory with no record in it.
-  return dir && existsSync(dir) ? dir : null;
-}
-
-export function writeOpenRunPointer(dir) {
-  const p = openRunPointerPath();
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, `${resolve(dir)}\n`);
 }
 
 // EXPORTED, BUT EVERY CALLER IS WITHIN THIS FILE (kogaki#1193 PR #1195 review

@@ -6,31 +6,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-open-gate.py\" PreToolUse",
-            "timeout": 30
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-devto-publish.py\"",
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-skill-dispatch-under-run.py\"",
             "timeout": 30
           }
         ]
@@ -74,16 +54,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/write-gate-capture.py\"",
-            "timeout": 540
-          }
-        ]
-      },
-      {
         "matcher": "mcp__tsurezure__.*",
         "hooks": [
           {
@@ -117,18 +87,6 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.claude/gukan-client/bin/write-verdict-click.py\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-open-gate.py\" Stop",
-            "timeout": 30
           }
         ]
       }

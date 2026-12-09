@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# check-loop-vocabulary -- the feedback loop's retired word stays out of the code, the checks and the draft-pipeline
-# spec (kogaki#1760). The loop is named Round, Submission, Verdict, Comment, Binding and Call (specs/spec-draft-pipeline/
-# SPEC.md §4.19.4); the word it replaced is refused as a word or inside an identifier, in any case, under src/, checks/,
-# specs/spec-draft-pipeline/SPEC.md and the judge-loop paragraphs of specs/spec-terrain/SPEC.md. ALLOWED lists, by file
-# and text, the uses that are not the loop's: the ordinary English verb and noun, the names a run written before
-# kogaki#1760 carries (read, never written), and the word a validator refuses in a model's prose.
+# check-loop-vocabulary -- the feedback loop's retired word stays out of the code and the checks (kogaki#1760). The
+# loop is named Round, Submission, Verdict, Comment, Binding and Call; the word it replaced is refused as a word or
+# inside an identifier, in any case, under src/ and checks/. ALLOWED lists, by file and text, the uses that are not the
+# loop's: the names a run written before kogaki#1760 carries (read, never written).
 #   (a) the tree passes;
 #   (b) a line declaring the word as an identifier, added to src/workflow/judge.mjs, fails naming the file and line;
-#   (c) the retired module name written into specs/spec-draft-pipeline/SPEC.md fails naming the file and line.
+#   (c) the retired module name written into a file under checks/ fails naming the file and line.
 set -u
 cd "$(dirname "$0")/.."
 
@@ -19,24 +17,12 @@ import { execFileSync } from "node:child_process";
 
 const WORD = new RegExp(["at", "tempt"].join(""), "i");
 const SELF = "checks/check-loop-vocabulary.sh";
-// The judge-loop paragraphs of the Terrain spec, each named by the sentence it opens on; the rest of that spec is
-// Terrain's own vocabulary and is not read.
-const TERRAIN_SPEC = "specs/spec-terrain/SPEC.md";
-const TERRAIN_PARAGRAPHS = ["**A refused response is RE-ASKED", "**The judgment provenance state `observed` now has a producer**",
-  "**A timeout is not re-asked.**"];
 // [file, text]: a line of `file` holding `text` is read with `text` removed.
 const ALLOWED = [
-  // The ordinary English verb and noun.
-  ["src/deps-registry.json", "BEFORE the regex attempt"],
-  // Quoted historical notes.
-  ["src/leg-schema.json", "a refusal that had already spent an attempt"],
-  ["src/leg-schema.json", "its three attempts. Two runs on 2026-09-18"],
   // The names a run or a settings file written before the rename carries, read where the new name is absent.
   ["src/workflow/call-record.mjs", 'dir: "attempts"'], ["src/workflow/call-record.mjs", 'records: "attempt_records"'], ["src/workflow/call-record.mjs", 'firstCallS: "attempt_1_s"'], ["src/workflow/call-record.mjs", 'unitBound: "unit_attempts"'], ["src/workflow/call-record.mjs", 'count: "attempts"'], ["src/workflow/call-record.mjs", 'roundsFile: "attempts.json"'],
   ["src/workflow/judge.mjs", '"brief.unit_attempts": "brief.unit_rounds"'],
 ];
-
-const paragraphs = (text, openers) => text.split(/\n\s*\n/).filter((p) => openers.some((o) => p.trimStart().startsWith(o)));
 
 // Every match under `root`, as `file:line: text`. `files` are repository-relative.
 function scan(root, files) {
@@ -46,11 +32,7 @@ function scan(root, files) {
     const text = readFileSync(join(root, f), "utf8");
     const lines = text.split("\n");
     const allowed = ALLOWED.filter(([af]) => af === f).map(([, t]) => t);
-    const inScope = f === TERRAIN_SPEC
-      ? new Set(paragraphs(text, TERRAIN_PARAGRAPHS).flatMap((p) => { const at = text.indexOf(p); const first = text.slice(0, at).split("\n").length; return p.split("\n").map((_, i) => first + i); }))
-      : null;
     lines.forEach((line, i) => {
-      if (inScope && !inScope.has(i + 1)) return;
       const rest = allowed.reduce((l, t) => l.split(t).join(""), line);
       if (WORD.test(rest)) found.push(`${f}:${i + 1}: ${line.trim().slice(0, 160)}`);
     });
@@ -58,29 +40,26 @@ function scan(root, files) {
   return found;
 }
 
-const tracked = execFileSync("git", ["ls-files", "--", "src", "checks", "specs/spec-draft-pipeline/SPEC.md", TERRAIN_SPEC], { encoding: "utf8" })
+const tracked = execFileSync("git", ["ls-files", "--", "src", "checks"], { encoding: "utf8" })
   .split("\n").filter((f) => f && existsSync(f));
 const fails = [];
 
 // (a) the tree
 const tree = scan(".", tracked);
 if (tree.length) fails.push(`(a) the retired loop word is still used:\n  ${tree.join("\n  ")}`);
-for (const p of TERRAIN_PARAGRAPHS) {
-  if (!paragraphs(readFileSync(TERRAIN_SPEC, "utf8"), [p]).length) fails.push(`(a) ${TERRAIN_SPEC} has no paragraph opening on ${p}: the judge-loop paragraphs were not read`);
-}
 
 // (b), (c) the same scan over a copy carrying one added line each
 const tmp = mkdtempSync(join(tmpdir(), "loop-vocabulary-"));
 const copy = (f, add) => { mkdirSync(join(tmp, dirname(f)), { recursive: true }); writeFileSync(join(tmp, f), readFileSync(f, "utf8") + add); };
 const ENGINE = "src/workflow/judge.mjs";
-const SPEC = "specs/spec-draft-pipeline/SPEC.md";
+const CHECK = "checks/check-retired-waypoint-names.sh";
 copy(ENGINE, `const ${["at", "tempts"].join("")} = 1;\n`);
-copy(SPEC, `${["at", "tempt"].join("")}-record\n`);
+copy(CHECK, `${["at", "tempt"].join("")}-record\n`);
 const engineLine = readFileSync(join(tmp, ENGINE), "utf8").split("\n").length - 1;
-const specLine = readFileSync(join(tmp, SPEC), "utf8").split("\n").length - 1;
-const mutated = scan(tmp, [ENGINE, SPEC]);
+const checkLine = readFileSync(join(tmp, CHECK), "utf8").split("\n").length - 1;
+const mutated = scan(tmp, [ENGINE, CHECK]);
 if (!mutated.some((m) => m.startsWith(`${ENGINE}:${engineLine}: `))) fails.push(`(b) an identifier added to ${ENGINE} was not refused naming ${ENGINE}:${engineLine}: ${JSON.stringify(mutated)}`);
-if (!mutated.some((m) => m.startsWith(`${SPEC}:${specLine}: `))) fails.push(`(c) the retired module name written into ${SPEC} was not refused naming ${SPEC}:${specLine}: ${JSON.stringify(mutated)}`);
+if (!mutated.some((m) => m.startsWith(`${CHECK}:${checkLine}: `))) fails.push(`(c) the retired module name written into ${CHECK} was not refused naming ${CHECK}:${checkLine}: ${JSON.stringify(mutated)}`);
 rmSync(tmp, { recursive: true, force: true });
 
 if (fails.length) { for (const f of fails) console.log(`FAIL: ${f}`); process.exit(1); }

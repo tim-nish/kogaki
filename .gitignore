@@ -25,27 +25,17 @@ node_modules/
 # line is the second one, made explicitly rather than by where the file landed.
 reports/
 
-# The SHAPE READ (specs/spec-client-kit/SPEC.md §3.3, kogaki#325) — the second
+# The SHAPE READ (kogaki#325) — the second
 # member of exactly that class, and written by an earlier install of the policy
 # client into every consumer. Repo-VISIBLE so every session and the owner read it
 # where they work; NOT committed, because it derives from hub owner-realm
 # material and this repository is public — committing it would be a
-# declassification act the spec grants no grounds for.
+# declassification act.
 policy/shape.md
 
-# The MOVE-INGESTION SPECIMEN (specs/spec-draft-pipeline/SPEC.md §6.9.0,
-# kogaki#223; dispositioned kogaki#299) — the THIRD member of that class, and
-# the only one an owner writes by hand. §6.9.0 binds the input grammar to this
-# file as its measured specimen and records it as "owner-authored, deliberately
-# untracked"; this line is that clause's declaration in the carrier that
-# enforces it. Repo-VISIBLE because the owner authors it where they work; NOT
-# committed, because an admitted Move lands one file in `moves/` through the
-# ingestion command's own review listing, and §6.9's "ADMISSION IS THE OWNER'S
-# ACT AT THAT QUESTION, never the command's" is exactly what committing the input
-# would route around — it would admit by location what the spec reserves for a
-# gate. ANCHORED with a leading slash: the clause binds the REPOSITORY-ROOT
-# file, and a bare `moves.md` would also exclude `moves/moves.md` — silently
-# un-addable, which is the admission-by-omission this comment argues against.
+# The MOVE-INGESTION SPECIMEN (kogaki#223; dispositioned kogaki#299): an
+# owner-authored file, deliberately untracked. ANCHORED with a leading slash:
+# the line binds the REPOSITORY-ROOT file and no file of that name in a folder.
 /moves.md
 
 # THE PRIVATE HARNESS SURFACE (kogaki#615, owner ruling 2026-08-22). `.claude`
@@ -74,7 +64,7 @@ policy/shape.md
 # moved every time an unrelated sitting reworded a mention. The criterion the
 # number was stated through — no reader opens the path — is what does the work
 # and is unchanged; the figure was a fact that changes without a review point,
-# which `specs/SPEC.md` already forbids a record from stating. Earlier forms
+# which a record never states. Earlier forms
 # said "three" and then "9"; both were true when written.
 .claude/*
 
@@ -202,59 +192,15 @@ policy/shape.md
 # caught. The `.claude/hooks/` directory re-include goes with it: the
 # directory now holds nothing tracked.
 #
-# AND IT COMES BACK AT kogaki#890, under the criterion above rather than
-# against it. `.claude/hooks/write-gate-capture.py` is the carrier that writes
-# the owner's answer at a Terrain gate; `checks/check-gate-capture-hook.sh` is
-# a REGISTERED check that opens it, parses it, and computes its option-set
-# digest against the runtime's — so this is precisely "an untracked path under
-# a tracked assertion", which the header rules is a red suite on every clone
-# and not a private file. The reader is named because #630's own lesson was
-# that a re-include outliving its reader keeps admitting a path nothing opens.
+# AND IT COMES BACK for the hooks re-included one by one below, each with
+# its named reader.
 #
 # WHAT IS STILL PRIVATE, and the distinction is the whole of why this is safe:
-# the hook's REGISTRATION. Tracking the file publishes the code; it does not
+# a hook's REGISTRATION. Tracking the file publishes the code; it does not
 # install it, and `~/.claude/settings.json` stays machine-local exactly as the
-# 2026-08-22 ruling has it. That split is also why the check deliberately
-# asserts the file and NOT its registration — asserting the latter would fail
-# on every fresh clone, which is this block's own criterion pointed the other
-# way.
+# 2026-08-22 ruling has it.
 !.claude/hooks/
 .claude/hooks/*
-!.claude/hooks/write-gate-capture.py
-# THE EXECUTOR INVOCATION BOUNDARY (kogaki#1027), re-included on the
-# block's own criterion above: `checks/check-brief-hook-invocation.sh` is the
-# named reader of the file, so it is repository material and not a private
-# one. The REGISTRATION stays machine-local exactly as write-gate-capture.py's
-# does, which is why that check asserts the files and not their wiring.
-!.claude/hooks/gate-executor-invocation.py
-# THE OPEN-GATE INTERVAL (kogaki#1028), re-included on the same criterion:
-# `checks/check-open-gate-exclusivity.sh` is its named reader, so it is
-# repository material. Its REGISTRATION is the one departure from the split
-# above, and it is the issue's own item 6 rather than a drift: this hook is the
-# only one whose absence is UNOBSERVABLE from inside a session -- a gate that
-# nothing enforces looks exactly like a gate nobody reached -- so it is
-# registered in the committed `.claude/settings.json` and asserted there.
-!.claude/hooks/gate-open-gate.py
-# THE BRIEF LANE'S ADVANCE HOOK (kogaki#1108), re-included on the same
-# criterion: `checks/check-brief-compose.sh` case (n) copies the whole hooks
-# directory into a reduced tree and drives the Brief span through this file, so
-# it has a named reader and is repository material. Its REGISTRATION follows
-# `advance-terrain.py`'s split rather than `gate-open-gate.py`'s -- the
-# absence of an advance IS observable from inside a session, since the run
-# simply does not move -- except that the committed `.claude/settings.json`
-# already carries the PostToolUse chain this hook is appended to.
-!.claude/hooks/advance-brief.py
-
-# THE SELF-GATING DISPATCH DENY (kogaki#1154), re-included on the same
-# criterion: `checks/check-skill-dispatch-under-run.sh` is its named reader,
-# so it is repository material. Its REGISTRATION follows
-# `gate-open-gate.py`'s split rather than `advance-terrain.py`'s -- a
-# session it fails to guard does not stall visibly, it deadlocks at the next
-# self-gating dispatch with no admissible act at all, which is the same
-# unobservable-from-inside-a-session absence that hook's own re-include names.
-# So it is registered in the committed `.claude/settings.json` and asserted
-# there, not left to a machine-local wiring nothing here checks.
-!.claude/hooks/gate-skill-dispatch-under-run.py
 
 # THE DEV.TO PUBLISH GUARD (kogaki#2078): `checks/check-publish-guard.py` is its named reader, and it is
 # registered in the committed `.claude/settings.json`.

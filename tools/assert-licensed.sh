@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Is this change licensed by a named issue? (specs/SPEC.md §4, responsibility
-# clause.) The predicate the `license-assertion` CI job runs — extracted from
+# Is this change licensed by a named issue? The predicate the `license-assertion` CI job runs — extracted from
 # the workflow so it can be exercised by cases rather than only by pushing.
 #
 # THE PREDICATE, in the order it is evaluated:
@@ -102,8 +101,8 @@
 # `#<digits>` anywhere in the message, so a number in ordinary prose satisfies
 # it — a known weakness of the gate, unchanged here because narrowing it is a
 # different decision from kogaki#905's and would turn commits red that pass
-# today. `specs/spec-implementation-license/SPEC.md`'s actor-level deny is the
-# layer that checks the issue itself; this is the CI tripwire beneath it.
+# today. The actor-level deny is the layer that checks the issue itself; this
+# is the CI tripwire beneath it.
 set -euo pipefail
 
 event=""
@@ -247,7 +246,7 @@ fi
 
 echo "FAIL: no licensing issue named (#N) in title, body, or commits."
 echo "A change without a license is refused — deny, never warn; the"
-echo "work re-routes to an issue (specs/SPEC.md §4, responsibility clause)."
+echo "work re-routes to an issue."
 if [[ -n "$range_note" ]]; then
   echo
   echo "The pushed range was not readable, so the gate fell to its stated arm"

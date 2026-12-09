@@ -1,19 +1,6 @@
 // runs — the ONE home for run intermediates, and the ONE reader of the
 // retention bound (kogaki#750, owner rulings 2026-09-01).
 //
-// SPEC REFERENCES IN THIS FILE (kogaki#902; one carrier, kogaki#982).
-// The rule these entries are written under -- what a copy is, what the two
-// markers `[implemented-against: ...]` and `[see: ...]` mean, and why nothing
-// names a section number or a line range -- lives in ONE place:
-// `src/SPEC-REFERENCES.md`. It is not restated here; fifteen copies of it had
-// already drifted into eight variants, which is what kogaki#982 collapsed.
-//
-// THE NAMES THIS FILE USES, and the spec each one names:
-//   Human-facing files live where the human works
-//       specs/SPEC.md
-//   Where machine state lives
-//       specs/SPEC.md
-//
 // Every lane's machine state — survey records, proposal records, gate
 // declarations, captures, Brief and Draft workspaces, snapshots, packets, run
 // records — lands under `runs/<lane>/` in the working tree. That is a MOVE and
@@ -21,12 +8,9 @@
 // resumable run state live in machine-state directories, so the state is still
 // machine-facing and still uncommitted, and `.gitignore` keeps it so. `runs/`
 // is not a hidden path, so the separate rule that no owner-facing output prints
-// a hidden path is untouched by the move.
-// [implemented-against: specs/SPEC.md "Human-facing files live where the human
-// works", and its "Where machine state lives" amendment, copied 2026-09-06]
-// What
-// changes is that it is now legible where a contributor works instead of
-// accumulating unbounded in `~/.kogaki`, which nothing pruned and nobody read.
+// a hidden path is untouched by the move. What changes is that it is now
+// legible where a contributor works instead of accumulating unbounded in
+// `~/.kogaki`, which nothing pruned and nobody read.
 //
 // THE DESTINATION IS RESOLVED PURELY AND PREPARING IT IS A SECOND ACT — the
 // same split `terrain.mjs` makes between `renderingDestination` and

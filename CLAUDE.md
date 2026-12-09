@@ -1,6 +1,6 @@
 # Kogaki — operating rules
 
-The policy seam is provided by the **tsurezure client kit** — the managed
+The policy seam is provided by the **policy client kit** — the managed
 block below is its contract, installed and refreshed by
 `policy/kit/install.sh`; the wiring itself is machine-local and never
 committed. The consumer package lives under `policy/` (kogaki#3), the kit
@@ -12,7 +12,7 @@ Issues are filed through the typed path (`issue-sync file-issue`), carry
 their policy pins, and are re-checked against the served surface at pickup.
 
 **Boundary.** Repositories are invisible to Kogaki — article material is
-quoted from served renderings at pins (`specs/SPEC.md` §2). Kogaki
+quoted from served renderings at pins. Kogaki
 guarantees citations; the substrate guarantees facts.
 
 **Dossier.** The maintainer reads a plan in the browser as its Dossier, the file `dossier.html` in the plan's folder under `plans/`. Every command over a plan redraws it. The maintainer never writes the page. The session opens the browser only when the maintainer asks.
