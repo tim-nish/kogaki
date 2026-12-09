@@ -1,0 +1,149 @@
+<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BriefPlanPlayground 001_fixture</title><style>:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--line:#d9d6cf;--accent:#8a3b12;--off:#fbe3d6}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#1a1a18;--fg:#e9e7e2;--muted:#a19f98;--line:#3a3935;--accent:#f0a070;--off:#4a2a1c}}
+:root[data-theme="dark"]{--bg:#1a1a18;--fg:#e9e7e2;--muted:#a19f98;--line:#3a3935;--accent:#f0a070;--off:#4a2a1c}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;margin:0 auto;max-width:1400px;padding:16px}
+.takes,.leaves{color:var(--accent);font-size:13px}
+.card{border-top:2px solid var(--line);padding-top:12px;margin-bottom:40px}.meta,.muted,.prov{color:var(--muted);font-size:12px;font-weight:normal}
+.run-conditions{border:1px solid var(--line);border-radius:4px;padding:8px;margin:10px 0}.run-conditions ul{margin:4px 0;padding-left:18px}
+.pair{width:100%;border-collapse:collapse;margin-bottom:16px}.pair td,.pair th{border:1px solid var(--line);padding:8px;vertical-align:top;text-align:left}
+.pair td{width:33%;white-space:pre-wrap}.pair td.pws{white-space:normal}.copy-table{margin-left:8px;font-size:11px}
+.review{border:2px solid var(--line);border-radius:6px;padding:8px;margin:10px 0}.review>h3{font-size:16px;margin:10px 0 4px}.review h4{font-size:14px;margin:10px 0 4px}
+.pcard{border:1px solid var(--line);border-radius:6px;padding:8px;margin:10px 0}.pcard>h3{font-size:16px;margin:4px 0}
+details.part{margin:6px 0;padding:4px 8px;border:1px solid var(--line);border-radius:4px}details.part>summary{font-weight:bold;cursor:pointer}
+details.sub{margin:4px 0 4px 8px}
+.move-breaks .caption{margin:6px 0 2px;font-weight:bold;font-size:13px}.move-states{margin:6px 0}.move-states caption{text-align:left;font-weight:bold;font-size:13px}details.states{margin:4px 0}details.states>summary{cursor:pointer;color:var(--muted)}
+details.prow{margin:4px 0;padding:4px 8px;border:1px solid var(--line);border-radius:4px}details.prow>summary{font-weight:bold;cursor:pointer}
+details.prow.off{background:var(--off)}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:color-mix(in srgb,var(--line) 25%,transparent);padding:6px;max-height:480px;overflow:auto}
+table{border-collapse:collapse;font-size:13px}td,th{border:1px solid var(--line);padding:3px 6px;vertical-align:top}.stop{color:var(--accent)}
+.badge{display:inline-block;font-size:11px;border-radius:3px;padding:1px 6px;margin-left:4px;border:1px solid var(--line)}
+.unbound{color:var(--accent);font-size:12px}.badge.copied,.badge.edited,.badge.source{color:var(--accent)}.badge.production{color:var(--muted)}.badge.substitute{color:var(--accent);border-color:var(--accent)}
+.pcard.substitute{border-left:4px solid var(--accent)}
+.diagram{margin-bottom:16px}.diagram .mermaid{max-height:220px}
+.legend{list-style:none;display:flex;gap:14px;flex-wrap:wrap;margin:4px 0;padding:0;font-size:12px;color:var(--muted)}
+.legend li{display:flex;align-items:center;gap:4px}
+.swatch{display:inline-block;width:11px;height:11px;border-radius:2px;border:1px solid var(--line)}
+.swatch.ownerInput{background:#e9e4d8}.swatch.modelWritten{background:#dce8df}.swatch.mechanical{background:#dbe3ef}
+.anchors{margin:4px 0 0;font-size:12px}
+.leg-block{border:2px solid var(--line);border-radius:6px;padding:8px;margin:16px 0}.leg-block>h3{font-size:17px;margin:4px 0}
+.badge.derived{color:var(--accent)}.derived{margin:6px 0}.derived caption{text-align:left;font-weight:bold;font-size:13px}
+:root[data-theme="dark"]{--accent:#e0a458}h1,h2{color:var(--accent)}tr.named td{background:#4a3a12}tr.unreached td{opacity:.6}.refusal{white-space:pre-wrap}.line{margin:.15em 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:1em}h3{font-size:1.05em;margin:1.2em 0 .3em}h4{font-size:.8em;text-transform:uppercase;letter-spacing:.05em;margin:.8em 0 .2em;color:#9aa}.diagram .mermaid{margin:.5em 0}tr.unreached td{color:#e07070}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,34em),1fr));gap:1em}.rs-card{border:1px solid #445;border-radius:6px;padding:.4em .9em;min-width:0;overflow-x:auto}.mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}mark sub{font-size:.7em;margin-left:.15em}.diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}.unit{margin:0 0 1.4em}.unit-address{overflow-wrap:anywhere;font-weight:600}.unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}.role-tree-roles td{vertical-align:top}.role-tree-roles code{margin-right:.4em}h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}.rs-card details{margin:.3em 0}.unit-label{font-size:.8em;white-space:nowrap;margin-right:.5em}.copy-line{text-align:right;margin:.3em 0}.copy{font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}.page-nav{position:fixed;right:1em;bottom:1em;z-index:10;font-size:.85em;background:#1d2128;border:1px solid #445;border-radius:6px;opacity:.85}.page-nav summary{cursor:pointer;list-style:none;padding:.25em .6em}.page-nav summary::-webkit-details-marker{display:none}.page-nav a{display:block;padding:.2em .9em}a{color:#8ab4f8}a:visited{color:#c4a7f5}.mermaid a,.mermaid a:visited{color:inherit}.leg-mark{font-size:.75em;opacity:.7}</style><script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body><h1 id="top">BriefPlanPlayground — 001_fixture</h1><section class="card" id="readerpath"><h2>ReaderPath</h2><div class="diagram"><div class="mermaid">flowchart LR
+  p1[&quot;1 · alpha&quot;]
+  p2[&quot;2 · bravo&quot;]
+  p3[&quot;3 · charlie&quot;]
+  click p1 href &quot;#leg-alpha&quot; _self
+  click p2 href &quot;#leg-bravo&quot; _self
+  click p3 href &quot;#leg-charlie&quot; _self
+  p2 -- &quot;evidence&quot; --&gt; p1
+  p3 -- &quot;background&quot; --&gt; p1
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class p1 apex</div><details><summary>Graph as text</summary><pre>flowchart LR
+  p1[&quot;1 · alpha&quot;]
+  p2[&quot;2 · bravo&quot;]
+  p3[&quot;3 · charlie&quot;]
+  click p1 href &quot;#leg-alpha&quot; _self
+  click p2 href &quot;#leg-bravo&quot; _self
+  click p3 href &quot;#leg-charlie&quot; _self
+  p2 -- &quot;evidence&quot; --&gt; p1
+  p3 -- &quot;background&quot; --&gt; p1
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class p1 apex</pre></details></div><div class="copy-line"><button type="button" class="copy" data-copy="## First things
+1. A walker skips a file a team owns.
+2. A check looks only where it is told.
+
+## Second things
+3. A suite has a budget a walker set.">Copy Statements</button></div><table><thead><tr><th>position</th><th>rs</th><th>statement</th><th>relation</th><th>nucleus</th><th>units</th></tr></thead><tbody><tr><td>1</td><td>alpha</td><td>A walker skips a file a team owns.</td><td></td><td></td><td><a class="unit-label" href="#unit-coding--lesson-a-check-looks-only-where-it-is-told" title="coding::lesson/a-check-looks-only-where-it-is-told">lesson:A check looks only where…</a> <a class="unit-label" href="#unit-coding--decision-files-before-branch" title="coding::decision/files-before-branch">decision:Files first</a></td></tr><tr><td>2</td><td>bravo</td><td>A check looks only where it is told.</td><td>evidence</td><td>alpha</td><td></td></tr><tr><td>3</td><td>charlie</td><td>A suite has a budget a walker set.</td><td>background</td><td>alpha</td><td><a class="unit-label" href="#unit-coding--statute-a-budget-every-suite-is-given-at-entry" title="coding::statute/a-budget-every-suite-is-given-at-entry">statute:a-budget-every-suite-is-</a></td></tr></tbody></table></section><section class="card" id="shared-roles"><h2>Shared Roles</h2><table><thead><tr><th>shared</th><th>rs</th><th>id</th><th>name</th><th>words</th></tr></thead><tbody></tbody></table><h3>Roles not shared</h3><table><thead><tr><th>rs</th><th>id</th><th>name</th><th>words</th></tr></thead><tbody><tr><td>alpha</td><td>r_1</td><td>traverser</td><td>walker</td></tr><tr><td>alpha</td><td>r_2</td><td>document</td><td>a file</td></tr><tr><td>bravo</td><td>r_1</td><td>inspector</td><td>A check</td></tr><tr><td>bravo</td><td>r_2</td><td>place</td><td>where</td></tr><tr><td>charlie</td><td>r_1</td><td>collection</td><td>suite</td></tr><tr><td>charlie</td><td>r_2</td><td>allowance</td><td>budget</td></tr></tbody></table></section><section class="card" id="roletree"><h2>RoleTree</h2><p class="muted">The plan puts no Role under another.</p><h3>Roles</h3><div class="role-tree-roles"><table><thead><tr><th>Role</th><th>attached under</th><th>the Attachment in words</th><th>appears as</th></tr></thead><tbody><tr><td>traverser</td><td></td><td></td><td><code>r_1</code>“walker” <span class="muted">1 · alpha</span></td></tr><tr><td>document</td><td></td><td></td><td><code>r_2</code>“a file” <span class="muted">1 · alpha</span></td></tr><tr><td>inspector</td><td></td><td></td><td><code>r_1</code>“A check” <span class="muted">2 · bravo</span></td></tr><tr><td>place</td><td></td><td></td><td><code>r_2</code>“where” <span class="muted">2 · bravo</span></td></tr><tr><td>collection</td><td></td><td></td><td><code>r_1</code>“suite” <span class="muted">3 · charlie</span></td></tr><tr><td>allowance</td><td></td><td></td><td><code>r_2</code>“budget” <span class="muted">3 · charlie</span></td></tr></tbody></table></div></section><section class="card" id="legs"><h2>Legs</h2><h3 class="section-title">First things</h3><div class="cards"><article class="rs-card" id="leg-alpha"><h3>1 · alpha</h3><h4>Statement</h4><p class="line">A <mark class="plain" title="r_1">walker<sub>r_1</sub></mark> skips <mark class="plain" title="r_2">a file<sub>r_2</sub></mark> a team owns.</p><p class="line"><a class="unit-label" href="#unit-coding--lesson-a-check-looks-only-where-it-is-told" title="coding::lesson/a-check-looks-only-where-it-is-told">lesson:A check looks only where…</a> <a class="unit-label" href="#unit-coding--decision-files-before-branch" title="coding::decision/files-before-branch">decision:Files first</a></p><h4>Passage</h4><p class="line">geography_first</p><details><summary>The Passage's text</summary><div class="unit-text">Mountains decide more than kings do.</div></details><h4>Packet</h4><details><summary>Read the passage below. Then write, in English, the next part of an article.</summary><div class="unit-text">Read the passage below. Then write, in English, the next part of an article.
+
+The article is built from the numbered statements below, in that order, under the section titles shown. Write the part for statement 1 and stop there. In that part, use the first person singular only if statement 1 uses it. Write as many paragraphs as you need, at whatever length feels right. Give the part the rhetoric of the passage, from the way the passage opens to the way it turns. Do not use anaphora: do not open successive sentences or clauses with the same words. Do not reach a point by first denying a series of alternatives. Where neighbouring sentences are related as cause, condition, contrast or consequence, join them into one sentence that states the relation. A short sentence may stand alone between longer ones. Your reply is the new paragraphs and nothing else.
+
+The passage:
+Mountains decide more than kings do.
+
+The statements:
+## First things
+1. A walker skips a file a team owns.
+2. A check looks only where it is told.
+
+## Second things
+3. A suite has a budget a walker set.
+
+The text this section already holds:
+None.</div></details><h4>Prose</h4><p class="line">Written.</p><div class="unit-text">Prose 1 of call 4.</div><div class="diagram"><div class="mermaid">flowchart TB
+  r_1[&quot;r_1 · traverser&lt;br/&gt;“walker”&quot;]
+  r_2[&quot;r_2 · document&lt;br/&gt;“a file”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</div><details><summary>Graph as text</summary><pre>flowchart TB
+  r_1[&quot;r_1 · traverser&lt;br/&gt;“walker”&quot;]
+  r_2[&quot;r_2 · document&lt;br/&gt;“a file”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</pre></details></div><h4>Roles</h4><table><thead><tr><th>id</th><th>name</th><th>shared</th><th>words</th><th>context</th></tr></thead><tbody><tr><td>r_1</td><td>traverser</td><td></td><td>walker</td><td>A kind of traverser.</td></tr><tr><td>r_2</td><td>document</td><td></td><td>a file</td><td>A kind of document.</td></tr></tbody></table><h4>Relations</h4><table><thead><tr><th>id</th><th>name</th><th>over</th><th>holds</th></tr></thead><tbody><tr><td>c_1</td><td>meets</td><td>r_1, r_2</td><td>The {r_1} meets the {r_2}.</td></tr></tbody></table></article><article class="rs-card" id="leg-bravo"><h3>2 · bravo</h3><p class="line">evidence → alpha</p><h4>Statement</h4><p class="line"><mark class="plain" title="r_1">A check<sub>r_1</sub></mark> looks only <mark class="plain" title="r_2">where<sub>r_2</sub></mark> it is told.</p><h4>Passage</h4><p class="line">geography_first</p><details><summary>The Passage's text</summary><div class="unit-text">Mountains decide more than kings do.</div></details><h4>Packet</h4><details><summary>Read the passage below. Then write, in English, the next part of an article.</summary><div class="unit-text">Read the passage below. Then write, in English, the next part of an article.
+
+The article is built from the numbered statements below, in that order, under the section titles shown. Write the part for statement 2 and stop there. In that part, use the first person singular only if statement 2 uses it. Write as many paragraphs as you need, at whatever length feels right. Give the part the rhetoric of the passage, from the way the passage opens to the way it turns. Do not use anaphora: do not open successive sentences or clauses with the same words. Do not reach a point by first denying a series of alternatives. Where neighbouring sentences are related as cause, condition, contrast or consequence, join them into one sentence that states the relation. A short sentence may stand alone between longer ones. Your reply is the new paragraphs and nothing else.
+
+The passage:
+Mountains decide more than kings do.
+
+The statements:
+## First things
+1. A walker skips a file a team owns.
+2. A check looks only where it is told.
+
+## Second things
+3. A suite has a budget a walker set.
+
+The text this section already holds:
+Prose 1 of call 1.</div></details><h4>Prose</h4><p class="line">To be written: the prose before it in its Section changed.</p><div class="unit-text">Prose 2 of call 3.</div><div class="diagram"><div class="mermaid">flowchart TB
+  r_1[&quot;r_1 · inspector&lt;br/&gt;“A check”&quot;]
+  r_2[&quot;r_2 · place&lt;br/&gt;“where”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</div><details><summary>Graph as text</summary><pre>flowchart TB
+  r_1[&quot;r_1 · inspector&lt;br/&gt;“A check”&quot;]
+  r_2[&quot;r_2 · place&lt;br/&gt;“where”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</pre></details></div><h4>Roles</h4><table><thead><tr><th>id</th><th>name</th><th>shared</th><th>words</th><th>context</th></tr></thead><tbody><tr><td>r_1</td><td>inspector</td><td></td><td>A check</td><td>A kind of inspector.</td></tr><tr><td>r_2</td><td>place</td><td></td><td>where</td><td>A kind of place.</td></tr></tbody></table><h4>Relations</h4><table><thead><tr><th>id</th><th>name</th><th>over</th><th>holds</th></tr></thead><tbody><tr><td>c_1</td><td>meets</td><td>r_1, r_2</td><td>The {r_1} meets the {r_2}.</td></tr></tbody></table></article></div><h3 class="section-title">Second things</h3><div class="cards"><article class="rs-card" id="leg-charlie"><h3>3 · charlie</h3><p class="line">background → alpha</p><h4>Statement</h4><p class="line">A <mark class="plain" title="r_1">suite<sub>r_1</sub></mark> has a <mark class="plain" title="r_2">budget<sub>r_2</sub></mark> a walker set.</p><p class="line"><a class="unit-label" href="#unit-coding--statute-a-budget-every-suite-is-given-at-entry" title="coding::statute/a-budget-every-suite-is-given-at-entry">statute:a-budget-every-suite-is-</a></p><h4>Passage</h4><p class="line">geography_first</p><details><summary>The Passage's text</summary><div class="unit-text">Mountains decide more than kings do.</div></details><h4>Packet</h4><details><summary>Read the passage below. Then write, in English, the next part of an article.</summary><div class="unit-text">Read the passage below. Then write, in English, the next part of an article.
+
+The article is built from the numbered statements below, in that order, under the section titles shown. Write the part for statement 3 and stop there. In that part, use the first person singular only if statement 3 uses it. Write as many paragraphs as you need, at whatever length feels right. Give the part the rhetoric of the passage, from the way the passage opens to the way it turns. Do not use anaphora: do not open successive sentences or clauses with the same words. Do not reach a point by first denying a series of alternatives. Where neighbouring sentences are related as cause, condition, contrast or consequence, join them into one sentence that states the relation. A short sentence may stand alone between longer ones. Your reply is the new paragraphs and nothing else.
+
+The passage:
+Mountains decide more than kings do.
+
+The statements:
+## First things
+1. A walker skips a file a team owns.
+2. A check looks only where it is told.
+
+## Second things
+3. A suite has a budget a walker set.
+
+The text this section already holds:
+None.</div></details><h4>Prose</h4><p class="line">Written.</p><div class="unit-text">Prose 3 of call 2.</div><div class="diagram"><div class="mermaid">flowchart TB
+  r_1[&quot;r_1 · collection&lt;br/&gt;“suite”&quot;]
+  r_2[&quot;r_2 · allowance&lt;br/&gt;“budget”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</div><details><summary>Graph as text</summary><pre>flowchart TB
+  r_1[&quot;r_1 · collection&lt;br/&gt;“suite”&quot;]
+  r_2[&quot;r_2 · allowance&lt;br/&gt;“budget”&quot;]
+  c_1([&quot;c_1 · meets&quot;])
+  c_1 --- r_1
+  c_1 --- r_2
+  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff
+  class c_1 apex</pre></details></div><h4>Roles</h4><table><thead><tr><th>id</th><th>name</th><th>shared</th><th>words</th><th>context</th></tr></thead><tbody><tr><td>r_1</td><td>collection</td><td></td><td>suite</td><td>A kind of collection.</td></tr><tr><td>r_2</td><td>allowance</td><td></td><td>budget</td><td>A kind of allowance.</td></tr></tbody></table><h4>Relations</h4><table><thead><tr><th>id</th><th>name</th><th>over</th><th>holds</th></tr></thead><tbody><tr><td>c_1</td><td>meets</td><td>r_1, r_2</td><td>The {r_1} meets the {r_2}.</td></tr></tbody></table></article></div></section><section class="card" id="draft"><h2>Draft</h2><h3 class="section-title">First things</h3><a class="leg-mark" href="#leg-alpha">1</a><div class="unit-text">Prose 1 of call 4.</div><a class="leg-mark" href="#leg-bravo">2</a><div class="unit-text">Prose 2 of call 3.</div><h3 class="section-title">Second things</h3><a class="leg-mark" href="#leg-charlie">3</a><div class="unit-text">Prose 3 of call 2.</div></section><section class="card" id="units"><h2>Units</h2><div class="unit" id="unit-coding--lesson-a-check-looks-only-where-it-is-told"><p class="line unit-address">coding::lesson/a-check-looks-only-where-it-is-told@1a2b</p><p class="line">Cited by 1 · alpha</p><p class="muted">The gateway serves this Unit at the hash cited.</p><div class="unit-text"># **A check looks only where it is told to look
+
+The rest of it.</div></div><div class="unit" id="unit-coding--decision-files-before-branch"><p class="line unit-address">coding::decision/files-before-branch@3c4d</p><p class="line">Cited by 1 · alpha</p><p class="muted">The gateway serves this Unit at the hash cited.</p><div class="unit-text">
+* Files first
+then the branch.</div></div><div class="unit" id="unit-coding--statute-a-budget-every-suite-is-given-at-entry"><p class="line unit-address">coding::statute/a-budget-every-suite-is-given-at-entry@5e6f</p><p class="line">Cited by 3 · charlie</p><p class="muted">Its text could not be read: the gateway serves no Unit at this address.</p></div></section><details class="page-nav"><summary title="Go to a part of the page">☰</summary><nav><a href="#top">Top of the page</a><a href="#readerpath">ReaderPath</a><a href="#shared-roles">Shared Roles</a><a href="#roletree">RoleTree</a><a href="#legs">Legs</a><a href="#draft">Draft</a><a href="#units">Units</a></nav></details><script>document.querySelector(".page-nav").addEventListener("click",(e)=>{if(e.target.closest("a"))e.currentTarget.open=false;});document.querySelectorAll("button.copy").forEach((b)=>b.addEventListener("click",()=>{const t=b.dataset.copy;const old=()=>{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();};(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(old).then(()=>{b.textContent="Copied";setTimeout(()=>{b.textContent="Copy Statements"},1500);});}));</script></body></html>

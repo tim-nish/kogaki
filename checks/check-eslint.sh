@@ -72,7 +72,7 @@ def case(label, ok):
 with tempfile.TemporaryDirectory() as tmp:
     tree = pathlib.Path(tmp)
     bench(tree)
-    rel = "src/brief/run-state.mjs"
+    rel = "src/yaml.mjs"
     target = tree / rel
     clean = target.read_text()
     target.write_text(clean + UNDECLARED)

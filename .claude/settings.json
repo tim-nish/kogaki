@@ -20,16 +20,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-executor-invocation.py\"",
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate-devto-publish.py\"",
             "timeout": 30
           }
@@ -88,7 +78,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'p=$(cat); printf %s \"$p\" | python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/write-gate-capture.py\"; printf %s \"$p\" | python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/advance-brief.py\"'",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/write-gate-capture.py\"",
             "timeout": 540
           }
         ]

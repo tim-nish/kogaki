@@ -151,7 +151,7 @@
       "THE BRIEF RECORD (kogaki#1328, owner decision 2026-10-10). `theses/<slug>/brief.yaml` is the Brief: one YAML",
       "record the owner reads and every command after adoption reads, written by the mint and filled at adoption",
       "from the Candidate the owner selected. It is not composed by the judge reading this file -- it is declared",
-      "here because most of it is copied from the Candidate record above, and src/compose.mjs reads this key set",
+      "here because most of it is copied from the Candidate record above, and the Brief's composer reads this key set",
       "to refuse a record carrying any other key. A key below marked `filled_at: adoption` is `null` until the",
       "Candidate is adopted; a Brief with a null key is a template, and /draft refuses it naming the key.",
       "The record carries no reader state (kogaki#1699). No line of the file is longer than 120 characters."
@@ -200,7 +200,7 @@
         "required": false,
         "filled_at": "mint",
         "caption": "How the settled Strands' claims relate: the parts each claim plays, the relations among them, the relations among those relations, and the one connection none of them states, which is the Thesis.",
-        "description": "The adopted RelationalStructure (kogaki#1768): `roles`, `relations` -- the relations among Roles and the higher-order relations in one list -- with the adopted apex appended, `attains_thesis` naming the apex, and `reach` and `unreached` derived from it (src/compose/structure.mjs, `withApex`). Written at mint, beside the Thesis it is the apex of; at adoption it leaves brief.yaml for structure.yaml beside it, which the owner may edit by hand (kogaki#1955). Every Leg of a Brief carrying it names in `relation` the higher-order relation it serves. A Brief composed elsewhere carries none, and owes no `carries`."
+        "description": "The adopted RelationalStructure (kogaki#1768): `roles`, `relations` -- the relations among Roles and the higher-order relations in one list -- with the adopted apex appended, `attains_thesis` naming the apex, and `reach` and `unreached` derived from it (the Brief's structure reader, `withApex`). Written at mint, beside the Thesis it is the apex of; at adoption it leaves brief.yaml for structure.yaml beside it, which the owner may edit by hand (kogaki#1955). Every Leg of a Brief carrying it names in `relation` the higher-order relation it serves. A Brief composed elsewhere carries none, and owes no `carries`."
       },
       "reader_path": {
         "required": true,
@@ -235,7 +235,7 @@
     }
   },
   "defined_terms_record": {
-    "note": "THE MINT'S ONE JUDGED RECORD (kogaki#1331): the `defined_terms_unit` row of src/brief-workflow.json asks for it, and src/compose.mjs `definedTermsRefusal` refuses an entry against the same two fields. The mint writes `defined_terms` into the Brief from it, and nothing else reads it.",
+    "note": "THE MINT'S ONE JUDGED RECORD (kogaki#1331): the `defined_terms_unit` row of src/brief-workflow.json asks for it, and the Brief's composer `definedTermsRefusal` refuses an entry against the same two fields. The mint writes `defined_terms` into the Brief from it, and nothing else reads it.",
     "version": "1",
     "fields": {
       "version": "the literal \"1\"",
@@ -243,7 +243,7 @@
     }
   },
   "renderings_record": {
-    "note": "THE DIFFERENTIATION STATE'S SECOND JUDGED RECORD (kogaki#1494, owner decision 2026-10-21): the `renderings_unit` row of src/brief-workflow.json asks for it before the Differentiation record, and src/compose.mjs `renderingsRefusal` refuses an entry against the same two fields. Every reader-path unit receives it, the Path Review's recoverability entry reads it, and adoption writes it into the Brief as `renderings`.",
+    "note": "THE DIFFERENTIATION STATE'S SECOND JUDGED RECORD (kogaki#1494, owner decision 2026-10-21): the `renderings_unit` row of src/brief-workflow.json asks for it before the Differentiation record, and the Brief's composer `renderingsRefusal` refuses an entry against the same two fields. Every reader-path unit receives it, the Path Review's recoverability entry reads it, and adoption writes it into the Brief as `renderings`.",
     "version": "1",
     "fields": {
       "version": "the literal \"1\"",

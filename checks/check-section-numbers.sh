@@ -6,8 +6,8 @@
 # rather than as a preference:
 #
 #   "Neither marker names a section number or a line range, because both
-#   renumber. This is measured rather than feared: the line range
-#   `src/cite-check.mjs` used to print to the owner had already drifted onto an
+#   renumber. This is measured rather than feared: the line range a program since
+#   removed (kogaki#2085) used to print to the owner had already drifted onto an
 #   unrelated bullet, and three of `src/runs.mjs`'s section numbers did not
 #   resolve to the content they were cited for."
 #
@@ -34,12 +34,12 @@
 #
 # THERE IS NO EXEMPTION LIST, and the absence is chosen rather than inherited —
 # an enumerated prohibition's load-bearing half is what happens to what it does
-# not name. Two `src/` sites hold this very pattern as REGEX SOURCE
-# (`src/assemble.mjs`'s leak-guard constant and `src/draft.mjs`'s self-test),
-# and neither matches, because in regex source the section sign is followed by
-# a backslash rather than a digit. A third, `src/assemble.mjs`'s comment naming
-# its own specimen, writes it escaped for exactly this reason and says so at the
-# site. So the convention that keeps the tree clean is textual and already
+# not name. Until kogaki#2085 two `src/` sites held this very pattern as REGEX
+# SOURCE, the Draft assembler's leak-guard constant and the Draft program's
+# self-test, and neither matched, because in regex source the section sign is
+# followed by a backslash rather than a digit; a third, the assembler's comment
+# naming its own specimen, wrote it escaped for exactly this reason. Both left
+# with those programs (kogaki#2085). So the convention that keeps the tree clean is textual and already
 # established, and this member adds no blessed-path list that a later site
 # could be quietly added to.
 #
@@ -65,9 +65,8 @@ python3 - "$@" <<'PYX'
 import re, subprocess, sys
 
 # The forbidden form: a section sign, optional whitespace, a digit. Written
-# from the same source `src/assemble.mjs` already runs in production for the
-# owner-facing half of this rule, so the two cannot drift into disagreeing
-# about what a section number is.
+# from the same source the Draft assembler ran in production for the
+# owner-facing half of this rule until kogaki#2085 removed it.
 SECTION_NUMBER = re.compile(r"§\s*\d")
 
 def hits(text):

@@ -33,7 +33,7 @@ export function setRunPersist(dir, rec) {
 // swallowed deliberately: the operator is being told why the act refused, and
 // a second failure reported in its place would replace a diagnosis with an
 // accident of the tracing.
-// EXPORTED AT kogaki#1108. `src/brief.mjs`'s own `fail` calls it, so a refusal
+// EXPORTED AT kogaki#1108. The Brief's program's own `fail` called it, so a refusal
 // raised inside a Brief state persists the transitions that act completed before
 // it — the property kogaki#808 established for this file, reaching the second
 // runtime through the one implementation rather than a copy of it.
@@ -291,13 +291,13 @@ const RUN_RECORD_FILE = "run-record.json";
 // `advanced_by` is COPIED from the harness's own payload, never composed here.
 // The kinds are a closed set: `hook` carries the three payload fields verbatim;
 // `start-act` carries no hook fields. A third kind is a decision, not an addition.
-// The self-declared kind is trustworthy only because `.claude/hooks/gate-executor-invocation.py`
-// denies the Bash route; the Removal Test fixture exercises that deny.
+// The self-declared kind was trustworthy because a hook denied the Bash route to the Brief's program; the hook left
+// with that program (kogaki#2085).
 const EXECUTOR_KINDS = ["hook", "start-act", "detached-job"];
 
 // The start act's attribution. It carries no hook fields, deliberately -- see
 // above.
-// EXPORTED FOR THE SECOND FLOW BINDING (kogaki#1108). `src/brief.mjs`'s own
+// EXPORTED FOR THE SECOND FLOW BINDING (kogaki#1108). The Brief's program's own
 // `start` case enters `runWorkflow` with this attribution, exactly as the
 // dispatcher below enters `cmdRun` with it — the attribution is a property of
 // WHICH ACT opened the run, not of which flow it opened, so a second flow that

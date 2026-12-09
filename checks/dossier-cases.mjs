@@ -1,4 +1,4 @@
-// The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076): the page `sheet.mjs show --plan` draws for a plan that has a
+// The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076, kogaki#2085): the page `dossier.mjs show --plan` draws for a plan that has a
 // ReaderPath, over a scratch plan this file writes of two Sections and three Legs, the first Leg's RS file citing two
 // Units, the second's none and the third's one whose text the fixture withholds, the first Leg written twice by a
 // stand-in program in the Writer's place. Run from the repository root; no model is called.
@@ -152,9 +152,33 @@ try {
   const writings = existsSync(alphaDir) ? readdirSync(alphaDir).filter((d) => /^\d+$/.test(d)) : [];
   ok(writings.length === 2, `the first Leg has two writings: ${writings.join(", ")}`);
 
-  const show = node(["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"]);
+  const show = node(["src/dossier.mjs", "show", "--plan", "1"]);
   const page = show.status === 0 ? readFileSync(new URL(show.stdout.trim()), "utf8") : "";
   ok(show.status === 0 && page.length > 0, `show --plan 1 draws the page: ${show.stderr}`);
+
+  // 0. THE PAGE IS THE PAGE THE OLD PROGRAM DREW (kogaki#2085): checks/fixtures/dossier/page.html is the page
+  // the Dossier's program `show --plan 1` wrote for this scratch plan before kogaki#2085 moved it to src/dossier.mjs.
+  ok(
+    page === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
+    "the page show --plan 1 writes is not, byte for byte, checks/fixtures/dossier/page.html",
+  );
+  const pagePath = new URL(show.stdout.trim());
+  for (const args of [
+    ["show", "--brief", join(r, "theses", "x", "brief.yaml")],
+    ["brief", "--brief", join(r, "theses", "x", "brief.yaml"), "--out", join(base, "out")],
+  ]) {
+    const refused = node(["src/dossier.mjs", ...args]);
+    ok(
+      refused.status === 2 && refused.stderr.includes("show --plan") && !existsSync(join(base, "out")),
+      `dossier.mjs ${args[0]} --brief is not refused with a message giving show --plan: ${refused.status} ${refused.stderr}`,
+    );
+  }
+  rmSync(pagePath);
+  const redraw = node(["src/document-plan.mjs", "roles", "--plan", "1"]);
+  ok(
+    redraw.status === 0 && readFileSync(pagePath, "utf8") === page,
+    `a plan command over the scratch plan does not draw its dossier.html again: ${redraw.status} ${redraw.stdout}${redraw.stderr}`,
+  );
 
   // 1. A node of the ReaderPath graph leads to its Leg's card.
   const graph = unesc(between(page, "<summary>Graph as text</summary><pre>", "</pre>"));
@@ -350,7 +374,7 @@ try {
   const rest = readChosen(folder);
   delete rest.bravo;
   writeFileSync(state, stateText(rest));
-  const show2 = node(["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"]);
+  const show2 = node(["src/dossier.mjs", "show", "--plan", "1"]);
   const page2 = show2.status === 0 ? readFileSync(new URL(show2.stdout.trim()), "utf8") : "";
   const draft2 = draftOf(page2);
   ok(

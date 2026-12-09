@@ -127,8 +127,7 @@ function parseArgs(argv) {
   return args;
 }
 
-// AN ABSENT REPLY IS THE EMPTY STRING, NEVER A BLOCKED READ — the same
-// discipline `src/review-draft.mjs` states at its own `readReply`: a terminal
+// AN ABSENT REPLY IS THE EMPTY STRING, NEVER A BLOCKED READ: a terminal
 // leaves fd 0 open, so a two-phase act typed by hand must not wait forever on
 // a reply nobody is piping.
 function readReply() {
@@ -142,8 +141,7 @@ function readReply() {
 }
 
 // ---------------------------------------------------------------------------
-// Frontmatter — read as a line scan, never as general YAML, for the reason
-// `src/review-draft.mjs`'s `readDraft` states: the writer here controls the
+// Frontmatter — read as a line scan, never as general YAML: the writer here controls the
 // grammar, and a general parser would be a second grammar that can disagree
 // with it about what was written.
 

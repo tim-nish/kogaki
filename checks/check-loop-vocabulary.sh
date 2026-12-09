@@ -6,7 +6,7 @@
 # and text, the uses that are not the loop's: the ordinary English verb and noun, the names a run written before
 # kogaki#1760 carries (read, never written), and the word a validator refuses in a model's prose.
 #   (a) the tree passes;
-#   (b) a line declaring the word as an identifier, added to src/workflow/detached-job.mjs, fails naming the file and line;
+#   (b) a line declaring the word as an identifier, added to src/workflow/judge.mjs, fails naming the file and line;
 #   (c) the retired module name written into specs/spec-draft-pipeline/SPEC.md fails naming the file and line.
 set -u
 cd "$(dirname "$0")/.."
@@ -27,10 +27,7 @@ const TERRAIN_PARAGRAPHS = ["**A refused response is RE-ASKED", "**The judgment 
 // [file, text]: a line of `file` holding `text` is read with `text` removed.
 const ALLOWED = [
   // The ordinary English verb and noun.
-  ["src/render-figure.mjs", "deliberately not attempted here"],
-  ["src/lint-ja.mjs", "nothing here attempts a general YAML grammar"],
   ["src/deps-registry.json", "BEFORE the regex attempt"],
-  ["src/workflow/gate.mjs", "one per attempt,"],
   // Quoted historical notes.
   ["src/leg-schema.json", "a refusal that had already spent an attempt"],
   ["src/leg-schema.json", "its three attempts. Two runs on 2026-09-18"],
@@ -75,7 +72,7 @@ for (const p of TERRAIN_PARAGRAPHS) {
 // (b), (c) the same scan over a copy carrying one added line each
 const tmp = mkdtempSync(join(tmpdir(), "loop-vocabulary-"));
 const copy = (f, add) => { mkdirSync(join(tmp, dirname(f)), { recursive: true }); writeFileSync(join(tmp, f), readFileSync(f, "utf8") + add); };
-const ENGINE = "src/workflow/detached-job.mjs";
+const ENGINE = "src/workflow/judge.mjs";
 const SPEC = "specs/spec-draft-pipeline/SPEC.md";
 copy(ENGINE, `const ${["at", "tempts"].join("")} = 1;\n`);
 copy(SPEC, `${["at", "tempt"].join("")}-record\n`);

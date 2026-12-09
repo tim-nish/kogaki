@@ -1,9 +1,9 @@
 // rs/model-call — the model command `node src/rs.mjs create` hands the engine's `read` (kogaki#1991): the prompt on
-// stdin, one call through `callOutput` of src/analogy.mjs, the answer's text on stdout. It runs only the binary named in
+// stdin, one call through `callOutput` of src/rs/model-output.mjs, the answer's text on stdout. It runs only the binary named in
 // `KOGAKI_RS_JUDGE`, which `create` resolved, and keeps each call as `call-<n>/` under `KOGAKI_RS_CALLS`.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { answerText, callOutput } from "../analogy.mjs";
+import { answerText, callOutput } from "./model-output.mjs";
 
 function died(line, d = null) {
   if (d) writeFileSync(join(d, "died.txt"), `${line}\n`);

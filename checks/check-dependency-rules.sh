@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# No src/ import crosses a lane boundary, reaches a playground or closes a
-# cycle beyond the known-violations baseline, and the baseline names no edge
-# that is gone (kogaki#1746). The rule is `.dependency-cruiser.cjs`; this
+# No src/ import closes a cycle beyond the known-violations baseline, and the
+# baseline names no edge that is gone (kogaki#1746; the lane rules left at
+# kogaki#2085). The rule is `.dependency-cruiser.cjs`; this
 # member runs it. The contract and the mutation evidence are this member's
 # admission record in checks/registry.json.
 #
@@ -85,7 +85,7 @@ if not DEPCRUISE.exists():
 
 baseline = json.loads((ROOT / BASELINE).read_text())
 violations = cruise(ROOT)
-CROSSING = 'import {} from "../draft/workspace.mjs";\n'
+CYCLE = 'import {} from "../dossier.mjs";\n'
 failed = []
 
 
@@ -98,27 +98,27 @@ def case(label, ok):
 with tempfile.TemporaryDirectory() as tmp:
     tree = pathlib.Path(tmp)
     bench(tree)
-    target = tree / "src/brief/run-state.mjs"
-    target.write_text(CROSSING + target.read_text())
+    target = tree / "src/dossier/style.mjs"
+    target.write_text(CYCLE + target.read_text())
 
-    got = judge(cruise(tree), baseline)
-    case("(c1) a new import from src/brief/ into src/draft/ fails naming the edge",
-         any("src/brief/run-state.mjs → src/draft/workspace.mjs" in m
-             for m in got))
+    found = cruise(tree)
+    got = judge(found, baseline)
+    case("(c1) a new import closing a cycle between src/dossier.mjs and src/dossier/style.mjs fails naming the edge",
+         any("src/dossier/style.mjs" in m and "src/dossier.mjs" in m for m in got))
 
-    row = baseline[0]
-    got = judge(violations, baseline[1:])
+    row = found[0] if found else {"rule": {"name": "none"}, "from": "", "to": ""}
+    got = judge(found, found[1:])
     case("(c2) a baseline row removed for an edge that still exists fails naming it",
-         ("new edge " + show(edge(row))) in got)
+         bool(found) and ("new edge " + show(edge(row))) in got)
 
-    ghost = dict(row, **{"from": "src/brief/no-such-file.mjs"})
+    ghost = {"rule": {"name": "no-circular"}, "from": "src/no-such-file.mjs", "to": "src/yaml.mjs"}
     got = judge(violations, baseline + [ghost])
     case("(c3) a baseline row naming no current edge fails naming it",
          got == ["baseline row names no current edge " + show(edge(ghost))])
 
-    ran = hook(tree, "src/brief/run-state.mjs", True)
+    ran = hook(tree, "src/dossier/style.mjs", True)
     case("(c4) the edit hook returns the new edge for an edited src/ file",
-         ran.returncode == 2 and "src/draft/workspace.mjs" in ran.stderr)
+         ran.returncode == 2 and "src/dossier.mjs" in ran.stderr)
 
     ran = hook(tree, "README.md", False)
     case("(c5) the edit hook runs nothing for a path outside src/**/*.mjs",

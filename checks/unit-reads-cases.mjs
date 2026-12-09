@@ -1,9 +1,9 @@
 // The cases of checks/check-unit-reads.sh (kogaki#2013), each stated in that member's `contract` in checks/registry.json:
 // (a) a whole read printed by the kit's consult-query is one entry per address at its hash; (b) link lines, the journey
 // line and the Batch block after a Unit's text are not text; (c) a Lesson's Journey is the address on its journey line;
-// (d) the served line of a Lesson and of a Decision; (e) the Brief's Strand set from the reads; (f) the citation check
-// over the reads; (g) a Journey's facts for the Packet; (h) the three programs read through the named command. Pure
-// calls over recorded output in the form a whole read takes after gukan#809, with no gateway call.
+// (d) the served line of a Lesson and of a Decision; (h) the address reader reads through the named command. Cases (e),
+// (f) and (g) left with the programs they read (kogaki#2085). Pure calls over recorded output in the form a whole read
+// takes after gukan#809, with no gateway call.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -20,9 +20,6 @@ const ok = (cond, msg) => {
 };
 const imp = (p) => import(pathToFileURL(join(repo, p)).href);
 const U = await imp("src/unit-address.mjs");
-const { strandsFromReads } = await imp("src/workflow/strands.mjs");
-const { citedAddress, judgeCites, servedByAddress } = await imp("src/cite-check.mjs");
-const { journeyTextFromSurvey, journeysServed } = await imp("src/draft/journeys.mjs");
 
 // What `consult-query --kind <kind> --full <address>... --include-superseded-and-retired` prints, one read per Kind.
 const LESSONS = [
@@ -124,75 +121,8 @@ ok(
   `(d) a Decision's served line is not the paragraph under its cite without its links: ${JSON.stringify(decisionLine)}`,
 );
 
-// (e) the Brief's Strand set.
-const set = strandsFromReads(["coding::lesson/a-check-result", "no-journey"], units);
-ok(
-  isDeepStrictEqual(
-    (set.strands || []).map((s) => s.cite),
-    ["coding::lesson/a-check-result@aa11aa11", "coding::lesson/no-journey@bb22bb22"],
-  ),
-  `(e) a Lesson address and a bare local name do not resolve to two Strands at their hashes: ${JSON.stringify(set)}`,
-);
-ok(
-  isDeepStrictEqual(set.strands?.[0]?.journey, {
-    slug: "2026-09-09-the-red-suite",
-    cite: "coding::journey/2026-09-09-the-red-suite@cc33cc33",
-  }) && set.strands?.[1]?.journey === null,
-  `(e) a Strand does not carry its Journey at the Journey's hash: ${JSON.stringify(set.strands)}`,
-);
-const other = strandsFromReads(["coding::decision/articles-d1"], units);
-ok(
-  String(other.error).startsWith("coding::decision/articles-d1 (kind decision): not a Lesson address."),
-  `(e) an address of another Kind is not refused as not a Lesson address: ${other.error}`,
-);
-const absent = strandsFromReads(["coding::lesson/not-served"], units);
-ok(
-  String(absent.error).startsWith("coding::lesson/not-served: the Package serves no such address;"),
-  `(e) an address no read answered is not refused naming it: ${absent.error}`,
-);
-
-// (f) the citation check over the reads.
-ok(
-  citedAddress("gloss/ELEMENTS.jsonl slug=a-check-result kind=lesson @aa11aa11") === "coding::lesson/a-check-result" &&
-    citedAddress("other::journey/x@cc33cc33") === "other::journey/x",
-  "(f) a cite is not read at its address, the identity form at the coding Package",
-);
-const verdicts = judgeCites(
-  [
-    { strand: "L1", cite: "coding::lesson/a-check-result@aa11aa11" },
-    { strand: "L2", cite: "coding::lesson/no-journey@ffffffff" },
-    { strand: "L3", cite: "coding::lesson/not-served@aa11aa11" },
-    { strand: "L4", cite: "gloss/ELEMENTS.jsonl slug=a-check-result kind=lesson @aa11aa11" },
-  ],
-  servedByAddress(units),
-);
-ok(
-  verdicts[0].verdict === "verified",
-  `(f) an address cite at the served hash is not verified: ${verdicts[0].verdict}`,
-);
-ok(
-  verdicts[1].verdict === "verified-at-current-pin",
-  `(f) an address cite at another hash is not verified at the current content: ${verdicts[1].verdict}`,
-);
-ok(
-  verdicts[2].verdict === "resolves-nowhere" && verdicts[2].detail.includes("coding::lesson/not-served"),
-  `(f) a cite no read answered does not resolve nowhere naming its address: ${verdicts[2].detail}`,
-);
-ok(
-  verdicts[3].verdict === "verified-at-current-pin" && verdicts[3].detail.includes("serves no pin"),
-  `(f) an identity cite is not verified at the current content naming that no pin is served: ${verdicts[3].detail}`,
-);
-
-// (g) a Journey's facts for the Packet.
-const journeyText = journeyTextFromSurvey("coding::journey/2026-09-09-the-red-suite@cc33cc33", journeysServed(units));
-ok(
-  journeyText.text ===
-    "On 9 September two reviews reported the runner failing.\nThe runner passed three times outside review.",
-  `(g) a Journey's text for the Packet is not its facts alone: ${JSON.stringify(journeyText)}`,
-);
-
-// (h) the three programs and the address reader read through the named command.
-const SOURCES = ["src/workflow/strands.mjs", "src/cite-check.mjs", "src/draft/journeys.mjs", "src/unit-address.mjs"];
+// (h) the address reader reads through the named command.
+const SOURCES = ["src/unit-address.mjs"];
 for (const p of SOURCES) {
   const text = readFileSync(join(repo, p), "utf8");
   ok(

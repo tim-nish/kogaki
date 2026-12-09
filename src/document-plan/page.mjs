@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { relFromRepo } from "../workflow/run-record.mjs";
 import { DOCUMENT_PLAN_FILE, PAGE_FILE } from "./place.mjs";
 
-const PAGE_PROGRAM = fileURLToPath(new URL("../brief-plan-playground/sheet.mjs", import.meta.url));
+const PAGE_PROGRAM = fileURLToPath(new URL("../dossier.mjs", import.meta.url));
 
 // THE LINE AN ACT OVER THE PLAN AT `planPath` ENDS WITH: the page's path once it is drawn, or one line saying why no
 // page was drawn. A folder with no plan file has no page.
