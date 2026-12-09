@@ -60,6 +60,23 @@ export async function readArticle(key, id) {
   }
 }
 
+// THE READS OF A READING (kogaki#2088): every article of this key's own list, and the comments of one article.
+export async function ownArticles(key) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const list = await call(key, "GET", `/articles/me/all?page=${page}&per_page=1000`);
+    if (!Array.isArray(list)) refuse("GET /articles/me/all answered with no list");
+    all.push(...list);
+    if (list.length < 1000) return all;
+  }
+}
+
+export async function articleComments(key, id) {
+  const list = await call(key, "GET", `/comments?a_id=${encodeURIComponent(id)}`);
+  if (!Array.isArray(list)) refuse(`GET /comments?a_id=${id} answered with no list`);
+  return list;
+}
+
 // The Article as Dev.to receives it: its frontmatter fields and the text below them.
 export function articleFields(text, path) {
   const end = text.startsWith("---\n") ? text.indexOf("\n---\n\n", 3) : -1;
@@ -107,6 +124,8 @@ const RECORD_KEYS = {
   public_at: "made public at",
 };
 export const isDevtoRecordLine = (line) => line.startsWith("- **Dev.to ");
+// A reading line (kogaki#2088) is written by `publish` of another plan, and `writeRecord` keeps it.
+export const isReadingLine = (line) => line.startsWith("- **Dev.to reading ");
 
 export function readRecord(recordBody) {
   const rec = {};
@@ -118,7 +137,7 @@ export function readRecord(recordBody) {
 }
 
 export function writeRecord(recordBody, rec) {
-  const kept = (recordBody || "").split("\n").filter((l) => !isDevtoRecordLine(l));
+  const kept = (recordBody || "").split("\n").filter((l) => !isDevtoRecordLine(l) || isReadingLine(l));
   while (kept.length && kept[kept.length - 1] === "") kept.pop();
   const lines = Object.entries(RECORD_KEYS)
     .filter(([k]) => rec[k] !== undefined)

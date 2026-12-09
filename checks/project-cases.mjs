@@ -73,7 +73,15 @@ function devtoStores(body) {
     .join("\n");
 }
 const KEY = "scratch-key-0f3c9a";
-const api = { articles: new Map(), requests: [], nextId: 100, mangleBody: false, pages: new Set() };
+const api = {
+  articles: new Map(),
+  requests: [],
+  nextId: 100,
+  mangleBody: false,
+  pages: new Set(),
+  comments: new Map(),
+  refuseComments: false,
+};
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -94,6 +102,11 @@ const server = createServer((req, res) => {
         200,
         list.map((a) => ({ ...a, body_markdown: api.mangleBody ? a.body_markdown + "!" : a.body_markdown })),
       );
+    }
+    // THE COMMENTS of an article (kogaki#2088), replies nested under `children` as Dev.to answers them.
+    if (req.method === "GET" && url.pathname === "/api/comments") {
+      if (api.refuseComments) return send(500, { error: "comments refused" });
+      return send(200, api.comments.get(url.searchParams.get("a_id")) ?? []);
     }
     const a = raw ? JSON.parse(raw).article : {};
     if (typeof a.body_markdown === "string") a.body_markdown = devtoStores(a.body_markdown);
@@ -779,6 +792,128 @@ async function ownCommitCases(c, { SITE, act, runPlan, withCanon, published, rem
   sh(c.articles, "merge", "--quiet", "--ff-only", "origin/main");
 }
 
+// THE READING (kogaki#2088): `publish` of one plan reports on the other plans public on Dev.to, under a scratch plans
+// root of its own.
+async function readingCases() {
+  const root = join(base, "reading-plans");
+  const env = { KOGAKI_PLANS_DIR: root };
+  const make = (name) => {
+    const dir = join(root, name);
+    mkdirSync(join(dir, "draft"), { recursive: true });
+    writeFileSync(join(dir, "document-plan.yaml"), "title: A plan\n");
+    writeFileSync(join(dir, "draft", "draft.md"), DRAFT);
+    writeFileSync(join(dir, "projection.md"), FIELDS);
+    return dir;
+  };
+  const act = (name, n) => projectAsync([name, "--plan", String(n), "--profile", "dev.to"], env);
+  const runPlan = (n) =>
+    spawnSync("node", ["src/project.mjs", "run", "--plan", String(n), "--profile", "dev.to"], {
+      encoding: "utf8",
+      env: { ...process.env, KOGAKI_PLANS_DIR: root },
+    });
+  const today = new Date().toISOString().slice(0, 10);
+  const readings = (dir) =>
+    recordOf(dir)
+      .split("\n")
+      .filter((l) => l.startsWith("- **Dev.to reading "));
+
+  const first = make("001_already");
+  const second = make("002_next");
+  runPlan(1);
+  runPlan(2);
+  await act("upload", 1);
+  const alone = await act("publish", 1);
+  ok(
+    alone.status === 0 && alone.stdout.includes("status: no other plan is public on Dev.to"),
+    `with one plan only, publish prints that no other plan is public on Dev.to (got ${alone.status}: ${alone.stderr.trim()})`,
+  );
+
+  const id = readRecordId(first);
+  Object.assign(api.articles.get(id), {
+    page_views_count: 321,
+    public_reactions_count: 987654,
+    positive_reactions_count: 876543,
+  });
+  api.comments.set(id, [
+    {
+      created_at: "2026-12-08T10:00:00Z",
+      user: { name: "Ada Reader" },
+      body_html: "<p>Clear &amp; useful.</p>",
+      positive_reactions_count: 876543,
+      children: [
+        {
+          created_at: "2026-12-09T11:00:00Z",
+          user: { name: "Bo Writer" },
+          body_html: "<p>Agreed &amp; thanks.</p>",
+          positive_reactions_count: 987654,
+          children: [],
+        },
+      ],
+    },
+  ]);
+  await act("upload", 2);
+  const pub = await act("publish", 2);
+  const out = pub.stdout + pub.stderr;
+  ok(
+    pub.status === 0 &&
+      out.includes("001_already") &&
+      out.includes("views: 321") &&
+      out.includes("comments: 2") &&
+      out.includes("Ada Reader") &&
+      out.includes("Bo Writer"),
+    `publish of the second plan prints the first plan's folder, views 321, comments 2 and both writers (got ${pub.status}: ${out.trim()})`,
+  );
+  ok(
+    out.includes("\n  Clear & useful.\n") && out.includes("\n    Agreed & thanks.\n") && !out.includes("<p>"),
+    "both texts are printed with no tag and with `&`, the reply indented under the comment",
+  );
+  ok(!out.includes("987654") && !out.includes("876543"), "the output holds no count of reactions");
+  ok(
+    !files(base).some((f) => {
+      const text = readFileSync(f, "latin1");
+      return text.includes("987654") || text.includes("876543");
+    }),
+    "no file under the scratch root holds a count of reactions",
+  );
+  const lines = readings(first);
+  ok(
+    lines.length === 1 && lines[0].includes(today) && lines[0].includes("`321`") && lines[0].includes("`2`"),
+    `the first plan's record holds one Dev.to reading line with today's day, 321 and 2 (got ${JSON.stringify(lines)})`,
+  );
+  ok(readings(second).length === 0, "the second plan's record holds no Dev.to reading line");
+  runPlan(1);
+  ok(readings(first).length === 1, "run on the first plan keeps the Dev.to reading line");
+
+  const twice = await act("publish", 2);
+  ok(
+    twice.status === 0 && readings(first).length === 1,
+    `publish typed again for the second plan the same day leaves one Dev.to reading line (got ${twice.status}: ${twice.stderr.trim()})`,
+  );
+
+  delete api.articles.get(id).page_views_count;
+  const noViews = await act("publish", 2);
+  ok(
+    noViews.stdout.includes("views: not given by Dev.to") && readings(first)[0]?.includes("not given"),
+    `with no page_views_count the line reads views: not given by Dev.to and the record holds not given (got ${noViews.stdout.trim()})`,
+  );
+
+  const third = make("003_third");
+  runPlan(3);
+  await act("upload", 3);
+  api.refuseComments = true;
+  const refused = await act("publish", 3);
+  api.refuseComments = false;
+  ok(
+    refused.status === 0 &&
+      /001_already\nstatus: not read \(.*500.*\)/.test(refused.stdout) &&
+      recordOf(third).includes("- **Dev.to made public at.**"),
+    `with the comments read refused, publish prints status: not read with the reason, the plan is public and exit is 0 (got ${refused.status}: ${refused.stdout.trim()} ${refused.stderr.trim()})`,
+  );
+}
+
+// The Dev.to article id a plan's record holds.
+const readRecordId = (dir) => (recordOf(dir).match(/^- \*\*Dev\.to article id\.\*\* `([^`]*)`$/m) || [])[1];
+
 const files = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
     d.isDirectory() ? files(join(dir, d.name)) : [join(dir, d.name)],
@@ -930,6 +1065,7 @@ try {
     "with no settings file, upload and publish write to no checkout",
   );
   await websiteCases(checkouts);
+  await readingCases();
 } finally {
   server.close();
   rmSync(base, { recursive: true, force: true });
