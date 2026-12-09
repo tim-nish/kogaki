@@ -29,6 +29,19 @@ import { draftDir } from "./reader-path/writings.mjs";
 import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
 import { readingReport } from "./project/reading.mjs";
 import { SiteRefusal, isSiteRecordLine, readSettings, slugOf, toWebsite } from "./project/site.mjs";
+import { structureDifference } from "./project/structure.mjs";
+import {
+  ZENN_ARTICLE,
+  ZENN_DRAFT,
+  ZENN_FIELD_FILE,
+  ZENN_FIELDS,
+  ZennRefusal,
+  isZennRecordLine,
+  recordValue,
+  zennArticle,
+  zennFields,
+  zennPublish,
+} from "./project/zenn.mjs";
 
 function fail(msg) {
   process.stderr.write(`project: ${msg}\n`);
@@ -281,13 +294,17 @@ function readPlanDraft(given) {
     fail(`no Draft at ${path} — \`node src/reader-path.mjs write --plan ${given}\` writes it`);
   }
   const body = readFileSync(path, "utf8");
+  refuseRelativeImage(body, path);
+  return { path, dir, slug: basename(dir), body, body_sha: sha256(body), plan: named.path };
+}
+
+function refuseRelativeImage(body, path) {
   const link = body.match(/!\[[^\]]*\]\((?![a-z][a-z0-9+.-]*:)[^)]*\)/i);
   if (link) {
     fail(
       `${path} holds the image link ${link[0]}, which opens with no scheme — a plan's folder is published at no address`,
     );
   }
-  return { path, dir, slug: basename(dir), body, body_sha: sha256(body), plan: named.path };
 }
 
 // THE DRAFT AN ACT IS GIVEN: `--plan <number>` or `--draft <file>`, exactly one.
@@ -407,6 +424,9 @@ const PROFILES = {
     frontmatterOrder: ["title", "description", "tags", "cover_image", "series", "canonical_url", "published"],
     converters: [imageAbsoluteUrlConverter, fencePlaintextConverter],
   },
+  // THE PROFILE `zenn` (kogaki#2089): the Japanese Draft, no converter; its acts are `zennRun`, `zennVerify` and
+  // `zennPublishAct`.
+  zenn: { id: "zenn" },
 };
 
 // `--workspace` REDIRECTS THE LANE'S RUN, exactly the split `draft.mjs`'s
@@ -543,6 +563,7 @@ function reverseArticleBody(profile, articleRaw, path, ctx) {
 function cmdRun(args) {
   const usage = "usage: project.mjs run --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
+  if (profile.id === "zenn") return zennRun(args);
   const draft = readSource(args, usage);
 
   const fieldPath = join(draft.dir, "projection.md");
@@ -640,6 +661,7 @@ function cmdRun(args) {
 function cmdVerify(args) {
   const usage = "usage: project.mjs verify --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
+  if (profile.id === "zenn") return zennVerify(args);
   const draft = readSource(args, usage);
   const given = draft.plan ? `--plan ${args.plan}` : `--draft ${args.draft}`;
 
@@ -676,6 +698,7 @@ function cmdPropose(args) {
   const usage =
     "usage: <reply JSON on stdin> | project.mjs propose --plan <number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
+  if (profile.id !== "dev.to") fail(`propose is declared for the profile dev.to only\n${usage}`);
   const draft = readSource(args, usage);
   const fieldPath = join(draft.dir, "projection.md");
 
@@ -732,6 +755,7 @@ async function cmdDevto(args, act) {
   const usage = `usage: project.mjs ${act} --plan <number> --profile dev.to`;
   if (args.draft !== undefined) fail(`${act} takes --plan only\n${usage}`);
   const profile = profileFor(args);
+  if (act === "publish" && profile.id === "zenn") return zennPublishAct(args);
   if (profile.id !== "dev.to") fail(`${act} is declared for the profile dev.to only\n${usage}`);
   const draft = readPlanDraft(argString(args, "plan", usage));
   const outPath = articlePath(draft.dir, profile);
@@ -782,6 +806,95 @@ async function cmdDevto(args, act) {
   if (act === "publish") await readingReport(draft.dir, (text) => process.stdout.write(text));
 }
 
+// ---------------------------------------------------------------------------
+// THE PROFILE `zenn` (kogaki#2089). Its source is the plan's Japanese Draft, whose structure is matched against the
+// English Draft; the Article is the front matter and the Japanese Draft byte for byte.
+function zennSource(args, act) {
+  const usage = `usage: project.mjs ${act} --plan <number> --profile zenn`;
+  if (args.draft !== undefined) fail(`${act} with the profile zenn takes --plan only\n${usage}`);
+  const en = readPlanDraft(argString(args, "plan", usage));
+  const jaPath = join(dirname(en.path), ZENN_DRAFT);
+  if (!existsSync(jaPath)) fail(`no Japanese Draft at ${jaPath}; the maintainer or a Session writes it`);
+  const ja = readFileSync(jaPath, "utf8");
+  const fieldPath = join(en.dir, ZENN_FIELD_FILE);
+  if (!existsSync(fieldPath)) fail(`no field file at ${fieldPath}; it holds ${ZENN_FIELDS.join(", ")}`);
+  const prior = readFieldFile(fieldPath);
+  return { en, ja, jaPath, fieldPath, prior, outPath: join(en.dir, ZENN_ARTICLE) };
+}
+
+function zennRun(args) {
+  const src = zennSource(args, "run");
+  let fields;
+  try {
+    fields = zennFields(src.prior.fields, src.fieldPath);
+  } catch (e) {
+    if (e instanceof ZennRefusal) fail(`${e.message}; nothing was written`);
+    throw e;
+  }
+  const diff = structureDifference(src.en.body, src.ja);
+  if (diff) fail(`${src.jaPath} does not match the structure of ${src.en.path}: ${diff}; nothing was written`);
+  refuseRelativeImage(src.ja, src.jaPath);
+  const text = zennArticle(fields, src.ja);
+  writeFileSync(src.outPath, text);
+  const verifyOk = bodyBelowFrontmatter(text, src.outPath) === src.ja;
+  const priorEn = recordValue(src.prior.recordBody, "English Draft sha");
+  const record = [
+    "## Record",
+    "",
+    "Rewritten by `project.mjs run --profile zenn` on every run — machine state, not owner prose.",
+    "",
+    `- **Japanese Draft sha.** \`${sha256(src.ja)}\``,
+    `- **English Draft sha.** \`${src.en.body_sha}\``,
+    "- **Profile.** `zenn`",
+    `- **Verify.** ${verifyOk ? "the Article's body equals the Japanese Draft byte for byte" : "the Article's body DIFFERS from the Japanese Draft"}`,
+    ...src.prior.recordBody.split("\n").filter(isZennRecordLine),
+  ];
+  writeFieldFile(src.fieldPath, fields, ZENN_FIELDS, record.join("\n"));
+  if (!verifyOk) fail(`the Article at ${src.outPath} does not hold the Japanese Draft byte for byte`);
+  process.stdout.write(
+    `Article: ${src.outPath}\n  profile     zenn\n  verify      ok — its body equals ${src.jaPath} byte for byte\n` +
+      (priorEn !== null && priorEn !== src.en.body_sha
+        ? "note: draft/draft.md changed since the last run of this profile\n"
+        : ""),
+  );
+}
+
+// The Article's text, where the text below its front matter equals the Japanese Draft byte for byte.
+function zennVerified(src, given) {
+  if (!existsSync(src.outPath)) fail(`no Article at ${src.outPath} — run \`run ${given} --profile zenn\` first`);
+  const raw = readFileSync(src.outPath, "utf8");
+  if (bodyBelowFrontmatter(raw, src.outPath) !== src.ja) {
+    fail(`the text below the front matter of ${src.outPath} does not equal ${src.jaPath} byte for byte`);
+  }
+  return raw;
+}
+
+function zennVerify(args) {
+  const src = zennSource(args, "verify");
+  zennVerified(src, `--plan ${args.plan}`);
+  process.stdout.write(`ok: the text below the front matter of ${src.outPath} equals ${src.jaPath} byte for byte\n`);
+}
+
+// The act with the profile zenn, typed by the maintainer: verify, then the articles checkout, then Zenn's page.
+async function zennPublishAct(args) {
+  const src = zennSource(args, "publish");
+  const raw = zennVerified(src, `--plan ${args.plan}`);
+  try {
+    const fields = zennFields(src.prior.fields, src.fieldPath);
+    const out = await zennPublish({
+      name: src.en.slug,
+      slug: fields.slug,
+      files: { draft: src.ja, article: raw, fieldFile: readFileSync(src.fieldPath, "utf8") },
+      recordBody: src.prior.recordBody,
+    });
+    writeFieldFile(src.fieldPath, src.prior.fields, ZENN_FIELDS, out.recordBody);
+    process.stdout.write(`publish: the article on Zenn is ${out.url}${out.made ? "" : " (no commit made)"}\n`);
+  } catch (e) {
+    if (e instanceof ZennRefusal || e instanceof SiteRefusal) fail(`publish: ${e.message}`);
+    throw e;
+  }
+}
+
 // The commit the Kogaki checkout stands at, for the website file's `generated_by`.
 function kogakiHead() {
   const r = spawnSync("git", ["-C", REPO, "rev-parse", "HEAD"], { encoding: "utf8" });
@@ -808,7 +921,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     default:
       fail(
         "usage: project.mjs run|verify|propose --plan <number> | --draft <draft.reviewed.md> --profile <name>\n" +
-          "       project.mjs upload|publish --plan <number> --profile dev.to",
+          "       project.mjs upload|publish --plan <number> --profile dev.to\n" +
+          "       project.mjs run|verify|publish --plan <number> --profile zenn",
       );
   }
 }

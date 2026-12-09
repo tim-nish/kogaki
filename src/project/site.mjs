@@ -7,16 +7,18 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 export const DEFAULT_SETTINGS_FILE = join(homedir(), ".config", "kogaki", "publish.json");
-const settingsPath = () => process.env.KOGAKI_PUBLISH_SETTINGS || DEFAULT_SETTINGS_FILE;
+export const settingsPath = () => process.env.KOGAKI_PUBLISH_SETTINGS || DEFAULT_SETTINGS_FILE;
 const KEYS = ["site_base", "website_checkout", "articles_checkout", "source_name"];
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export class SiteRefusal extends Error {}
+const WEBSITE_LATE =
+  "The website file is pushed and the Dev.to article is still a draft; typing the line again goes on from there";
 const refuse = (msg) => {
   throw new SiteRefusal(msg);
 };
 
-function git(dir, argv) {
+export function git(dir, argv) {
   const r = spawnSync("git", ["-C", dir, ...argv], { encoding: "utf8" });
   return { ok: r.status === 0, out: (r.stdout || "").trim(), err: ((r.stderr || "") + (r.stdout || "")).trim() };
 }
@@ -57,7 +59,7 @@ export function slugOf(settings, canonicalUrl) {
 
 // STEP 1: a checkout with no uncommitted or untracked change, not behind its remote branch, and ahead of it only by
 // commits `own` shows are `publish`'s, which `pushOwn` pushes once both checkouts pass (kogaki#2084).
-function checkCheckout(dir, key, own) {
+export function checkCheckout(dir, key, own) {
   const status = git(dir, ["status", "--porcelain"]);
   if (!status.ok) refuse(`the ${key} ${dir}: git status failed (${status.err})`);
   if (status.out !== "") refuse(`the ${key} ${dir} holds uncommitted or untracked changes:\n${status.out}`);
@@ -86,7 +88,7 @@ function checkCheckout(dir, key, own) {
 }
 
 // The commits `checkCheckout` showed are `publish`'s, named on one line and pushed.
-function pushOwn({ dir, key, shas }) {
+export function pushOwn({ dir, key, shas }) {
   if (shas.length === 0) return;
   const short = shas.map((sha) => sha.slice(0, 7)).join(", ");
   process.stdout.write(`publish: the ${key} ${dir} pushes its unpushed commit(s) ${short}\n`);
@@ -104,14 +106,16 @@ function push(dir, key) {
   }
 }
 
-// One commit of what changed under `path`, pushed; the commit's hook runs. Returns whether a commit was made.
-function commitAndPush(dir, key, path, message) {
-  const add = git(dir, ["add", "--", path]);
+// One commit of what changed under `path`, one path or a list, pushed; the commit's hook runs. Returns whether a commit
+// was made.
+export function commitAndPush(dir, key, path, message) {
+  const paths = [].concat(path);
+  const add = git(dir, ["add", "--", ...paths]);
   if (!add.ok) refuse(`the ${key} ${dir}: git add failed (${add.err})`);
-  if (git(dir, ["diff", "--cached", "--quiet", "--", path]).ok) return false;
-  const commit = git(dir, ["commit", "--quiet", "-m", message, "--", path]);
+  if (git(dir, ["diff", "--cached", "--quiet", "--", ...paths]).ok) return false;
+  const commit = git(dir, ["commit", "--quiet", "-m", message, "--", ...paths]);
   if (!commit.ok) {
-    git(dir, ["reset", "--quiet", "--", path]);
+    git(dir, ["reset", "--quiet", "--", ...paths]);
     refuse(`the ${key} ${dir} refused the commit; its hook said:\n${commit.err}`);
   }
   push(dir, key);
@@ -119,7 +123,7 @@ function commitAndPush(dir, key, path, message) {
 }
 
 // The field file's text up to its `## Record` heading.
-const fieldsOnly = (text) => {
+export const fieldsOnly = (text) => {
   const at = text.search(/^## Record$/m);
   return (at === -1 ? text : text.slice(0, at)).replace(/\n+$/, "\n");
 };
@@ -144,7 +148,7 @@ function frontValue(text, key) {
   return m ? m[1] : null;
 }
 
-const today = () => {
+export const today = () => {
   const d = new Date();
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -178,8 +182,9 @@ function writeWebsite(settings, slug, title, body, source, kogakiHead) {
   return { commit: commit.out, published };
 }
 
-// STEP 4: the canonical address asked every ten seconds until it answers with success, within the limit.
-async function waitForPage(url) {
+// STEP 4: the canonical address asked every ten seconds until it answers with success, within the limit; past it,
+// `late` is the refusal's reason.
+export async function waitForPage(url, late = WEBSITE_LATE) {
   const limit = Number(process.env.KOGAKI_PUBLISH_WAIT_SECONDS || 600) * 1000;
   const step = Math.min(10000, limit);
   const until = Date.now() + limit;
@@ -191,10 +196,7 @@ async function waitForPage(url) {
       // A page that does not answer yet is asked again below.
     }
     if (Date.now() >= until) {
-      refuse(
-        `${url} did not answer with success within ${limit / 1000} s. The website file is pushed and the ` +
-          "Dev.to article is still a draft; typing the line again goes on from there",
-      );
+      refuse(`${url} did not answer with success within ${limit / 1000} s. ${late}`);
     }
     await new Promise((r) => setTimeout(r, Math.min(step, Math.max(0, until - Date.now()))));
   }

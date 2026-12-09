@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse deny: a Session does not run `src/project.mjs publish`, and does not name the Dev.to key file.
+"""PreToolUse deny: a Session does not run `src/project.mjs publish` with any profile, and does not name the Dev.to key file.
 
 Making a Dev.to article public is the maintainer's act, run by a line they type (kogaki#2078). This hook stops a
 Session that misreads an instruction; it is not a boundary against one that calls the API by another route. It
@@ -17,9 +17,11 @@ UNREADABLE = ("$", "`", "*", "?")
 RUNNERS = ("xargs", "eval")
 
 PUBLISH_REASON = (
-    "Making a Dev.to article public is the maintainer's act (kogaki#2078). The maintainer types the line "
-    "themselves:\n\n    node src/project.mjs publish --plan <number> --profile dev.to\n\n"
-    "A Session may run `upload`, which leaves the article a draft."
+    "Making an article public is the maintainer's act, on Dev.to (kogaki#2078) and on Zenn (kogaki#2089). The "
+    "maintainer types the line themselves:\n\n"
+    "    node src/project.mjs publish --plan <number> --profile dev.to\n"
+    "    node src/project.mjs publish --plan <number> --profile zenn\n\n"
+    "A Session may run `upload`, which leaves the Dev.to article a draft."
 )
 KEY_REASON = (
     "The Dev.to API key file is read by `src/project.mjs` alone (kogaki#2078); a Session's command does not "

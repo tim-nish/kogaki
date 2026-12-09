@@ -18,7 +18,16 @@ import { PAGE_FILE, PLAN_RS_DIR, planPathOf, planRsDir } from "./document-plan/p
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "./rs/file.mjs";
 import { unitTexts } from "./unit-address.mjs";
 import { passagePath, passageText, readReaderPath } from "./reader-path/file.mjs";
-import { EARLIER, legStates, proseOf, statementsText, TO_BE_WRITTEN, writingDir } from "./reader-path/writings.mjs";
+import {
+  draftDir,
+  EARLIER,
+  legStates,
+  proseOf,
+  statementsText,
+  TO_BE_WRITTEN,
+  writingDir,
+} from "./reader-path/writings.mjs";
+import { draftStructure } from "./project/structure.mjs";
 
 // THE PARTS OF A DOCUMENTPLAN'S PAGE, in order (kogaki#1977, kogaki#1982); the last holds the text of the Units the
 // plan's RS files cite, below everything read first.
@@ -39,6 +48,7 @@ export const BRIEF_HEADINGS = [
   "Packet",
   "Prose",
   "Draft",
+  "Japanese",
 ];
 // THE LINE UNDER THAT HEADING ON AN RS FILE'S CARD.
 export const DISCARDED_LINE =
@@ -697,10 +707,35 @@ function draftPart(rp, byId) {
     .join("");
 }
 
+// THE JAPANESE PART (kogaki#2089): under each heading, the n-th paragraph of `draft/draft.md` beside the n-th of
+// `draft/draft.ja.md`; where their numbers differ, a line giving both, then the English paragraphs and the Japanese.
+export const paragraphsLine = (en, ja) =>
+  `Here the English Draft has ${en} paragraph(s) and the Japanese Draft has ${ja}.`;
+function japanesePart({ en, ja }) {
+  const a = draftStructure(en).sections;
+  const b = draftStructure(ja).sections;
+  const cell = (text) => `<div class="unit-text">${esc(text)}</div>`;
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
+    const x = a[i] ?? { heading: null, paragraphs: [] };
+    const y = b[i] ?? { heading: null, paragraphs: [] };
+    const title = [x.heading, y.heading].filter((h) => h !== null).join(" / ");
+    const head = title ? `<h3 class="section-title">${esc(title)}</h3>` : "";
+    if (x.paragraphs.length === y.paragraphs.length) {
+      return head + x.paragraphs.map((p, n) => `<div class="cols">${cell(p)}${cell(y.paragraphs[n])}</div>`).join("");
+    }
+    return (
+      head +
+      line(paragraphsLine(x.paragraphs.length, y.paragraphs.length), "muted") +
+      x.paragraphs.map(cell).join("") +
+      y.paragraphs.map(cell).join("")
+    );
+  }).join("");
+}
+
 // `legs` holds, for each Leg in the ReaderPath's order, the Leg and what `legCard` draws; `records` maps a Leg's id,
 // and each RS the DocumentPlan orders, to what readRs returned where its file exists; `missing` names the first RS
 // the DocumentPlan orders that has no file, or null.
-export function renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served }) {
+export function renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served, japanese = null }) {
   const shared = missing ? new Map() : sharedOfPlan(plan);
   const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
   const ids = rp.legs.map((l) => l.id);
@@ -742,6 +777,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     part("RoleTree", missing ? line(planPartsLine(missing), "muted") : roleTreePart(plan, records)),
     part("Legs", sections),
     part("Draft", draftPart(rp, byId)),
+    ...(japanese ? [part("Japanese", japanesePart(japanese))] : []),
     part("Units", unitsPart({ order: ids }, records, served, true)),
   ];
   return (
@@ -750,7 +786,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
     `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
     parts.join("") +
-    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]) +
+    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", ...(japanese ? ["Japanese"] : []), "Units"]) +
     `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
 }
@@ -793,7 +829,13 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
     ),
   ];
   const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
-  return { html: renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served }) };
+  const jaPath = join(draftDir(folder), "draft.ja.md");
+  const enPath = join(draftDir(folder), "draft.md");
+  const japanese =
+    existsSync(jaPath) && existsSync(enPath)
+      ? { en: readFileSync(enPath, "utf8"), ja: readFileSync(jaPath, "utf8") }
+      : null;
+  return { html: renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served, japanese }) };
 }
 
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
