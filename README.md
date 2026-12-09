@@ -1,14 +1,24 @@
 # Kogaki (小書)
 
-Writes development articles from the owner's ratified knowledge substrate
-(the Grains, Threads, Glossary pattern), served read-only through the
-tsurezure-gateway seam. Successor of `writing-assistant` (archived
-2026-08-04; its address is never recycled).
+Kogaki is a small set of scripts for writing development articles and publishing them. An article's material comes from PolicyPackageManager, a private system that keeps what a project has decided and learned as small records and serves them to coding agents.
 
-The boundary that defines the project: **repositories are invisible to
-Kogaki.** Article material is quoted from served plain-register renderings
-at pins; Kogaki guarantees the citations, the substrate guarantees the
-facts. See `specs/SPEC.md`.
+The first article made with it is [Why a Claude Code slash command cannot simply show you a table](https://tim-nish.dev/writing/why-a-slash-command-cannot-show-a-table/).
 
-Without a configured policy source the tool still runs, degraded and saying
-so — the substrate is an enhancer, never a hard dependency.
+## How an article is made
+
+Each article has a folder of its own, `plans/<number>_<label>/`, on the maintainer's machine. The folder is not committed. Six commands work on it:
+
+| Command | What it does |
+|---|---|
+| `node src/rs.mjs` | Reads one statement of the article, with the records it rests on, into a file of the plan. |
+| `node src/document-plan.mjs` | Joins those files into the plan of the article and checks it. |
+| `node src/reader-path.mjs` | Has a model write the Draft, one part of the plan at a time, and keeps every writing. |
+| `node src/dossier.mjs` | Draws the plan and its Draft as one page, `dossier.html`, for the maintainer to read. |
+| `node src/project.mjs` | Turns the Draft into the article for Dev.to or Zenn, checks that the Draft can be recovered from it, and publishes it. |
+| `node src/passage-source-text.mjs` | Collects example passages into one file of source text. |
+
+A person publishes. The line that makes an article public is typed by the maintainer, and a hook refuses it from an agent's session.
+
+## Using it
+
+This is one person's working repository, published as it is. The commands read records through a PolicyPackageManager client installed on the maintainer's machine, so the repository does not run elsewhere without one. `graveyard/` holds files of earlier designs.

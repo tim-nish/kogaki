@@ -36,7 +36,7 @@ export function headlineOf(kind, text) {
 // The words a Lesson's whole read gives in plain words, on one line.
 const PLAIN = "in plain words: ";
 
-// The form a whole read prints (gukan#809): a Unit opens at its address at its hash, and the lines after its text are
+// The form a whole read prints: a Unit opens at its address at its hash, and the lines after its text are
 // its plain words, its links, the Units annotating it and the Batch block.
 const ADDRESS = "[^\\s:/@]+::[^\\s:/@]+\\/[^\\s/@]+";
 const UNIT_LINE = new RegExp(`^(${ADDRESS})@([0-9a-f]+)$`);

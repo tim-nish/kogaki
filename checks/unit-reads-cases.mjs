@@ -3,7 +3,7 @@
 // line and the Batch block after a Unit's text are not text; (c) a Lesson's Journey is the address on its journey line;
 // (d) the served line of a Lesson and of a Decision; (h) the address reader reads through the named command. Cases (e),
 // (f) and (g) left with the programs they read (kogaki#2085). Pure calls over recorded output in the form a whole read
-// takes after gukan#809, with no gateway call.
+// takes, with no gateway call.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
