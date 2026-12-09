@@ -56,7 +56,7 @@ export function slugOf(settings, canonicalUrl) {
 }
 
 // STEP 1: a checkout with no uncommitted or untracked change, not behind its remote branch, and ahead of it only by
-// commits `own` shows are `publish`'s; those are pushed (kogaki#2084).
+// commits `own` shows are `publish`'s, which `pushOwn` pushes once both checkouts pass (kogaki#2084).
 function checkCheckout(dir, key, own) {
   const status = git(dir, ["status", "--porcelain"]);
   if (!status.ok) refuse(`the ${key} ${dir}: git status failed (${status.err})`);
@@ -68,15 +68,26 @@ function checkCheckout(dir, key, own) {
   const [ahead, behind] = count.out.split(/\s+/).map(Number);
   const refusal = `the ${key} ${dir} is ${ahead} commit(s) ahead of and ${behind} behind its remote branch`;
   if (behind !== 0) refuse(refusal);
-  if (ahead === 0) return;
-  const shas = git(dir, ["rev-list", "--reverse", "@{upstream}..HEAD"]).out.split("\n");
+  if (ahead === 0) return { dir, key, shas: [] };
+  const read = (argv) => {
+    const r = git(dir, argv);
+    if (!r.ok) refuse(`the ${key} ${dir}: git ${argv[0]} failed (${r.err})`);
+    return r.out;
+  };
+  const shas = read(["rev-list", "--reverse", "@{upstream}..HEAD"]).split("\n");
   for (const sha of shas) {
-    const message = git(dir, ["log", "-1", "--format=%B", sha]).out;
-    const paths = git(dir, ["diff-tree", "--no-commit-id", "--name-only", "-r", sha]).out.split("\n");
+    const message = read(["log", "-1", "--format=%B", sha]);
+    const paths = read(["diff-tree", "--no-commit-id", "--name-only", "-r", sha]).split("\n");
     if (!own(message, paths)) {
       refuse(`${refusal}; commit ${sha.slice(0, 7)} "${message.split("\n")[0]}" is not one publish made`);
     }
   }
+  return { dir, key, shas };
+}
+
+// The commits `checkCheckout` showed are `publish`'s, named on one line and pushed.
+function pushOwn({ dir, key, shas }) {
+  if (shas.length === 0) return;
   const short = shas.map((sha) => sha.slice(0, 7)).join(", ");
   process.stdout.write(`publish: the ${key} ${dir} pushes its unpushed commit(s) ${short}\n`);
   push(dir, key);
@@ -210,17 +221,19 @@ export async function toWebsite(settings, { planDir, files, title, body, canonic
   const slug = slugOf(settings, canonicalUrl);
   const name = basename(planDir);
   const article = join("content", "articles", `${slug}.md`);
-  checkCheckout(
+  const articles = checkCheckout(
     settings.articles_checkout,
     "articles checkout",
     (message, paths) =>
       message === `kogaki: plan ${name} [skip ci]` && paths.every((p) => p.startsWith(`kogaki/${name}/`)),
   );
-  checkCheckout(
+  const website = checkCheckout(
     settings.website_checkout,
     "website checkout",
     (message, paths) => message.startsWith(`Article ${slug} from `) && paths.length === 1 && paths[0] === article,
   );
+  pushOwn(articles);
+  pushOwn(website);
   const source = writeArticles(settings, planDir, files);
   const site = writeWebsite(settings, slug, title, body, source, kogakiHead);
   record(writeRecord(files.recordBody, { source, commit: site.commit, url: canonicalUrl, published: site.published }));
