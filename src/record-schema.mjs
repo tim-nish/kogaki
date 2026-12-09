@@ -7,8 +7,6 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { RULES as documentPlan } from "./record-schema/document-plan.mjs";
 import { FORMATS } from "./record-schema/formats.mjs";
-import { RULES as paragraphPlanMoves } from "./record-schema/paragraph-plan-moves.mjs";
-import { RULES as paragraphPlan } from "./record-schema/paragraph-plan.mjs";
 import { RULES as rsFile } from "./record-schema/rs-file.mjs";
 
 const HOME = new URL("../schema/", import.meta.url);
@@ -18,8 +16,6 @@ const read = (file) => JSON.parse(readFileSync(new URL(file, HOME), "utf8"));
 const FUNCTIONS = Object.freeze({
   "rs-file": rsFile,
   "document-plan": documentPlan,
-  "paragraph-plan": paragraphPlan,
-  "paragraph-plan-moves": paragraphPlanMoves,
 });
 export const RECORDS = Object.freeze(Object.keys(FUNCTIONS));
 
@@ -41,7 +37,6 @@ export const WORDING = Object.freeze({
   type: (e) => `is not ${TYPES[e.schema] ?? `of the type ${e.schema}`}`,
   required: (e) => `carries no \`${e.params.missingProperty}\``,
   additionalProperties: (e) => `carries the key \`${e.params.additionalProperty}\`, which it does not declare`,
-  dependentRequired: (e) => `carries \`${e.params.property}\` and no \`${e.params.missingProperty}\``,
   minProperties: () => "carries no key",
   minItems: (e) =>
     e.data.length
@@ -55,7 +50,6 @@ export const WORDING = Object.freeze({
     e.schema.length > 3
       ? `is ${shown(e.data)}, which is not listed`
       : `is ${shown(e.data)}, not ${e.schema.map(shown).join(" or ")}`,
-  const: (e) => `is ${shown(e.data)}, not ${shown(e.schema)}`,
 });
 
 const ajv = new Ajv2020({ strict: true, verbose: true });

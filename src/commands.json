@@ -1,0 +1,11 @@
+{
+  "commands": [
+    "src/rs.mjs",
+    "src/document-plan.mjs",
+    "src/reader-path.mjs",
+    "src/dossier.mjs",
+    "src/project.mjs",
+    "src/passage-source-text.mjs"
+  ],
+  "started": ["src/rs/model-call.mjs"]
+}

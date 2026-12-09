@@ -44,7 +44,7 @@ export function refusalReach(row, refusal) {
 // and the detached job supervisor's retry prompt (`readerPathUnitRetryPrompt`,
 // `detached-job.mjs`) splices this SAME text rather than re-rendering it, which is what
 // keeps a unit's retry and a synchronous judge's own re-ask byte-identical over the same
-// row, input and history (`checks/check-brief-reader-path-job.sh` assertion (k)).
+// row, input and history.
 export function judgeRefusalBlock(history) {
   return `\n${withoutLineEnd(renderPromptFile("_judge-reask", reaskValues(historyList(history))))}`;
 }

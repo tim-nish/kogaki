@@ -20,7 +20,7 @@
     "",
     "CLOSED means a field enters by editing this file under its own issue. The",
     "surface is not optional and not inferable: a grade names one surface, and",
-    "src/assemble.mjs refuses a Candidate carrying a `decision`-grade field",
+    "the Draft's assembler refuses a Candidate carrying a `decision`-grade field",
     "that its option composition did not render. That refusal is why field N+1",
     "cannot repeat the defect - it fails the same assertion rather than",
     "needing a check member of its own.",

@@ -66,7 +66,7 @@ for (const name of RECORDS) {
   ok(!rulesAdrift(name).length, `(c) the listed rules and the functions differ: ${rulesAdrift(name).join("; ")}`);
 }
 
-// (d) THE WORDING of each keyword, over a DocumentPlan, an RS file and a Move file changed in one place.
+// (d) THE WORDING of each keyword, over a DocumentPlan and an RS file changed in one place.
 const plan = () => ({
   order: ["a", "b", "c"],
   connections: [
@@ -80,12 +80,11 @@ const rs = () => ({
   relations: [],
   considered: [],
 });
-const moves = () => ({
-  version: "1",
-  paragraph_plan: { sha256: "0f" },
-  legs: [{ leg_id: "a", move: "m", met: 1, compared: 2, pinned: true }],
+const discarded = () => ({
+  ...rs(),
+  discarded: [{ name: "a_relation", depth: 1, sentence: "One.", words: [], roles: [] }],
 });
-const made = { "document-plan": plan, "rs-file": rs, "paragraph-plan-moves": moves };
+const made = { "document-plan": plan, "rs-file": rs, "rs-file-discarded": discarded };
 const worded = new Set();
 for (const [keyword, record, change, said] of [
   ["type", "document-plan", (r) => (r.connections = "none"), "f: `connections` is not a list"],
@@ -112,7 +111,6 @@ for (const [keyword, record, change, said] of [
     (r) => (r.connections[0].relation = "contrast"),
     'f: the `connections` entry 1: `relation` is "contrast", which is not listed',
   ],
-  ["enum", "paragraph-plan-moves", (r) => (r.version = "2"), 'f: `version` is "2", not "1" or 1'],
   [
     "minLength",
     "document-plan",
@@ -126,25 +124,19 @@ for (const [keyword, record, change, said] of [
     (r) => (r.sources[0].cite = "a lesson"),
     'f: the `sources` entry 1: `cite` is "a lesson", which is not <address>@<hash>',
   ],
-  ["minimum", "paragraph-plan-moves", (r) => (r.legs[0].met = -1), "f: the `legs` entry 1: `met` is -1, below 0"],
   [
-    "const",
-    "paragraph-plan-moves",
-    (r) => (r.legs[0].pinned = false),
-    "f: the `legs` entry 1: `pinned` is false, not true",
-  ],
-  [
-    "dependentRequired",
-    "paragraph-plan-moves",
-    (r) => delete r.legs[0].compared,
-    "f: the `legs` entry 1 carries `move` and no `compared`",
+    "minimum",
+    "rs-file-discarded",
+    (r) => (r.discarded[0].depth = 0),
+    "f: the `discarded` entry 1: `depth` is 0, below 1",
   ],
 ]) {
   worded.add(keyword);
   const r = made[record]();
-  const before = shapeRefusal(record, r, "f");
+  const name = record.replace(/-discarded$/, "");
+  const before = shapeRefusal(name, r, "f");
   change(r);
-  const got = shapeRefusal(record, r, "f");
+  const got = shapeRefusal(name, r, "f");
   ok(before === null && got === said, `(d) ${keyword} over ${record}: said ${JSON.stringify(got)}, not ${said}`);
 }
 const unworded = Object.keys(WORDING).filter((k) => !worded.has(k));

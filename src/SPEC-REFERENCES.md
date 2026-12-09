@@ -33,8 +33,8 @@ marker.
 ## What a reference never names
 
 **Neither marker names a section number or a line range**, because both
-renumber. This is measured rather than feared: the line range `src/cite-check.mjs`
-used to print to the owner had already drifted onto an unrelated bullet, and
+renumber. This is measured rather than feared: the line range a program since
+removed (kogaki#2085) used to print to the owner had already drifted onto an unrelated bullet, and
 three of `src/runs.mjs`'s section numbers did not resolve to the content they
 were cited for.
 
@@ -47,7 +47,7 @@ The rule above was carried by reading alone, and two `src/` sites named a
 section number anyway — a workflow table and its executor, both writing
 `SPEC-terrain v36 \u00a715.6.3` beside the very heading the number pointed at
 — the specimen is written **escaped** here, on the convention
-`src/assemble.mjs` set at its own, because a file quoting the defect verbatim
+a program since removed (kogaki#2085) set at its own, because a file quoting the defect verbatim
 becomes an instance of it and this one carries the rule.
 Both were found by two review rounds reading **one** diff (PR #989 rounds 1 and
 2), the second only after the first was reported and answered. No act that runs
@@ -56,9 +56,8 @@ on every head saw either.
 **The population is measured, not residual.** The sweep was run at `3cf7cb0`,
 the head **before** the fix: 8 `§` sites across 32 `src/` files, of which
 exactly **2** were the defect. The other six are this file's own grammar
-specimen; two regex literals (`src/assemble.mjs`'s leak-guard constant and
-`src/draft.mjs`'s self-test); the licensed `§"name"` form in
-`src/cite-check.mjs`; and two issue-section names carrying no number. "Two
+specimen; two regex literals (a leak-guard constant and a self-test); the
+licensed `§"name"` form, in a program since removed (kogaki#2085); and two issue-section names carrying no number. "Two
 sites" is therefore a count of the class rather than the residue of two review
 rounds.
 
@@ -83,8 +82,8 @@ made the decline look like a rule about matchers in general.
 
 **It carries no exemption list, and the absence is chosen.** The two regex
 literals hold this pattern as *source*, where the section sign is followed by a
-backslash, so neither matches; `src/assemble.mjs`'s comment naming its own
-specimen writes it escaped and says so at the site. The convention that keeps
+backslash, so neither matches; a comment naming its own specimen writes it
+escaped and says so at the site. The convention that keeps
 the tree clean is textual and already established, so no blessed-path list
 exists for a later site to be quietly added to.
 
@@ -270,15 +269,14 @@ without naming where they are defined is the drift this collapse was for.
 
 **A name whose home is a design record rather than a spec.**
 `specs/spec-brief-draft-design/DESIGN.md`'s "Plain register, and the round
-trip" is cited by `src/brief.mjs`, `src/draft.mjs` and `src/gate-registry.json`
-and appears in no table, because these tables are the SPEC-references record.
-`src/review-draft.mjs` carries one such row anyway, beside its spec rows, and
-that is tolerated rather than tidied: the row is true, and a rule whose only
-enforcement is a reader gains nothing from a purge.
+trip" is cited by `src/gate-registry.json` and appears in no table, because
+these tables are the SPEC-references record. A file carrying one such row
+anyway, beside its spec rows, is tolerated rather than tidied: the row is true,
+and a rule whose only enforcement is a reader gains nothing from a purge.
 
-**A file with no table is not a defect.** `src/render-figure.mjs` carries the
-pointer block and no table because it states at the site that no owner-facing
-string in it names a spec at all. The check reads its zero rows as a vacuous
+**A file with no table is not a defect.** A file may carry the pointer block
+and no table where it states at the site that no owner-facing string in it
+names a spec at all. The check reads its zero rows as a vacuous
 pass and prints the zero.
 
 ## A shared home cites the spec its contract was written in (kogaki#1741)

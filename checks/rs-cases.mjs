@@ -18,7 +18,6 @@ import {
   rmSync,
   chmodSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -781,12 +780,9 @@ for (const [label, args, key] of [
     `(k) x.yaml's third Relation is not c_3 with one sentence over its two Relations, or the file lacks its considered row: ${JSON.stringify(f)}`,
   );
 }
-ok(
-  !existsSync("prompts/structure-mapping/read.prompt") &&
-    !existsSync("src/structure-mapping/read.mjs") &&
-    !existsSync("prompts/rs/read.prompt"),
-  "(k) Kogaki's own reader, src/structure-mapping/read.mjs or prompts/structure-mapping/read.prompt, or prompts/rs/read.prompt exists",
-);
+// Kogaki's own reader and its prompt file left with their folders (kogaki#2085); a file of either kind standing again
+// is caught by the members commands-reach and prompt-files, so this case holds the one name under prompts/rs/.
+ok(!existsSync("prompts/rs/read.prompt"), "(k) Kogaki's own reader's prompt file prompts/rs/read.prompt exists");
 {
   const walk = (d) =>
     readdirSync(d, { withFileTypes: true }).flatMap((e) =>
@@ -797,14 +793,6 @@ ok(
   );
   ok(!naming.length, `(k) a file under src/ names a removed reader: ${naming}`);
 }
-for (const [file, digest] of [
-  [
-    "prompts/structure-mapping/read-structure.prompt",
-    "4a939bd7dd7c76d637faafdadb2ba3424b34495bad94e782aa6c59b3e8b30e2c",
-  ],
-  ["prompts/brief/apex.prompt", "22e950687ccc17172955a3780af2947e4d2b854090e8700c2a782ea3d7b25fec"],
-])
-  ok(createHash("sha256").update(readFileSync(file)).digest("hex") === digest, `(k) ${file} changed`);
 
 // (l) A STATUTE (kogaki#1989) is read by its headline, rests a statement, is cited by a file `check` passes, and is
 // named among the accepted forms.

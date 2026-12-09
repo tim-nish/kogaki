@@ -1,6 +1,6 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Sections, three Legs and two, with fixture Passage files and a stand-in program in the Writer's place, and the
-// plan's page drawn by `sheet.mjs show --plan`. Run from the repository root; no model is called.
+// plan's page drawn by `dossier.mjs show --plan`. Run from the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -26,7 +26,7 @@ const ok = (cond, msg) => {
 };
 const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
 const { stringifyYaml } = await load("src/yaml.mjs");
-const sheet = await load("src/brief-plan-playground/sheet.mjs");
+const sheet = await load("src/dossier.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "reader-path-"));
 // No file stands here, so the page reads no Unit and no gateway is called.
@@ -311,7 +311,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
 
   // THE PAGE, drawn while Legs are to be written and others written under an earlier ReaderPath.
   rmSync(LOG, { force: true });
-  const show = spawnSync(process.execPath, ["src/brief-plan-playground/sheet.mjs", "show", "--plan", "1"], {
+  const show = spawnSync(process.execPath, ["src/dossier.mjs", "show", "--plan", "1"], {
     encoding: "utf8",
     env: {
       ...process.env,

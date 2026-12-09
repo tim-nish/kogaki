@@ -85,7 +85,7 @@
   "gates": [
     {
       "id": "brief-thesis-adoption",
-      "raised_by": "src/brief.mjs -- the executor composes this declaration and its byte-fixed gate call at its `THESIS_ADOPTION` wait, from the option set `enter` wrote onto the run state; the harness UI renders that call, and the PreToolUse equality check admits no other payload (kogaki#1028, kogaki#1108). THE ONE OWNER QUESTION BEFORE THE MINT (SPEC-draft-pipeline, the durable home and the entry point, v11, kogaki#518; re-sequenced v9, kogaki#494). The `gate-thesis` subcommand that used to raise it is DELETED and leaves no stub: under the Brief workflow table the executor composes the declaration and the harness captures the answer, so both of its modes had nothing left to do.",
+      "raised_by": "the Brief's program -- the executor composes this declaration and its byte-fixed gate call at its `THESIS_ADOPTION` wait, from the option set `enter` wrote onto the run state; the harness UI renders that call, and the PreToolUse equality check admits no other payload (kogaki#1028, kogaki#1108). THE ONE OWNER QUESTION BEFORE THE MINT (SPEC-draft-pipeline, the durable home and the entry point, v11, kogaki#518; re-sequenced v9, kogaki#494). The `gate-thesis` subcommand that used to raise it is DELETED and leaves no stub: under the Brief workflow table the executor composes the declaration and the harness captures the answer, so both of its modes had nothing left to do.",
       "host": "claude-code",
       "medium": "selector",
       "question": "Which Thesis does the Brief adopt, and under what name?",
@@ -105,7 +105,7 @@
     },
     {
       "id": "brief-home-collision",
-      "raised_by": "src/workflow/executor.mjs -- at the Brief's `HOME_COLLISION` wait, once per offered Thesis whose name is already the home of a Brief with the same Thesis, in candidate order, from the classification `enter` recorded on the run state (kogaki#1742). `src/brief/renderers.mjs` composes the reading; the executor re-raises the wait while a candidate is unanswered.",
+      "raised_by": "the shared workflow executor -- at the Brief's `HOME_COLLISION` wait, once per offered Thesis whose name is already the home of a Brief with the same Thesis, in candidate order, from the classification `enter` recorded on the run state (kogaki#1742). the Brief's renderers composes the reading; the executor re-raises the wait while a candidate is unanswered.",
       "host": "claude-code",
       "medium": "selector",
       "question": "A Brief with this name and this Thesis already exists. Replace it, keep it, or go back?",
@@ -135,7 +135,7 @@
     },
     {
       "id": "brief-candidate-selection",
-      "raised_by": "src/brief.mjs -- the executor composes this declaration and its byte-fixed gate call at its `CANDIDATE_SELECTION` wait, from the option set `selectionOptionIds` composes; the harness UI renders that call (SPEC-draft-pipeline, the Candidate gate; kogaki#891, kogaki#1108). The `assemble.mjs gate-candidate` subcommand that used to raise it is DELETED and leaves no stub, on the same ground as its sibling one gate up; `selectionOptionIds` survives and is still the ONE composer the gate and adoption both call.",
+      "raised_by": "the Brief's program -- the executor composes this declaration and its byte-fixed gate call at its `CANDIDATE_SELECTION` wait, from the option set `selectionOptionIds` composes; the harness UI renders that call (SPEC-draft-pipeline, the Candidate gate; kogaki#891, kogaki#1108). The `assemble.mjs gate-candidate` subcommand that used to raise it is DELETED and leaves no stub, on the same ground as its sibling one gate up; `selectionOptionIds` survives and is still the ONE composer the gate and adoption both call.",
       "host": "claude-code",
       "medium": "selector",
       "question": "Which composed Reader Path does the Brief follow?",
@@ -159,7 +159,7 @@
     },
     {
       "id": "judgment-retry",
-      "raised_by": "src/workflow/executor.mjs — the shared executor raises this gate from INSIDE the state loop of whichever lane's flow is running, at whichever `judgment` state's judge call exhausted the table's declared retries (kogaki#1172). It is not bound to one wait: any judgment state can raise it, naming itself in the declaration's `judgment_state` field and its last refusal in `judgment_refusal`, both carried by `extra` rather than declared per state.",
+      "raised_by": "the shared workflow executor — the shared executor raises this gate from INSIDE the state loop of whichever lane's flow is running, at whichever `judgment` state's judge call exhausted the table's declared retries (kogaki#1172). It is not bound to one wait: any judgment state can raise it, naming itself in the declaration's `judgment_state` field and its last refusal in `judgment_refusal`, both carried by `extra` rather than declared per state.",
       "host": "claude-code",
       "medium": "selector",
       "question": "A judgment exhausted its retries — retry it, or abandon the run?",
@@ -182,7 +182,7 @@
     },
     {
       "id": "brief-reader-path-job",
-      "raised_by": "src/brief.mjs — `job await`'s own terminal arm raises this gate the moment the detached reader-path job it polled classifies to anything other than `done` (kogaki#1193). Since kogaki#1307 a compose job whose every unit was refused raises no question -- no Candidate fits, and the Brief ends with its empty `theses/<slug>/` removed -- so this gate is raised for the path-review job's `refused` ending alone; every Terrain judgment state is untouched by it.",
+      "raised_by": "the Brief's program — `job await`'s own terminal arm raises this gate the moment the detached reader-path job it polled classifies to anything other than `done` (kogaki#1193). Since kogaki#1307 a compose job whose every unit was refused raises no question -- no Candidate fits, and the Brief ends with its empty `theses/<slug>/` removed -- so this gate is raised for the path-review job's `refused` ending alone; every Terrain judgment state is untouched by it.",
       "host": "claude-code",
       "medium": "selector",
       "question": "A reader-path step did not finish. Stop here?",
@@ -201,7 +201,7 @@
     },
     {
       "id": "brief-state-retry",
-      "raised_by": "src/workflow/executor.mjs — the state loop raises this gate at whichever compute or write state of a flow binding `stateRetryGateId` refused inside a hook-driven advance (kogaki#1740). The refused state rides in the declaration's `refused_state` and its refusal in `state_refusal`, both carried by `extra`.",
+      "raised_by": "the shared workflow executor — the state loop raises this gate at whichever compute or write state of a flow binding `stateRetryGateId` refused inside a hook-driven advance (kogaki#1740). The refused state rides in the declaration's `refused_state` and its refusal in `state_refusal`, both carried by `extra`.",
       "host": "claude-code",
       "medium": "selector",
       "question": "A Brief step stopped with the message above. Retry it once that is fixed, or end this Brief?",

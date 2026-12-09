@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answerText } from "./analogy.mjs";
+import { answerText } from "./rs/model-output.mjs";
 import { redrawPage } from "./document-plan/page.mjs";
 import { DOCUMENT_PLAN_FILE, planPathOf } from "./document-plan/place.mjs";
 import { readReaderPath } from "./reader-path/file.mjs";

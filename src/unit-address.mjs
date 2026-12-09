@@ -1,5 +1,5 @@
-// unit-address — the Kinds of a served Unit's address that `node src/rs.mjs`, `node src/satellite.mjs` and an RS
-// file read (kogaki#1989), the headline read from a Unit's text, and the read of Units by their address through the
+// unit-address — the Kinds of a served Unit's address that `node src/rs.mjs` and an RS file
+// read (kogaki#1989), the headline read from a Unit's text, and the read of Units by their address through the
 // kit's consult-query (kogaki#1999, kogaki#2013). A further Kind is one edit here.
 
 import { readFileSync } from "node:fs";

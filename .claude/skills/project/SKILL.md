@@ -44,8 +44,7 @@ because the plan's folder is published at no address.
                        node src/project.mjs verify  --draft <draft.reviewed.md> --profile dev.to
     [<reply JSON>]   | node src/project.mjs propose --draft <draft.reviewed.md> --profile dev.to
 
-**This file names entry points and carries no flow ordering** — the same
-convention `.claude/skills/review-draft/SKILL.md` states for its own acts.
+**This file names entry points and carries no flow ordering.**
 `run` and `verify` need no model and can run in either order any number of
 times; `propose` is the one act that needs a model, and nothing else does
 (the Removal Test, owner amendment 2026-09-18 item 3).

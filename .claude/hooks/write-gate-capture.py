@@ -79,8 +79,8 @@ from pathlib import Path
 # gate class.
 POINTER_TTL = timedelta(hours=12)
 
-# The label `src/workflow/gate.mjs`'s `composeGateCall` gives the free-text row it
-# composes (GATE_CALL_FREE_TEXT_LABEL there). Two copies of one string, for the
+# The label the workflow's `composeGateCall` gave the free-text row it composed
+# (GATE_CALL_FREE_TEXT_LABEL there; the module left at kogaki#2085). Two copies of one string, for the
 # reason `POINTER_TTL` is copied into the exclusivity hook: a hook is one file.
 FREE_TEXT_ROW_LABEL = "Answer in your own words instead"
 
@@ -129,7 +129,7 @@ def is_expired(pointer):
 
 
 def option_set_digest(gate_id, option_ids):
-    """The option-set binding, byte-identical to src/compose.mjs's.
+    """The option-set binding, byte-identical to the one the Brief's composer computed.
 
     Two writers of one digest is a divergence waiting to happen, and it is
     accepted here for the reason the seam forces: this side is Python in a

@@ -15,11 +15,7 @@ their policy pins, and are re-checked against the served surface at pickup.
 quoted from served renderings at pins (`specs/SPEC.md` §2). Kogaki
 guarantees citations; the substrate guarantees facts.
 
-**Playground.** The maintainer reads a Brief in the browser and never writes
-the page. When the maintainer says a file under `theses/<slug>/` was edited, or
-asks to look at a Brief, the session runs
-`node src/brief-plan-playground/sheet.mjs show --brief theses/<slug>/brief.yaml`,
-opens the URL it prints in the browser, and only then discusses it.
+**Dossier.** The maintainer reads a plan in the browser as its Dossier, the file `dossier.html` in the plan's folder under `plans/`. Every command over a plan redraws it. The maintainer never writes the page. The session opens the browser only when the maintainer asks.
 
 ## Compact Instructions
 
