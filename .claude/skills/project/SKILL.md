@@ -89,3 +89,29 @@ to the `articles` repository, under `kogaki/<the plan's folder name>/`, and
 one to the website, `content/articles/<slug>.md`. It then waits until the
 website's page answers. `upload` then requires the field file's
 `canonical_url` to be that page.
+
+## The profile zenn
+
+The profile `zenn` (kogaki#2089) reads the plan's Japanese Draft,
+`draft/draft.ja.md`, which the maintainer or a Session writes. Its field file
+is `projection.zenn.md`: `title`, `emoji`, `type` (`"tech"` or `"idea"`),
+`topics` (one to five) and `slug` (12 to 50 characters of `a-z`, `0-9`, `-`
+and `_`), each written as `key: <value as JSON>`. Its Article is
+`article.zenn.md`.
+
+                       node src/project.mjs run     --plan <number> --profile zenn
+                       node src/project.mjs verify  --plan <number> --profile zenn
+
+`run` refuses a Japanese Draft whose headings, paragraphs under each heading
+or code blocks differ from the English Draft's. The Article is the front
+matter and the Japanese Draft byte for byte, and `verify` checks that.
+`propose` and `upload` are for `dev.to` only.
+
+The maintainer types the line that puts the article on Zenn:
+
+    node src/project.mjs publish --plan <number> --profile zenn
+
+It needs `articles_checkout` and `zenn_user` in the settings file. It commits
+`articles/<slug>.md` and the plan's files under `kogaki/<the plan's folder
+name>/` to the `articles` repository, pushes, and waits until the Zenn page
+answers.

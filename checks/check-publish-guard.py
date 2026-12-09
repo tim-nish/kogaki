@@ -11,6 +11,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOK = os.path.join(ROOT, ".claude", "hooks", "gate-devto-publish.py")
 LINE = "node src/project.mjs publish --plan 2 --profile dev.to"
+ZENN_LINE = "node src/project.mjs publish --plan 2 --profile zenn"
 
 REFUSED = {
     "the plain line": LINE,
@@ -20,6 +21,7 @@ REFUSED = {
     "inside sh -c": "sh -c '" + LINE + "'",
     "inside bash -c": 'bash -c "' + LINE + '"',
     "a command naming the key file": "cat ~/.config/kogaki/devto-api-key",
+    "the line with --profile zenn": ZENN_LINE,
 }
 ALLOWED = {
     "run": "node src/project.mjs run --plan 2 --profile dev.to",
@@ -51,6 +53,11 @@ for name, command in REFUSED.items():
 ok("node src/project.mjs publish --plan" in subprocess.run(
     [sys.executable, HOOK], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": LINE}}),
     capture_output=True, text=True).stdout, "the refusal gives the line the maintainer types")
+zenn_reason = subprocess.run(
+    [sys.executable, HOOK], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": ZENN_LINE}}),
+    capture_output=True, text=True).stdout
+ok("--profile dev.to" in zenn_reason and "--profile zenn" in zenn_reason,
+   "the refusal of the zenn line gives both lines the maintainer may type (kogaki#2089)")
 for name, command in ALLOWED.items():
     ok(decision(command) == "allow", f"the hook lets {name} through: {command}")
 

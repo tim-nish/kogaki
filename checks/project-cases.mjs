@@ -81,6 +81,7 @@ const api = {
   pages: new Set(),
   comments: new Map(),
   refuseComments: false,
+  zennPages: new Set(),
 };
 const server = createServer((req, res) => {
   let raw = "";
@@ -93,6 +94,8 @@ const server = createServer((req, res) => {
       res.end(JSON.stringify(obj));
     };
     if (url.pathname === "/page-ok") return send(200, {});
+    const zennPage = url.pathname.match(/^\/zenn\/me\/articles\/([a-z0-9_-]+)$/);
+    if (zennPage) return send(api.zennPages.has(zennPage[1]) ? 200 : 404, {});
     if (url.pathname === "/page-missing") return send(404, {});
     const page = url.pathname.match(/^\/writing\/([a-z0-9-]+)\/$/);
     if (page) return send(api.pages.has(page[1]) ? 200 : 404, {});
@@ -911,6 +914,182 @@ async function readingCases() {
   );
 }
 
+// THE PROFILE ZENN (kogaki#2089): a plan's Japanese Draft, its field file `projection.zenn.md`, and `publish` into a
+// scratch articles checkout with a bare remote; Zenn's page is the stand-in under `zenn_base`. No case calls zenn.dev.
+const JA = [
+  "## 最初の見出し",
+  "",
+  "下書きの段落。`code` と [リンク](https://example.com)。",
+  "",
+  "## 二つ目の見出し",
+  "",
+  "```js",
+  "const x = 1;",
+  "```",
+  "",
+].join("\n");
+const ZENN_FIELDS = (over = {}) => {
+  const f = { title: "題", emoji: "📝", type: "tech", topics: ["claudecode", "ai"], slug: "zenn-scratch-01", ...over };
+  return (
+    "---\n" +
+    Object.entries(f)
+      .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
+      .join("\n") +
+    "\n---\n"
+  );
+};
+function zennPlan(number, label, { ja = JA, en = DRAFT, fields = ZENN_FIELDS() } = {}) {
+  const dir = plan(number, label, { draft: en });
+  if (ja !== null) writeFileSync(join(dir, "draft", "draft.ja.md"), ja);
+  if (fields !== null) writeFileSync(join(dir, "projection.zenn.md"), fields);
+  return dir;
+}
+const zenn = (act, n) => project([act, "--plan", String(n), "--profile", "zenn"]);
+
+async function zennCases() {
+  // RUN and VERIFY.
+  const dir = zennPlan("040", "zenn");
+  const first = zenn("run", 40);
+  const art = existsSync(join(dir, "article.zenn.md")) ? readFileSync(join(dir, "article.zenn.md"), "utf8") : "";
+  const front = art.split("\n---\n")[0].split("\n").slice(1);
+  ok(
+    first.status === 0 &&
+      JSON.stringify(front.map((l) => l.split(":")[0])) ===
+        JSON.stringify(["title", "emoji", "type", "topics", "published"]) &&
+      front[4] === "published: false" &&
+      articleFieldsBody(join(dir, "article.zenn.md")) === JA,
+    `run with zenn writes the five front matter lines in order, published false, and the Japanese Draft below (got ${first.status}: ${first.stderr.trim()})`,
+  );
+  ok(zenn("verify", 40).status === 0, "verify with zenn passes over the Article run wrote");
+  writeFileSync(join(dir, "article.zenn.md"), art.replace("下書き", "下書ぎ"));
+  ok(zenn("verify", 40).status !== 0, "verify with zenn refuses after one character of the Article's body changes");
+  const rec = readFileSync(join(dir, "projection.zenn.md"), "utf8");
+  ok(
+    rec.includes(createHash("sha256").update(JA).digest("hex")) &&
+      rec.includes(createHash("sha256").update(DRAFT).digest("hex")) &&
+      rec.includes("- **Profile.** `zenn`"),
+    "the Record holds the sha of both Drafts and the profile",
+  );
+
+  // REFUSALS of run.
+  const none = zennPlan("041", "noja", { ja: null });
+  const noJa = zenn("run", 41);
+  ok(
+    noJa.status !== 0 && noJa.stderr.includes(join(none, "draft", "draft.ja.md")),
+    "run with zenn refuses a plan with no Japanese Draft, naming the path",
+  );
+  const refusedRun = (n, label, opts, want, msg) => {
+    const d = zennPlan(n, label, opts);
+    const r = zenn("run", Number(n));
+    ok(
+      r.status !== 0 && want.every((w) => r.stderr.includes(w)) && !existsSync(join(d, "article.zenn.md")),
+      `${msg} (got ${r.status}: ${r.stderr.trim()})`,
+    );
+  };
+  refusedRun(
+    "042",
+    "heading",
+    { ja: JA.replace("## 二つ目の見出し\n\n", "") },
+    ["heading"],
+    "run refuses a Japanese Draft with one heading fewer",
+  );
+  refusedRun(
+    "043",
+    "para",
+    { ja: JA.replace("```js", "余分な段落。\n\n```js") },
+    ["heading 2", "1 paragraph", " 2"],
+    "run refuses one paragraph more under the second heading, the message holding 2 and both numbers",
+  );
+  refusedRun(
+    "044",
+    "block",
+    { ja: JA.replace("const x = 1;", "const x = 2;") },
+    ["code block 1"],
+    "run refuses a code block that differs by one character",
+  );
+  refusedRun("045", "type", { fields: ZENN_FIELDS({ type: "note" }) }, ["`type`"], "run refuses the type note");
+  refusedRun(
+    "046",
+    "topics",
+    { fields: ZENN_FIELDS({ topics: ["a", "b", "c", "d", "e", "f"] }) },
+    ["`topics`"],
+    "run refuses six topics",
+  );
+  refusedRun("047", "slug", { fields: ZENN_FIELDS({ slug: "eleven-char" }) }, ["`slug`"], "run refuses a slug of 11");
+
+  // THE NOTE after the English Draft changes with its structure kept.
+  writeFileSync(join(dir, "draft", "draft.md"), DRAFT.replace("A paragraph", "One paragraph"));
+  const moved = zenn("run", 40);
+  ok(
+    moved.status === 0 && moved.stdout.includes("note: draft/draft.md changed since the last run of this profile"),
+    "after draft/draft.md changes with its structure kept, the next run prints the note",
+  );
+  writeFileSync(join(dir, "draft", "draft.md"), DRAFT);
+  for (const act of ["propose", "upload"]) {
+    const r = zenn(act, 40);
+    ok(r.status !== 0 && r.stderr.includes("dev.to only"), `${act} with zenn refuses, naming dev.to`);
+  }
+
+  // PUBLISH into a scratch articles checkout.
+  zenn("run", 40);
+  const c = makeCheckout("zenn-articles", false);
+  const settingsFile = join(base, "zenn-publish.json");
+  const settings = { articles_checkout: c.dir, zenn_user: "me", zenn_base: `${API}/zenn/` };
+  const pub = (extra = {}) =>
+    projectAsync(["publish", "--plan", "40", "--profile", "zenn"], { KOGAKI_PUBLISH_SETTINGS: settingsFile, ...extra });
+  const log = () => sh(c.remote, "log", "--format=%H %s", "main").split("\n");
+  const show = (path) => spawnSync("git", ["-C", c.remote, "show", `main:${path}`], { encoding: "utf8" }).stdout;
+  writeFileSync(settingsFile, JSON.stringify({ ...settings, zenn_user: undefined }));
+  const noUser = await pub();
+  ok(
+    noUser.status !== 0 && noUser.stderr.includes("zenn_user") && log().length === 1,
+    "publish with zenn refuses a settings file with no zenn_user, naming it",
+  );
+  writeFileSync(settingsFile, JSON.stringify(settings));
+  const late = await pub({ KOGAKI_PUBLISH_WAIT_SECONDS: "1" });
+  ok(
+    late.status !== 0 && late.stderr.includes("The commit is pushed and the page did not answer") && log().length === 2,
+    `with the page not found past the limit, publish refuses saying the commit is pushed (got ${late.status}: ${late.stderr.trim()})`,
+  );
+  api.zennPages.add("zenn-scratch-01");
+  const done = await pub();
+  const [head] = log();
+  const fieldFile = readFileSync(join(dir, "projection.zenn.md"), "utf8");
+  ok(
+    done.status === 0 && log().length === 2 && fieldFile.includes(`${API}/zenn/me/articles/zenn-scratch-01`),
+    `typed again, publish makes no commit and records the address once the page answers (got ${done.status}: ${done.stderr.trim()})`,
+  );
+  ok(
+    head.endsWith(" kogaki: zenn 040_zenn") && !head.includes("[skip ci]"),
+    "the remote holds one commit whose message is `kogaki: zenn 040_zenn`, with no [skip ci]",
+  );
+  ok(
+    /^published: true$/m.test(show("articles/zenn-scratch-01.md")) &&
+      show("kogaki/040_zenn/draft.ja.md") === JA &&
+      show("kogaki/040_zenn/article.zenn.md") === readFileSync(join(dir, "article.zenn.md"), "utf8") &&
+      show("kogaki/040_zenn/projection.zenn.md").includes("slug") &&
+      !show("kogaki/040_zenn/projection.zenn.md").includes("## Record"),
+    "the commit holds articles/<slug>.md with published true and the three files under kogaki/<plan folder>/",
+  );
+  ok(
+    fieldFile.includes("- **Zenn slug.** `zenn-scratch-01`") &&
+      fieldFile.includes(head.split(" ")[0]) &&
+      /- \*\*Zenn first published on\.\*\* `\d{4}-\d{2}-\d{2}`/.test(fieldFile),
+    "the Record holds the slug, the commit, the address and the day",
+  );
+  const again = await pub();
+  ok(again.status === 0 && log().length === 2, "typed again with nothing changed, publish makes no commit");
+  writeFileSync(
+    join(dir, "projection.zenn.md"),
+    fieldFile.replace('slug: "zenn-scratch-01"', 'slug: "zenn-scratch-02"'),
+  );
+  const moveSlug = await pub();
+  ok(
+    moveSlug.status !== 0 && moveSlug.stderr.includes("zenn-scratch-01") && log().length === 2,
+    "after the field slug changes, publish refuses",
+  );
+}
+
 // The Dev.to article id a plan's record holds.
 const readRecordId = (dir) => (recordOf(dir).match(/^- \*\*Dev\.to article id\.\*\* `([^`]*)`$/m) || [])[1];
 
@@ -1066,6 +1245,7 @@ try {
   );
   await websiteCases(checkouts);
   await readingCases();
+  await zennCases();
 } finally {
   server.close();
   rmSync(base, { recursive: true, force: true });

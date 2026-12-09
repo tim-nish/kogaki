@@ -386,6 +386,58 @@ try {
         ])}`,
     `with no chosen writing for the second Leg, the Draft part holds nothing for it and still holds the others:\n${draft2}`,
   );
+
+  // 7. THE JAPANESE PART (kogaki#2089): with `draft/draft.ja.md` beside `draft/draft.md`, the part "Japanese" stands
+  // after "Draft", the n-th English paragraph beside the n-th Japanese one; where their numbers differ, both numbers.
+  const enText = readFileSync(join(folder, "draft", "draft.md"), "utf8");
+  const enParas = enText.split(/\n\n+/).filter((p) => p.trim() !== "" && !p.startsWith("## "));
+  const jaParas = enParas.map((p, i) => `日本語の段落 ${i + 1}。`);
+  let at = 0;
+  const jaText = enText
+    .split(/\n\n+/)
+    .map((p) => (p.trim() === "" || p.startsWith("## ") ? p : jaParas[at++]))
+    .join("\n\n");
+  writeFileSync(join(folder, "draft", "draft.ja.md"), jaText);
+  const show3 = node(["src/dossier.mjs", "show", "--plan", "1"]);
+  const page3 = show3.status === 0 ? readFileSync(new URL(show3.stdout.trim()), "utf8") : "";
+  const ja3 = between(page3, '<section class="card" id="japanese">', "</section>");
+  const navOf = (html) => [...between(html, "<nav>", "</nav>").matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  ok(
+    show3.status === 0 &&
+      ja3.startsWith('<section class="card" id="japanese"><h2>Japanese</h2>') &&
+      page3.indexOf('id="draft"') < page3.indexOf('id="japanese"') &&
+      page3.indexOf('id="japanese"') < page3.indexOf('id="units"') &&
+      JSON.stringify(navOf(page3)) ===
+        JSON.stringify(["top", "readerpath", "shared-roles", "roletree", "legs", "draft", "japanese", "units"]),
+    `with a Japanese Draft the page holds the part Japanese after Draft, and its list of parts names it: ${show3.stderr}`,
+  );
+  ok(
+    enParas.length > 1 &&
+      ja3.includes(
+        `<div class="cols"><div class="unit-text">${esc(enParas[0])}</div><div class="unit-text">${esc(jaParas[0])}</div></div>`,
+      ),
+    `the part Japanese holds the first English paragraph and the first Japanese paragraph in one row:\n${ja3.slice(0, 600)}`,
+  );
+  writeFileSync(join(folder, "draft", "draft.ja.md"), jaText.replace(`\n\n${jaParas[0]}`, ""));
+  const show4 = node(["src/dossier.mjs", "show", "--plan", "1"]);
+  const ja4 = between(
+    show4.status === 0 ? readFileSync(new URL(show4.stdout.trim()), "utf8") : "",
+    '<section class="card" id="japanese">',
+    "</section>",
+  );
+  ok(
+    /has (\d+) paragraph\(s\) and the Japanese Draft has (\d+)\./.test(ja4) &&
+      (([, x, y]) => Number(x) === Number(y) + 1)(
+        ja4.match(/has (\d+) paragraph\(s\) and the Japanese Draft has (\d+)\./),
+      ),
+    `with one Japanese paragraph removed, the part holds both numbers:\n${ja4.slice(0, 600)}`,
+  );
+  rmSync(join(folder, "draft", "draft.ja.md"));
+  const show5 = node(["src/dossier.mjs", "show", "--plan", "1"]);
+  ok(
+    show5.status === 0 && readFileSync(new URL(show5.stdout.trim()), "utf8") === page2,
+    "with the Japanese Draft removed the page is byte for byte the page drawn before it was written",
+  );
 } finally {
   rmSync(base, { recursive: true, force: true });
 }
