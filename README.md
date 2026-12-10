@@ -21,4 +21,4 @@ A person publishes. The line that makes an article public is typed by the mainta
 
 ## Using it
 
-This is one person's working repository, published as it is. The commands read records through a PolicyPackageManager client installed on the maintainer's machine, so the repository does not run elsewhere without one. `graveyard/` holds files of earlier designs.
+This is one person's working repository, published as it is. The commands read records through a PolicyPackageManager client installed on the maintainer's machine, so the repository does not run elsewhere without one.
