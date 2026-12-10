@@ -367,6 +367,22 @@
       }
     },
     {
+      "id": "readme-commands",
+      "file": "checks/check-readme-commands.py",
+      "covers": ["README.md", "src/commands.json"],
+      "admission": {
+        "contract": "`README.md` names, each as `node src/<file>.mjs` in backticks, exactly the `commands` of `src/commands.json`; the `started` list is not read. THE NAMED DEFECT: on 2026-12-09 no registered check read `README.md`, so the public list of the six commands could differ from `src/commands.json` with every check passing, and kogaki#2094, which changes `README.md`, could not be admitted. Three cases in the member's own file, over copies of the two files in a scratch folder: (r0) the tree's README names exactly the commands; (r1) a README without one command's row fails naming that command; (r2) a README naming a program that is not a command fails naming that program.",
+        "license": "kogaki#2098",
+        "tier": "pre-push",
+        "runtime_ms": 400,
+        "runtime_ms_note": "MEASURED 2026-12-11 in the kogaki#2098 worktree: three plain serial runs, 0.08, 0.09 and 0.07 s; 400 is well above the slowest, the member being too short for a tighter bound to hold. No model call and no gateway call.",
+        "efficacy": "case: checks/check-readme-commands.py::(r1) a README without one command's row fails naming that command",
+        "efficacy_note": "mutation-verified at kogaki#2098: making the check skip its comparison of commands the README does not name failed case (r1); restored, the member returned to passing.",
+        "removal_signal": "the README names no command, so there is no list to hold to `src/commands.json`",
+        "removal_instrument": "probe: ! grep -q 'node src/' README.md"
+      }
+    },
+    {
       "id": "passage-source-text",
       "file": "checks/check-passage-source-text.sh",
       "covers": [
