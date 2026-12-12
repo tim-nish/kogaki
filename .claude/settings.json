@@ -1,7 +1,9 @@
 {
   "autoCompactWindow": 400000,
   "permissions": {
-    "deny": ["Read(~/.config/kogaki/devto-api-key)"]
+    "deny": [
+      "Read(~/.config/kogaki/devto-api-key)"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -21,33 +23,6 @@
           {
             "type": "command",
             "command": "node \"$HOME/.claude/gukan-client/bin/require-glossary-receipt.mjs\""
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__tsurezure__mondo_.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/gukan-client/bin/gate-mondo-session.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/gukan-client/bin/gate-mondo-shell.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/gukan-client/bin/gate-mondo-question.py\""
           }
         ]
       }
@@ -80,15 +55,6 @@
             "command": "python3 \"$HOME/.claude/gukan-client/bin/log-consult.py\""
           }
         ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/gukan-client/bin/write-verdict-click.py\""
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
@@ -97,14 +63,6 @@
           {
             "type": "command",
             "command": "node \"$HOME/.claude/gukan-client/bin/consult-on-prompt.mjs\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.claude/gukan-client/bin/write-verdict-word.py\""
           }
         ]
       }

@@ -65,6 +65,6 @@ rather than a local variant.
 
 `consulted: product-lab@f9a6d0f54f94c1ab54ca4223c4c4b75811105dcf LESSONS.md:68`
 
-<!-- tsurezure-client-kit:begin (managed block — edits here are overwritten by install.sh) -->
-Policy consultation for this repository is set up in `policy/` — start at `policy/kit/templates/CAPABILITIES.md`.
-<!-- tsurezure-client-kit:end -->
+<!-- gukan-client:begin (managed block — edits here are overwritten by install.sh) -->
+Policy consultation for this repository is set up in `policy/` — start at `~/.claude/gukan-client/templates/CAPABILITIES.md`.
+<!-- gukan-client:end -->

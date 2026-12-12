@@ -265,5 +265,3 @@ corpus/
 # cannot write .claude/.
 !.claude/issue-sync.json
 
-# The /mondo skill's installed copy, derived like consult-first.
-.claude/skills/mondo/SKILL.md
