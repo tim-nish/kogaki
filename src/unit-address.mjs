@@ -37,7 +37,7 @@ export function headlineOf(kind, text) {
 const PLAIN = "in plain words: ";
 
 // The form a whole read prints: a Unit opens at its address at its hash, and the lines after its text are
-// its plain words, its links, the Units annotating it and the Batch block.
+// its plain words, its links, the Units annotating it and the Docket block.
 const ADDRESS = "[^\\s:/@]+::[^\\s:/@]+\\/[^\\s/@]+";
 const UNIT_LINE = new RegExp(`^(${ADDRESS})@([0-9a-f]+)$`);
 const LINK_TYPES = ["supersedes", "rests-on", "defines", "confers", "regulates", "annotates", "composed-from"];
@@ -45,7 +45,7 @@ const LINK_LINE = new RegExp(`^(${LINK_TYPES.join("|")})  (${ADDRESS})(?:  .*)?$
 // The Kinds the Package declares, the one word an annotating line opens with.
 const PACKAGE_KINDS = ["lesson", "journey", "decision", "statute", "commentary", "rule", "term"];
 const ANNOTATION_LINE = new RegExp(`^(${PACKAGE_KINDS.join("|")}) (${ADDRESS})(?:  .*)?$`);
-const BATCH_LINE = /^decided in the same Batch \(.*\):$/;
+const DOCKET_LINE = /^decided in the same Docket \(.*\):$/;
 const DENOMINATOR = "denominator: ";
 
 // The Units a whole read printed, by address: `{ cite, hash, text, gloss, links, annotations }`.
@@ -72,7 +72,7 @@ export function wholeReads(lines) {
     if (line.startsWith(PLAIN)) unit.gloss = line.slice(PLAIN.length);
     else if (link) unit.links.push({ type: link[1], address: link[2] });
     else if (annotation) unit.annotations.push({ kind: annotation[1], address: annotation[2] });
-    else if (!BATCH_LINE.test(line)) {
+    else if (!DOCKET_LINE.test(line)) {
       if (inText) unit.text.push(line);
       continue;
     }

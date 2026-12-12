@@ -1,6 +1,6 @@
 // The cases of checks/check-unit-reads.sh (kogaki#2013), each stated in that member's `contract` in checks/registry.json:
 // (a) a whole read printed by the kit's consult-query is one entry per address at its hash; (b) link lines, the journey
-// line and the Batch block after a Unit's text are not text; (c) a Lesson's Journey is the address on its journey line;
+// line and the Docket block after a Unit's text are not text; (c) a Lesson's Journey is the address on its journey line;
 // (d) the served line of a Lesson and of a Decision; (h) the address reader reads through the named command. Cases (e),
 // (f) and (g) left with the programs they read (kogaki#2085). Pure calls over recorded output in the form a whole read
 // takes, with no gateway call.
@@ -37,7 +37,7 @@ const LESSONS = [
   "",
   "journey coding::journey/2026-09-09-the-red-suite  2026-09-09  testing",
   "",
-  "decided in the same Batch (mondo/2026-09-09-the-red-suite):",
+  "decided in the same Docket (mondo/2026-09-09-the-red-suite):",
   "  coding::decision/testing-2026-09-09-the-red-suite-d1  A RESULT IS A FACT ABOUT ITS TREE.",
   "",
   "coding::lesson/no-journey@bb22bb22",
@@ -56,7 +56,7 @@ const JOURNEYS = [
   "",
   "annotates  coding::lesson/a-check-result  2026-09-04  testing",
   "",
-  "decided in the same Batch (mondo/2026-09-09-the-red-suite):",
+  "decided in the same Docket (mondo/2026-09-09-the-red-suite):",
   "  coding::decision/testing-2026-09-09-the-red-suite-d1  A RESULT IS A FACT ABOUT ITS TREE.",
 ];
 const DECISIONS = [
@@ -82,6 +82,17 @@ ok(
   "(a) the denominator line was read as a Unit's text",
 );
 
+// A Unit with no plain words and no link: the Docket block comes straight after its text.
+const BARE = [
+  "coding::journey/2026-09-10-no-links@ee55ee55",
+  "",
+  "On 10 September the runner passed.",
+  "",
+  "decided in the same Docket (mondo/2026-09-10-no-links):",
+  "  coding::decision/testing-2026-09-10-no-links-d1  A PASS IS RECORDED.",
+];
+const bare = U.wholeReads(BARE).get("coding::journey/2026-09-10-no-links");
+
 // (b) the lines after a Unit's text.
 ok(
   isDeepStrictEqual(decision.links, [
@@ -92,8 +103,9 @@ ok(
 );
 ok(
   isDeepStrictEqual(lesson.links, [{ type: "rests-on", address: "coding::lesson/no-journey" }]) &&
-    isDeepStrictEqual(lesson.text, ["# A check result", "", "A test result is a fact about the tree it ran in."]),
-  `(b) a Lesson's text runs past its plain words, links, journey line or Batch block: ${JSON.stringify(lesson)}`,
+    isDeepStrictEqual(lesson.text, ["# A check result", "", "A test result is a fact about the tree it ran in."]) &&
+    isDeepStrictEqual(bare.text, ["On 10 September the runner passed."]),
+  `(b) a Unit's text runs past its plain words, links, journey line or Docket block: ${JSON.stringify([lesson, bare])}`,
 );
 
 // (c) a Lesson's Journey.
