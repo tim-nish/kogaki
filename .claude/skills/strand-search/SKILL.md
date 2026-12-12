@@ -51,15 +51,15 @@ The three reads, through the client:
 - The maintainer selects one or more. Several similar Units need not end in
   one RS over all of them.
 
-## Read the Batch of that Unit, every kind
+## Read the Docket of that Unit, every kind
 
-- The Units of one Batch carry the same Batch name. Look at its Lessons, its
+- The Units of one Docket carry the same Docket name. Look at its Lessons, its
   Journeys and its Decisions. The Decisions carry the dates and the causes
   an article needs, and a list of Lessons alone leaves them out.
-- Where a Batch holds no Decision, say so, and look at the Batches of the
+- Where a Docket holds no Decision, say so, and look at the Dockets of the
   days beside it.
-- The Journey says what problem the Batch was about. Tell the maintainer what
-  it was, and ask whether to search for other Batches about that problem. The
+- The Journey says what problem the Docket was about. Tell the maintainer what
+  it was, and ask whether to search for other Dockets about that problem. The
   maintainer decides.
 
 ## Say what was searched
