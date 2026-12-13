@@ -138,8 +138,8 @@ async function write(folder, rp, only) {
     if (got.died) died = [got.died];
   } else {
     const ids = new Set(due.map((l) => l.id));
-    // Within a Section each Leg is written after the one before it; the Sections are written at the same time.
-    const runs = rp.sections.map(async (s) => {
+    // Within a top-level Stretch each Leg is written after the one before it; the Stretches are written at the same time.
+    const runs = rp.tops.map(async (s) => {
       for (const leg of s.legs.filter((l) => ids.has(l.id))) {
         const got = await writeLeg(binary, folder, rp, leg);
         if (got.died) return got.died;
@@ -169,7 +169,7 @@ async function main(argv) {
   const leg = named === undefined ? null : rp.legs.find((l) => l.id === named);
   if (named !== undefined && !leg) exit(1, [`refused: the ReaderPath holds no Leg ${named}`]);
   if (verb === "check") {
-    const lines = rp.sections.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
+    const lines = rp.tops.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
     return exit(0, [...lines, pageLine(folder)], process.stdout);
   }
   if (verb === "status") {

@@ -90,20 +90,26 @@ const PLAN = {
     ],
   },
 };
-// THE READERPATH the page is drawn over: one Section holding a Leg for each RS of the plan, none written yet.
+// THE READERPATH the page is drawn over: one Stretch holding a Leg for each RS of the plan, none written yet
+// (kogaki#2104).
 const legs = ["a", "b", "c"].map((id, i) => ({
+  kind: "leg",
   id,
   statement: FILES[id].sources[0].text,
   passage: null,
-  section: 0,
   number: i + 1,
+  stretch: "1",
+  top: 0,
 }));
-const RP = { sections: [{ title: "Only", legs }], legs };
+const RP = {
+  stretches: [{ kind: "stretch", id: "only", label: "1", title: "Only", top: 0, depth: 0, members: legs }],
+  legs,
+  tops: [{ title: "Only", legs }],
+};
 const pageOver = (plan, recs) =>
   sheet.renderReaderPathPage({
     name: "001_p",
     plan,
-    top: "a",
     rp: RP,
     legs: legs.map((leg) => ({
       leg,
@@ -266,7 +272,9 @@ for (const [n, record] of Object.entries(held))
   writeFileSync(join(root, "plans", "001_p", "rs", `${n}.yaml`), stringifyYaml(record));
 writeFileSync(
   join(root, "plans", "001_p", "reader-path.yaml"),
-  stringifyYaml({ sections: [{ title: "Only", legs: legs.map((l) => ({ id: l.id, statement: l.statement })) }] }),
+  stringifyYaml({
+    stretches: [{ id: "only", title: "Only", holds: legs.map((l) => ({ id: l.id, statement: l.statement })) }],
+  }),
 );
 const planFile = join(root, "plans", "001_p", "document-plan.yaml");
 const show = (plan) => {

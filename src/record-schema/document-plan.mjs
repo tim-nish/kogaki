@@ -1,5 +1,6 @@
 // record-schema/document-plan — the function under each name of schema/document-plan.rules.json. Each reads a plan
-// its schema has passed, and one a rule listed before it has passed, and answers one refusal or null.
+// its schema has passed, and one a rule listed before it has passed, and answers one refusal or null. The rules over
+// the connections read the plan's ReaderPath, handed in as `context.rp` (kogaki#2104).
 import { nodeOf, ROLE_TREE, sharedNamed, treeAttachments, treeRoles } from "../document-plan/role-tree-file.mjs";
 
 const SHARED_ROLES = "shared_roles";
@@ -9,11 +10,45 @@ const sharedRole = (at, s) => `${at}: the shared Role ${s.name}`;
 const tree = (at) => `${at}: \`${ROLE_TREE}\``;
 const attachment = (at, j) => `${tree(at)}: the attachment ${j.child} under ${j.parent}`;
 
-// The RSs that are the Satellite of no connection.
-export const topsOf = (plan) => {
-  const satellites = new Set(plan.connections.map((c) => c.satellite));
-  return plan.order.filter((rs) => !satellites.has(rs));
+// THE GROUPS A CONNECTION STANDS IN (kogaki#2104): the top-level Stretches, then each Stretch, each with what it is
+// called in a refusal and the ids of its members.
+const TOP_LEVEL = "the top level";
+export function groupsOf(rp) {
+  const out = [{ name: TOP_LEVEL, members: rp.stretches.map((s) => s.id) }];
+  const walk = (s) => {
+    out.push({ name: `Stretch ${s.label} (${s.id})`, members: s.members.map((m) => m.id) });
+    for (const m of s.members) if (m.kind === "stretch") walk(m);
+  };
+  rp.stretches.forEach(walk);
+  return out;
+}
+
+// The group each member of the ReaderPath stands in, by its id.
+const placesOf = (rp) => new Map(groupsOf(rp).flatMap((g) => g.members.map((id) => [id, g.name])));
+
+// The members of a group that are the Satellite of no connection.
+const topsIn = (group, connections) => {
+  const satellites = new Set(connections.map((c) => c.satellite));
+  return group.members.filter((id) => !satellites.has(id));
 };
+
+// THE NUCLEUS OF THE ARTICLE (kogaki#2104) and the Stretches holding it: the ids met from the top level down by taking,
+// in each group on the way, the member that is the Satellite of no connection, the Nucleus's Leg last; empty where a
+// group on the way has not exactly one such member.
+export function nucleusPath(plan, rp) {
+  const satellites = new Set(plan.connections.map((c) => c.satellite));
+  const out = [];
+  for (let members = rp.stretches; ;) {
+    const free = members.filter((m) => !satellites.has(m.id));
+    if (free.length !== 1) return [];
+    out.push(free[0].id);
+    if (free[0].kind === "leg") return out;
+    members = free[0].members;
+  }
+}
+
+// The id of the Nucleus's Leg, or null.
+export const nucleusOf = (plan, rp) => nucleusPath(plan, rp).at(-1) ?? null;
 
 // The first refusal a function gives over a list, or null.
 const first = (list, refusalOf) => {
@@ -43,33 +78,43 @@ export const RULES = Object.freeze({
       c.satellite === c.nucleus ? `${connection(at, c)}: its Satellite is its own Nucleus` : null,
     ),
 
-  "a-connection-names-rss-of-the-order": (plan, at) =>
-    first(plan.connections, (c) => {
-      const outside = [c.satellite, c.nucleus].find((rs) => !plan.order.includes(rs));
-      return outside === undefined ? null : `${connection(at, c)}: the RS ${outside} is not in the order`;
-    }),
+  "a-connection-joins-two-members-of-one-stretch": (plan, at, { rp }) => {
+    const places = placesOf(rp);
+    return first(plan.connections, (c) => {
+      const unknown = [c.satellite, c.nucleus].find((id) => !places.has(id));
+      if (unknown !== undefined) return `${connection(at, c)}: ${unknown} is no Leg and no Stretch of the ReaderPath`;
+      const [s, n] = [places.get(c.satellite), places.get(c.nucleus)];
+      return s === n
+        ? null
+        : `${connection(at, c)}: ${c.satellite} stands in ${s} and ${c.nucleus} in ${n}; both ends stand in one`;
+    });
+  },
 
-  "an-rs-is-the-satellite-of-one-connection": (plan, at) => {
+  "a-member-is-the-satellite-of-one-connection": (plan, at) => {
     const seen = new Set();
     return first(plan.connections, (c) => {
-      if (seen.has(c.satellite)) return `${at}: the RS ${c.satellite} is the Satellite of two connections`;
+      if (seen.has(c.satellite)) return `${at}: ${c.satellite} is the Satellite of two connections`;
       seen.add(c.satellite);
       return null;
     });
   },
 
-  "the-connections-return-to-no-rs": (plan, at) => {
+  "the-connections-return-to-no-member": (plan, at) => {
     const walked = returning(new Map(plan.connections.map((c) => [c.satellite, c.nucleus])));
     return walked ? `${at}: the connections ${walked.join(" -> ")} return to ${walked[0]}` : null;
   },
 
-  "one-rs-is-the-satellite-of-none": (plan, at) => {
-    const tops = topsOf(plan);
-    if (tops.length === 1) return null;
-    return tops.length
-      ? `${at}: the RSs ${tops.join(", ")} are each the Satellite of no connection; one is`
-      : `${at}: every RS is the Satellite of a connection; one is not`;
-  },
+  "one-member-of-a-group-is-the-satellite-of-none": (plan, at, { rp }) =>
+    first(
+      groupsOf(rp).filter((g) => g.members.length > 1),
+      (g) => {
+        const tops = topsIn(g, plan.connections);
+        if (tops.length === 1) return null;
+        return tops.length
+          ? `${at}: in ${g.name} the members ${tops.join(", ")} are each the Satellite of no connection; one is`
+          : `${at}: in ${g.name} every member is the Satellite of a connection; one is not`;
+      },
+    ),
 
   "a-shared-role-stands-once": (plan, at) => {
     const names = new Set();

@@ -19,6 +19,8 @@ Each article has a folder of its own, `plans/<number>_<label>/`, on the maintain
 
 The page has one form, and it is drawn only once the plan's first parts are in place: a file giving the order in which the reader meets the statements, a file for each statement, the plan itself, and at least one role that two statements share. Until then each command still does its own work and prints one line for each part that is missing. The example passage each statement is written after is chosen later, and the page says which statements have none yet.
 
+The order file groups the statements into stretches, and a stretch may hold smaller stretches. A connection joins two members of one stretch, each a statement or a stretch, or two top-level stretches; in each stretch every member but one is joined to another. The page draws one graph of the top-level stretches, then one graph inside each stretch of two or more members, and borders the article's main statement and the stretches that hold it.
+
 A person publishes. The line that makes an article public is typed by the maintainer, and a hook refuses it from an agent's session.
 
 ## Using it
