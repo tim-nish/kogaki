@@ -19,10 +19,10 @@ export const INPUTS = [
   ["statement", "its Statement changed"],
   ["passage", "its Passage's text changed"],
   ["prompt", "the prompt file changed"],
-  ["section_prose", "the prose before it in its Section changed"],
+  ["section_prose", "the prose before it in its Stretch changed"],
 ];
 export const NOT_CHOSEN = "no writing is chosen";
-export const BEFORE_IT = "a Leg before it in its Section is to be written";
+export const BEFORE_IT = "a Leg before it in its Stretch is to be written";
 // A Leg whose Passage is not chosen yet (kogaki#2103): it is to be written, and no writing of it can be made.
 export const NO_PASSAGE = "no Passage is chosen";
 
@@ -54,16 +54,17 @@ export const stateText = (chosen) => stringifyYaml({ chosen });
 // A writing's prose, whole as the Writer gave it.
 export const proseOf = (folder, id, k) => readFileSync(join(writingDir(folder, id, k), "prose.md"), "utf8");
 
-// THE STATEMENTS PART OF EVERY PACKET: each Section's title, then its Statements numbered through the whole file.
+// THE STATEMENTS PART OF EVERY PACKET: each top-level Stretch's title, then the Statements of its Legs at any depth,
+// numbered through the whole file (kogaki#2104).
 export function statementsText(rp) {
-  return rp.sections
+  return rp.tops
     .map((s) => [`## ${s.title}`, ...s.legs.map((l) => `${l.number}. ${l.statement}`)].join("\n"))
     .join("\n\n");
 }
 
-// The chosen prose of the Legs before `leg` in its Section, in order, or NO_PROSE.
+// The chosen prose of the Legs before `leg` in its top-level Stretch, in order, or NO_PROSE.
 export function sectionProse(rp, folder, chosen, leg) {
-  const before = rp.sections[leg.section].legs.filter((l) => l.number < leg.number);
+  const before = rp.tops[leg.top].legs.filter((l) => l.number < leg.number);
   const texts = before.filter((l) => chosen[l.id]).map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
   return texts.length ? texts.join("\n\n") : NO_PROSE;
 }
@@ -97,13 +98,13 @@ export function callOf(folder, id, k) {
 
 // THE STATE OF EVERY LEG, in the ReaderPath's order: `{ leg, state, reason, chosen, writings }`. A Leg is to be
 // written where it has no Passage, no chosen writing, or a writing built from other inputs; every Leg after it in its
-// Section is to be written with it. A Leg whose own inputs stand while the Statements part changed is written under an
+// top-level Stretch is to be written with it. A Leg whose own inputs stand while the Statements part changed is written under an
 // earlier ReaderPath.
 export function legStates(rp, folder) {
   const chosen = readChosen(folder);
   const statements = sha(statementsText(rp));
   const out = [];
-  for (const s of rp.sections) {
+  for (const s of rp.tops) {
     let cascade = false;
     for (const leg of s.legs) {
       const writings = writingsOf(folder, leg.id);
@@ -135,10 +136,10 @@ export function legStates(rp, folder) {
   return out;
 }
 
-// THE DRAFT: each Section's title, then the chosen prose of its Legs in order.
+// THE DRAFT: each top-level Stretch's title, then the chosen prose of its Legs in order.
 export function draftText(rp, folder) {
   const chosen = readChosen(folder);
-  return rp.sections
+  return rp.tops
     .map((s) => {
       const prose = s.legs
         .filter((l) => writingsOf(folder, l.id).includes(chosen[l.id]))

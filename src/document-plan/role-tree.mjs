@@ -1,7 +1,7 @@
 // document-plan/role-tree — the verbs `tree add`, `tree remove`, `tree attach` and `tree detach` of src/document-plan.mjs
 // and the tree's read of `check`: which Role of a DocumentPlan stands under which. No RS file is rewritten and no model
 // is called; what is added and attached is passed by the Session.
-import { documentPlanRefusal, readDocumentPlan } from "./file.mjs";
+import { documentPlanRefusal, readDocumentPlan, readerPathOf } from "./file.mjs";
 import { ROLE_TREE, roleTreeHeldRefusal, sharedMentions, treeAttachments, treeRoles } from "./role-tree-file.mjs";
 import { rsRecord, writePlan } from "./shared-roles.mjs";
 
@@ -29,7 +29,7 @@ function withTree(plan, roles, attachments) {
 
 // The plan is rewritten only where neither the plan's own refusal nor the RS files' meets the tree.
 function written({ path, at, rsDir }, next, lines) {
-  const refusal = documentPlanRefusal(next, at) ?? treeHeldRefusal(next, at, rsDir);
+  const refusal = documentPlanRefusal(next, at, readerPathOf(path, at).rp) ?? treeHeldRefusal(next, at, rsDir);
   if (refusal) return refused(refusal);
   writePlan(path, next);
   return { status: 0, lines };

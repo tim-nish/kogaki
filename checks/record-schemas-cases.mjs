@@ -157,23 +157,26 @@ ok(
 );
 
 // (f) THE NAMED RULES run after the shape, in the order listed, and stop at the first refusal; a rule a caller
-// leaves out is not run.
+// leaves out is not run. A DocumentPlan's rules read its ReaderPath, here one Stretch holding a, b and c (kogaki#2104).
+const leg = (id) => ({ kind: "leg", id });
+const rp = { stretches: [{ kind: "stretch", id: "s", label: "1", members: [leg("a"), leg("b"), leg("c")] }] };
 const twoTops = { ...plan(), connections: [{ satellite: "b", relation: "evidence", nucleus: "a" }] };
+const said = refusalOf("document-plan", twoTops, "f", { rp });
 ok(
-  refusalOf("document-plan", plan(), "f") === null &&
-    refusalOf("document-plan", twoTops, "f") === "f: the RSs a, c are each the Satellite of no connection; one is",
-  `(f) a plan with two RSs under no connection is not refused by its rule: ${refusalOf("document-plan", twoTops, "f")}`,
+  refusalOf("document-plan", plan(), "f", { rp }) === null &&
+    said === "f: in Stretch 1 (s) the members a, c are each the Satellite of no connection; one is",
+  `(f) a plan with two members under no connection is not refused by its rule: ${said}`,
 );
 const selfAndOutside = plan();
 selfAndOutside.connections[0] = { satellite: "z", relation: "evidence", nucleus: "z" };
 ok(
-  refusalOf("document-plan", selfAndOutside, "f") ===
+  refusalOf("document-plan", selfAndOutside, "f", { rp }) ===
     "f: the connection z:evidence:z: its Satellite is its own Nucleus",
   "(f) of two rules a plan breaks, the one listed first does not answer",
 );
 const shapeFirst = { ...twoTops, note: "x" };
 ok(
-  refusalOf("document-plan", shapeFirst, "f") === "f carries the key `note`, which it does not declare",
+  refusalOf("document-plan", shapeFirst, "f", { rp }) === "f carries the key `note`, which it does not declare",
   "(f) a plan breaking its schema and a rule is not refused by its schema first",
 );
 const twoRelations = {

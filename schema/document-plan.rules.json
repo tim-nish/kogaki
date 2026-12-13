@@ -4,20 +4,20 @@
     "says": "The Satellite of a connection is not its own Nucleus."
   },
   {
-    "name": "a-connection-names-rss-of-the-order",
-    "says": "The Satellite and the Nucleus of a connection are RSs of the order."
+    "name": "a-connection-joins-two-members-of-one-stretch",
+    "says": "The Satellite and the Nucleus of a connection are members of one Stretch of the ReaderPath, each a Leg or a Stretch, or are both top-level Stretches."
   },
   {
-    "name": "an-rs-is-the-satellite-of-one-connection",
-    "says": "No RS is the Satellite of two connections."
+    "name": "a-member-is-the-satellite-of-one-connection",
+    "says": "No Leg or Stretch is the Satellite of two connections."
   },
   {
-    "name": "the-connections-return-to-no-rs",
-    "says": "Following the connections from a Satellite to its Nucleus never returns to the RS it started from."
+    "name": "the-connections-return-to-no-member",
+    "says": "Following the connections from a Satellite to its Nucleus never returns to the member it started from."
   },
   {
-    "name": "one-rs-is-the-satellite-of-none",
-    "says": "Exactly one RS of the order is the Satellite of no connection: the top Nucleus."
+    "name": "one-member-of-a-group-is-the-satellite-of-none",
+    "says": "In every Stretch holding two or more members, and among the top-level Stretches where there are two or more, exactly one member is the Satellite of no connection."
   },
   {
     "name": "a-shared-role-stands-once",

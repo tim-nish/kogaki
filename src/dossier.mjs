@@ -4,12 +4,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { STYLE } from "./dossier/style.mjs";
-import { readDocumentPlan } from "./document-plan/file.mjs";
+import { nucleusPath, readDocumentPlan } from "./document-plan/file.mjs";
 import { roleTreeHeldRefusal, roleTreeOf } from "./document-plan/role-tree-file.mjs";
 import { PAGE_FILE, PLAN_RS_DIR, planPathOf } from "./document-plan/place.mjs";
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "./rs/file.mjs";
 import { unitTexts } from "./unit-address.mjs";
-import { passagePath, passageText, READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
+import { allStretches, passagePath, passageText, READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
 import { check as checkDocumentPlan } from "./document-plan.mjs";
 import {
   draftDir,
@@ -60,6 +60,7 @@ export const BRIEF_COLUMNS = [
   "Roles first used here",
   "position",
   "rs",
+  "stretch",
   "nucleus",
   "context",
   "shared",
@@ -439,7 +440,7 @@ function roleTreePart(plan, records) {
   );
 }
 
-// ---- A PLAN'S PAGE OVER ITS READERPATH (kogaki#2064): the Legs in the ReaderPath's order, each Section under its
+// ---- A PLAN'S PAGE OVER ITS READERPATH (kogaki#2064): the Legs in the ReaderPath's order, each Stretch under its
 // title, each Leg's card carrying its Statement, Passage, Packet and Prose, then its RS file where it has one ----
 export const ORDER_LINE = "document-plan.yaml orders the Legs otherwise; this page follows reader-path.yaml.";
 export const OTHER_WORDING_LINE = "The RS file was read from another wording than the Statement.";
@@ -458,7 +459,8 @@ export const VISITED_COLOUR = "#c4a7f5";
 const LINK_CSS =
   `a{color:${LINK_COLOUR}}a:visited{color:${VISITED_COLOUR}}` + ".mermaid a,.mermaid a:visited{color:inherit}";
 const RP_CSS =
-  "h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}.rs-card details{margin:.3em 0}" +
+  "h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}h4.stretch-title{font-size:1em;text-transform:none;letter-spacing:0;color:inherit}" +
+  ".rs-card details{margin:.3em 0}tr.nucleus td{background:#21344f}" +
   ".unit-label{font-size:.8em;white-space:nowrap;margin-right:.5em}" +
   ".copy-line{text-align:right;margin:.3em 0}.copy{font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}" +
   ".page-nav{position:fixed;right:1em;bottom:1em;z-index:10;font-size:.85em;background:#1d2128;border:1px solid #445;border-radius:6px;opacity:.85}" +
@@ -489,19 +491,44 @@ const PAGE_SCRIPT =
   JSON.stringify(COPY_LABEL) +
   "},1500);});}));";
 
-// THE READERPATH GRAPH OVER LEGS: one node per Leg labelled with its number and id, one arrow per connection of the
-// DocumentPlan joining two Legs, the top Nucleus marked where it is a Leg, each node a link to its Leg's card.
-export function legsGraphText(legs, connections, top) {
-  const at = new Map(legs.map((l) => [l.id, l.number]));
+// THE READERPATH GRAPHS (kogaki#2104): one of the top-level Stretches, then one inside each Stretch holding two or more
+// members. A graph's nodes are the members of one group, each a link to its Leg's card or its Stretch's graph; an
+// arrow runs from Satellite to Nucleus inside the group, and no arrow leaves it. The Nucleus and the Stretches holding
+// it carry an accented border; no node is filled.
+export const stretchAnchor = (id) => `stretch-${String(id).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+const NUCLEUS_CLASS = "  classDef nucleus stroke:#e0a458,stroke-width:3px";
+// The text a node, a heading or a cell names a member by: a Leg by its number and id, a Stretch by its label and title.
+export const memberName = (m) => (m.kind === "leg" ? `${m.number} · ${m.id}` : `${m.label} · ${m.title}`);
+const drawn = (m) => m.kind === "stretch" && m.members.length > 1;
+export function groupGraphText(members, connections, onPath) {
+  const at = new Map(members.map((m, i) => [m.id, `m${i + 1}`]));
   const lines = ["flowchart LR"];
-  for (const l of legs) lines.push(`  p${l.number}[${quote(`${l.number} · ${l.id}`)}]`);
-  for (const l of legs) lines.push(`  click p${l.number} href "#${legAnchor(l.id)}" _self`);
+  for (const m of members) lines.push(`  ${at.get(m.id)}[${quote(memberName(m))}]`);
+  for (const m of members) {
+    const target = m.kind === "leg" ? legAnchor(m.id) : drawn(m) ? stretchAnchor(m.id) : null;
+    if (target) lines.push(`  click ${at.get(m.id)} href "#${target}" _self`);
+  }
   for (const c of connections)
     if (at.has(c.satellite) && at.has(c.nucleus))
-      lines.push(`  p${at.get(c.satellite)} -- ${quote(c.relation)} --> p${at.get(c.nucleus)}`);
-  if (at.has(top))
-    lines.push("  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff", `  class p${at.get(top)} apex`);
+      lines.push(`  ${at.get(c.satellite)} -- ${quote(c.relation)} --> ${at.get(c.nucleus)}`);
+  const marked = members.filter((m) => onPath.has(m.id));
+  if (marked.length) lines.push(NUCLEUS_CLASS, `  class ${marked.map((m) => at.get(m.id)).join(",")} nucleus`);
   return lines.join("\n");
+}
+
+// The graphs of the ReaderPath part: the top level's, then each drawn Stretch's under its label and title.
+function readerPathGraphs(rp, connections, onPath) {
+  return (
+    graphDiv(groupGraphText(rp.stretches, connections, onPath)) +
+    allStretches(rp.stretches)
+      .filter(drawn)
+      .map(
+        (s) =>
+          `<h3 class="section-title" id="${stretchAnchor(s.id)}">${esc(memberName(s))}</h3>` +
+          graphDiv(groupGraphText(s.members, connections, onPath)),
+      )
+      .join("")
+  );
 }
 
 // THE LABELS OF THE UNITS A LEG'S RS FILE CITES, each a link to the Unit's entry in the Units part, its whole
@@ -571,11 +598,11 @@ function legCard(d, rs, join, shared, served) {
   );
 }
 
-// THE DRAFT PART (kogaki#2076): what the plan's Draft holds, in its order, as `draftText` builds it — each Section's
+// THE DRAFT PART (kogaki#2076): what the plan's Draft holds, in its order, as `draftText` builds it — each Stretch's
 // title, then the chosen prose of its Legs, a Leg with no chosen writing adding nothing — each prose led by its Leg's
 // number, a link to that Leg's card.
 function draftPart(rp, byId) {
-  return rp.sections
+  return rp.tops
     .map(
       (s) =>
         `<h3 class="section-title">${esc(s.title)}</h3>` +
@@ -620,41 +647,61 @@ function japanesePart({ en, ja }) {
 // `legs` holds, for each Leg in the ReaderPath's order, the Leg and what `legCard` draws; `records` maps a Leg's id,
 // and each RS the DocumentPlan orders, to what readRs returned where its file exists; `missing` names the first RS
 // the DocumentPlan orders that has no file, or null.
-export function renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served, japanese = null }) {
+export function renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese = null }) {
   const shared = missing ? new Map() : sharedOfPlan(plan);
-  const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
+  const stretchOf = new Map(allStretches(rp.stretches).map((s) => [s.id, s]));
+  // A connection's Nucleus as the table and a card name it: a Leg by its id, a Stretch by its label.
+  const joinOf = new Map(
+    plan.connections.map((c) => [c.satellite, { ...c, nucleus: stretchOf.get(c.nucleus)?.label ?? c.nucleus }]),
+  );
+  const onPath = new Set(nucleusPath(plan, rp));
   const ids = rp.legs.map((l) => l.id);
   const otherOrder = plan.order.join(" ") !== ids.join(" ");
   const readerPath = table(
-    ["position", "rs", "statement", "relation", "nucleus", "units"],
+    ["position", "rs", "stretch", "statement", "relation", "nucleus", "units"],
     rp.legs.map((l) => {
       const c = joinOf.get(l.id);
-      return row([
-        esc(l.number),
-        esc(l.id),
-        esc(l.statement),
-        esc(c ? c.relation : ""),
-        esc(c ? c.nucleus : ""),
-        unitLabels(records.get(l.id) ?? null, served),
-      ]);
+      return row(
+        [
+          esc(l.number),
+          esc(l.id),
+          esc(l.stretch),
+          esc(l.statement),
+          esc(c ? c.relation : ""),
+          esc(c ? c.nucleus : ""),
+          unitLabels(records.get(l.id) ?? null, served),
+        ],
+        onPath.has(l.id) ? "nucleus" : "",
+      );
     }),
   );
   const byId = new Map(legs.map((d) => [d.leg.id, d]));
-  const sections = rp.sections
-    .map(
-      (s) =>
-        `<h3 class="section-title">${esc(s.title)}</h3><div class="cards">` +
-        s.legs
-          .map((l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served))
-          .join("") +
-        "</div>",
-    )
-    .join("");
+  const card = (l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served);
+  // The cards of a Stretch's members in reading order, a held Stretch's under its title as a smaller heading.
+  const cardsOf = (s) => {
+    const out = [];
+    let run = [];
+    const close = () => {
+      if (run.length) out.push(`<div class="cards">${run.join("")}</div>`);
+      run = [];
+    };
+    for (const m of s.members) {
+      if (m.kind === "leg") {
+        run.push(card(m));
+        continue;
+      }
+      close();
+      out.push(`<h4 class="stretch-title">${esc(m.title)}</h4>`, cardsOf(m));
+    }
+    close();
+    return out.join("");
+  };
+  const sections = rp.stretches.map((s) => `<h3 class="section-title">${esc(s.title)}</h3>` + cardsOf(s)).join("");
   const parts = [
     part(
       "ReaderPath",
       (otherOrder ? line(ORDER_LINE, "muted") : "") +
-        graphDiv(legsGraphText(rp.legs, plan.connections, top)) +
+        readerPathGraphs(rp, plan.connections, onPath) +
         copyControl(statementsText(rp)) +
         readerPath,
     ),
@@ -677,7 +724,7 @@ export function renderReaderPathPage({ name, plan, top, rp, legs, records, missi
 }
 
 // WHAT A READERPATH PLAN'S PAGE IS DRAWN FROM, read from the files with no call: `{ html }` or `{ error }`.
-function readerPathPage({ name, plan, top, rp, folder, root, at }) {
+function readerPathPage({ name, plan, rp, folder, root, at }) {
   const records = new Map();
   let missing = null;
   for (const rs of [...plan.order, ...rp.legs.map((l) => l.id)]) {
@@ -720,7 +767,7 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
     existsSync(jaPath) && existsSync(enPath)
       ? { en: readFileSync(enPath, "utf8"), ja: readFileSync(jaPath, "utf8") }
       : null;
-  return { html: renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served, japanese }) };
+  return { html: renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese }) };
 }
 
 // THE OPENING WORDS OF EACH LINE NAMING A PART THE PLAN'S INITIAL STATE LACKS (kogaki#2103).
@@ -732,11 +779,16 @@ export const NOT_DRAWN = "dossier: not drawn:";
 function initialStateGaps(abs, at) {
   const folder = dirname(abs);
   const gaps = [];
-  const plan = existsSync(abs) ? checkDocumentPlan([abs]) : { status: 1, lines: [`${at(abs)} does not exist`] };
-  if (plan.status !== 0) gaps.push(...plan.lines.map((l) => l.replace(/^refused: /, "")));
-  else if (!(readDocumentPlan(abs, at(abs)).plan.shared_roles || []).length)
-    gaps.push(`${at(abs)} holds no shared Role; \`node src/document-plan.mjs share\` adds one`);
   const rp = readReaderPath(folder);
+  // The plan's file is read against its ReaderPath (kogaki#2104), so it is checked only beside a whole one.
+  const plan = !existsSync(abs)
+    ? { status: 1, lines: [`${at(abs)} does not exist`] }
+    : rp.absent || rp.refusals
+      ? { status: 0, lines: [], unread: true }
+      : checkDocumentPlan([abs]);
+  if (plan.status !== 0) gaps.push(...plan.lines.map((l) => l.replace(/^refused: /, "")));
+  else if (!plan.unread && !(readDocumentPlan(abs, at(abs)).plan.shared_roles || []).length)
+    gaps.push(`${at(abs)} holds no shared Role; \`node src/document-plan.mjs share\` adds one`);
   if (rp.absent) gaps.push(`${at(join(folder, READER_PATH_FILE))} does not exist`);
   else if (rp.refusals) gaps.push(...rp.refusals.map((r) => `${READER_PATH_FILE}: ${r}`));
   else
@@ -769,7 +821,7 @@ function showPlanMain(planPath) {
   const read = readDocumentPlan(abs, at(abs));
   const rp = readReaderPath(dirname(abs));
   const name = basename(dirname(abs));
-  const page = readerPathPage({ name, plan: read.plan, top: read.top, rp, folder: dirname(abs), root, at });
+  const page = readerPathPage({ name, plan: read.plan, rp, folder: dirname(abs), root, at });
   if (page.error) {
     process.stderr.write(`dossier: ${page.error}\n`);
     process.exit(1);

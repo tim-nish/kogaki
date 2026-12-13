@@ -10,10 +10,11 @@ import { fileURLToPath } from "node:url";
 import {
   connectionRefusal,
   documentPlanRefusal,
+  nucleusOf,
   orderRefusal,
   readDocumentPlan,
+  readerPathOf,
   SHARED_ROLES,
-  topsOf,
 } from "./document-plan/file.mjs";
 import { redrawPage } from "./document-plan/page.mjs";
 import {
@@ -67,13 +68,17 @@ export function open({ label }) {
 }
 
 // CREATE (kogaki#1976): `{ status, lines, path }`; nothing is written unless `written:` is printed. The plan is the
-// folder `open` made, and its RS files are read from the rs/ in it (kogaki#2069).
+// folder `open` made, and its RS files are read from the rs/ in it (kogaki#2069); each end of a connection is a Leg or
+// a Stretch of the ReaderPath in it (kogaki#2104).
 export function create({ plan: given, order, connects }) {
   if (given === null) return refused("no --plan is given; a plan's folder is made by `open --label <label>`");
   const named = planPathOf(given);
   if (named.error) return refused(named.error);
   const { path } = named;
   if (existsSync(path)) return refused(`${relFromRepo(path)} exists`);
+  const read = readerPathOf(path, relFromRepo(path));
+  if (read.error) return refused(read.error);
+  const { rp } = read;
   const rsDir = planRsDir(path);
   const badOrder = orderRefusal(order, "--order");
   if (badOrder) return refused(badOrder);
@@ -90,22 +95,22 @@ export function create({ plan: given, order, connects }) {
     const m = CONNECT.exec(given);
     if (!m) return refused(`--connect ${JSON.stringify(given)} is not <satellite>:<relation>:<nucleus>`);
     const c = { satellite: m[1], relation: m[2], nucleus: m[3] };
-    const bad = connectionRefusal(c, order, "--connect");
+    const bad = connectionRefusal(c, rp, "--connect");
     if (bad) return refused(bad);
     connections.push(c);
   }
   const plan = { order, connections };
-  const refusal = documentPlanRefusal(plan, "the plan");
+  const refusal = documentPlanRefusal(plan, "the plan", rp);
   if (refusal) return refused(refusal);
-  const [top] = topsOf(plan);
-  const { record, apex } = records.get(top);
+  const top = nucleusOf(plan, rp);
+  const held = records.get(top);
   writeFileSync(path, stringifyYaml(plan, { header: PLAN_HEADER }));
   return {
     status: 0,
     path,
     lines: [
       `written: ${relFromRepo(path)}`,
-      `top nucleus: ${top} ${sentenceOf(record, apex)}`,
+      held ? `top nucleus: ${top} ${sentenceOf(held.record, held.apex)}` : `top nucleus: ${top}`,
       `rs: ${order.length}`,
       `connections: ${connections.length}`,
     ],

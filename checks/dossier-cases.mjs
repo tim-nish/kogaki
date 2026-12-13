@@ -1,5 +1,5 @@
 // The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076, kogaki#2085, kogaki#2103): the page `dossier.mjs show
-// --plan` draws, over a scratch plan this file writes of two Sections and three Legs and one shared Role, the first
+// --plan` draws, over a scratch plan this file writes of two Stretches and three Legs and one shared Role, the first
 // Leg's RS file citing two Units, the second's none and the third's one whose text the fixture withholds, the first Leg
 // written twice by a stand-in program in the Writer's place; then (8) a second plan built one command at a time, whose
 // page is refused until its initial state is whole. Run from the repository root; no model is called.
@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const fails = [];
 let cases = 0;
@@ -25,7 +26,7 @@ const ok = (cond, msg) => {
   if (!cond) fails.push(msg);
 };
 const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
-const { stringifyYaml } = await load("src/yaml.mjs");
+const { parseYaml, stringifyYaml } = await load("src/yaml.mjs");
 const { readChosen, stateText } = await load("src/reader-path/writings.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "dossier-"));
@@ -105,7 +106,7 @@ writeFileSync(
     order: ["alpha", "bravo", "charlie"],
     connections: [
       { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
-      { satellite: "charlie", relation: "background", nucleus: "alpha" },
+      { satellite: "second", relation: "background", nucleus: "first" },
     ],
     shared_roles: [
       {
@@ -121,12 +122,13 @@ writeFileSync(
 writeFileSync(
   join(folder, "reader-path.yaml"),
   stringifyYaml({
-    sections: [
-      { title: TITLES[0], legs: ["alpha", "bravo"] },
-      { title: TITLES[1], legs: ["charlie"] },
+    stretches: [
+      { id: "first", title: TITLES[0], legs: ["alpha", "bravo"] },
+      { id: "second", title: TITLES[1], legs: ["charlie"] },
     ].map((s) => ({
+      id: s.id,
       title: s.title,
-      legs: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: "geography_first" })),
+      holds: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: "geography_first" })),
     })),
   }),
 );
@@ -145,6 +147,13 @@ const unesc = (x) =>
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
+// The text of every graph in the ReaderPath part, one after another (kogaki#2104).
+const readerPathGraphs = (page) =>
+  [
+    ...between(page, '<section class="card" id="readerpath">', "</section>").matchAll(
+      /<summary>Graph as text<\/summary><pre>([^<]*)<\/pre>/g,
+    ),
+  ].map((m) => unesc(m[1]));
 const between = (s, from, to) => {
   const a = s.indexOf(from);
   if (a < 0) return "";
@@ -190,18 +199,20 @@ try {
     `a plan command over the scratch plan does not draw its dossier.html again: ${redraw.status} ${redraw.stdout}${redraw.stderr}`,
   );
 
-  // 1. A node of the ReaderPath graph leads to its Leg's card.
-  const graph = unesc(between(page, "<summary>Graph as text</summary><pre>", "</pre>"));
+  // 1. A node of a ReaderPath graph leads to its Leg's card: alpha and bravo stand in the Stretch `first`, which has a
+  // graph of its own; charlie stands alone in `second`, which has none (kogaki#2104).
+  const graph = readerPathGraphs(page).join("\n");
   for (const id of Object.keys(STATEMENTS)) {
     ok(page.includes(`<article class="rs-card" id="leg-${id}">`), `the card of ${id} holds the anchor leg-${id}`);
     ok(
-      graph.split("\n").filter((l) => l.includes("click ") && l.includes(`"#leg-${id}"`)).length === 1,
-      `the graph's text holds one link naming the anchor of ${id}:\n${graph}`,
+      graph.split("\n").filter((l) => l.includes("click ") && l.includes(`"#leg-${id}"`)).length ===
+        (id === "charlie" ? 0 : 1),
+      `the graphs' text does not hold one link naming the anchor of ${id}, or none for charlie:\n${graph}`,
     );
   }
   ok(
-    graph.split("\n").filter((l) => /^\s*click /.test(l)).length === 3,
-    "the graph's text holds one link per Leg and no other",
+    graph.split("\n").filter((l) => /^\s*click /.test(l)).length === 3 && graph.includes('"#stretch-first"'),
+    "the graphs' text holds a link for alpha, bravo and the graph of `first`, and no other",
   );
 
   // 2. One navigation control.
@@ -269,8 +280,9 @@ try {
 
   // 5. A Leg shows the Units its RS file cites.
   const rowOf = (id) =>
-    [...readerPathPart.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]).find((row) => row.includes(`<td>${id}</td>`)) ??
-    "";
+    [...readerPathPart.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)]
+      .map((m) => m[1])
+      .find((row) => row.includes(`<td>${id}</td>`)) ?? "";
   const labelsIn = (html) => [...html.matchAll(/<a class="unit-label" href="#([^"]+)" title="([^"]+)">([^<]*)<\/a>/g)];
   const want = ["lesson:A check looks only where…", "decision:Files first"];
   for (const [where, html] of [
@@ -331,7 +343,7 @@ try {
       );
   ok(/\.mermaid a[^{]*\{color:inherit\}/.test(style), "a link inside the graph inherits its colour");
 
-  // 7. The Draft part: each Section's title once, the chosen prose of its Legs in order, each led by its Leg's number.
+  // 7. The Draft part: each top-level Stretch's title once, the chosen prose of its Legs in order, each led by its Leg's number.
   ok(
     page.split('<section class="card" id="draft">').length - 1 === 1,
     "the page holds exactly one part headed Draft, anchored",
@@ -471,8 +483,8 @@ try {
     "(8) src/dossier.mjs still holds renderPlanPage",
   );
 
-  // A second plan, its RS files read in and the plan made with no ReaderPath file: `create` writes the plan's file,
-  // exits 0 and prints the line naming the missing file, and no page is written.
+  // A second plan, its RS files read in and no ReaderPath file: `create` is refused naming the missing file, and writes
+  // no plan file and no page (kogaki#2104).
   const second = join(r, "plans", "002_initial");
   const secondPage = join(second, "dossier.html");
   mkdirSync(join(second, "rs"), { recursive: true });
@@ -488,11 +500,12 @@ try {
     "bravo:evidence:alpha",
   ]);
   ok(
-    created.status === 0 &&
-      existsSync(join(second, "document-plan.yaml")) &&
-      created.stdout.split("\n").some((l) => l.startsWith(NOT_DRAWN) && l.includes("reader-path.yaml")) &&
+    created.status === 1 &&
+      !existsSync(join(second, "document-plan.yaml")) &&
+      created.stdout.startsWith("refused: ") &&
+      created.stdout.includes("reader-path.yaml") &&
       !existsSync(secondPage),
-    `(8) create over a plan with no ReaderPath file does not write the plan, exit 0 and print the line naming it: ${created.status} ${created.stdout}${created.stderr}`,
+    `(8) create over a plan with no ReaderPath file is not refused naming it with nothing written: ${created.status} ${created.stdout}${created.stderr}`,
   );
   const shown = node(["src/dossier.mjs", "show", "--plan", "2"]);
   ok(
@@ -502,9 +515,27 @@ try {
 
   // Its ReaderPath, no Leg naming a Passage, and a Leg `delta` with no RS file, in a plan with no shared Role: both lines.
   const legsOf = (ids) => ({
-    sections: [{ title: "Only", legs: ids.map((id) => ({ id, statement: STATEMENTS[id] ?? "A delta follows." })) }],
+    stretches: [
+      { id: "only", title: "Only", holds: ids.map((id) => ({ id, statement: STATEMENTS[id] ?? "A delta follows." })) },
+    ],
   });
   writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo", "delta"])));
+  const made = node([
+    "src/document-plan.mjs",
+    "create",
+    "--plan",
+    "2",
+    "--order",
+    "alpha,bravo",
+    "--connect",
+    "bravo:evidence:alpha",
+    "--connect",
+    "delta:elaboration:alpha",
+  ]);
+  ok(
+    made.status === 0 && existsSync(join(second, "document-plan.yaml")) && !existsSync(secondPage),
+    `(8) create beside the ReaderPath does not write the plan with no page: ${made.status} ${made.stdout}${made.stderr}`,
+  );
   const both = node(["src/dossier.mjs", "show", "--plan", "2"]);
   ok(
     both.status === 1 &&
@@ -537,6 +568,9 @@ try {
     `(8) with the shared Role added, the Leg with no RS file is not still named alone with no page written: ${shared.stdout} ${lacking.status} ${lacking.stderr}`,
   );
   writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo"])));
+  const secondPlan = parseYaml(readFileSync(join(second, "document-plan.yaml"), "utf8"), "plan");
+  secondPlan.connections = secondPlan.connections.filter((c) => c.satellite !== "delta");
+  writeFileSync(join(second, "document-plan.yaml"), stringifyYaml(secondPlan));
   const drawn = node(["src/dossier.mjs", "show", "--plan", "2"]);
   ok(
     drawn.status === 0 && drawn.stderr === "" && existsSync(secondPage),
@@ -551,11 +585,11 @@ try {
     JSON.stringify(h2) === JSON.stringify(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]),
     `(8) the page of a whole initial state does not hold the six parts in order: ${h2.join(", ")}`,
   );
-  const wholeGraph = unesc(between(whole, "<summary>Graph as text</summary><pre>", "</pre>"));
+  const wholeGraph = readerPathGraphs(whole).join("\n");
   ok(
     ["alpha", "bravo"].every(
       (id) => wholeGraph.split("\n").filter((l) => /^\s*click /.test(l) && l.includes(`"#leg-${id}"`)).length === 1,
-    ) && wholeGraph.split("\n").filter((l) => /^\s*click /.test(l)).length === 2,
+    ) && wholeGraph.split("\n").filter((l) => /^\s*click /.test(l) && l.includes('"#leg-')).length === 2,
     `(8) not every node of the graph links to its Leg's card:\n${wholeGraph}`,
   );
   ok(
@@ -567,6 +601,110 @@ try {
       between(whole, `<article class="rs-card" id="leg-${id}">`, "</article>").includes("No Passage is chosen yet."),
     ),
     "(8) a Leg's card naming no Passage does not say that none is chosen",
+  );
+
+  // 9. THE GRAPHS OF NESTED STRETCHES (kogaki#2104): a plan of three top-level Stretches, the middle one holding two
+  // Legs and two Stretches, the second of those holding two Legs. One graph of the three, then one for each Stretch of
+  // two or more members; every arrow stands inside its own graph; the Nucleus `echo` and the Stretches holding it are
+  // bordered; its row carries the class `nucleus`.
+  const third = join(r, "plans", "003_stretches");
+  mkdirSync(join(third, "rs"), { recursive: true });
+  const ids9 = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
+  for (const id of ids9) writeFileSync(join(third, "rs", `${id}.yaml`), stringifyYaml(RS[id] ?? RS.bravo));
+  const leg9 = (id) => ({ id, statement: STATEMENTS[id] ?? `The ${id} follows.` });
+  writeFileSync(
+    join(third, "reader-path.yaml"),
+    stringifyYaml({
+      stretches: [
+        { id: "opening", title: "Opening", holds: [leg9("alpha")] },
+        {
+          id: "middle",
+          title: "Middle",
+          holds: [
+            leg9("bravo"),
+            leg9("charlie"),
+            { id: "middle_a", title: "Middle a", holds: [leg9("delta")] },
+            { id: "middle_b", title: "Middle b", holds: [leg9("echo"), leg9("foxtrot")] },
+          ],
+        },
+        { id: "closing", title: "Closing", holds: [leg9("golf")] },
+      ],
+    }),
+  );
+  const joins = [
+    "opening:background:middle",
+    "closing:summary:middle",
+    "bravo:background:middle_b",
+    "charlie:elaboration:bravo",
+    "middle_a:evidence:middle_b",
+    "foxtrot:elaboration:echo",
+  ];
+  writeFileSync(
+    join(third, "document-plan.yaml"),
+    stringifyYaml({
+      order: ids9,
+      connections: joins
+        .map((j) => j.split(":"))
+        .map(([satellite, relation, nucleus]) => ({ satellite, relation, nucleus })),
+      shared_roles: [
+        {
+          name: "examiner",
+          members: [
+            { rs: "alpha", role: "r_1" },
+            { rs: "bravo", role: "r_1" },
+          ],
+        },
+      ],
+    }),
+  );
+  const nested = node(["src/dossier.mjs", "show", "--plan", "3"]);
+  const p9 = nested.status === 0 ? readFileSync(join(third, "dossier.html"), "utf8") : "";
+  ok(nested.status === 0, `(9) show over the nested plan does not draw its page: ${nested.status} ${nested.stderr}`);
+  const graphs9 = readerPathGraphs(p9);
+  // A graph's nodes by their label, each to the node id the graph gives it; its arrows as [from, to].
+  const nodes = (g) => new Map([...g.matchAll(/^\s*(m\d+)\["([^"]*)"\]$/gm)].map((m) => [m[2], m[1]]));
+  const arrows = (g) => [...g.matchAll(/^\s*(m\d+) -- "[^"]*" --> (m\d+)$/gm)].map((m) => [m[1], m[2]]);
+  const bordered = (g) => (/^\s*class ([m\d,]+) nucleus$/m.exec(g)?.[1] ?? "").split(",").filter(Boolean);
+  ok(
+    graphs9.length === 3 && nodes(graphs9[0]).size === 3,
+    `(9) the part does not hold one graph of three nodes and one for each of middle and middle_b: ${graphs9.length}`,
+  );
+  ok(
+    graphs9.every((g) =>
+      arrows(g).every(([a, b]) => [...nodes(g).values()].includes(a) && [...nodes(g).values()].includes(b)),
+    ) && graphs9.reduce((n, g) => n + arrows(g).length, 0) === joins.length,
+    "(9) an arrow joins nodes of two graphs, or a connection is drawn other than once",
+  );
+  const label = (g, l) => nodes(g).get(l);
+  ok(
+    isDeepStrictEqual(bordered(graphs9[0]), [label(graphs9[0], "2 · Middle")]) &&
+      isDeepStrictEqual(bordered(graphs9[1]), [label(graphs9[1], "2b · Middle b")]) &&
+      isDeepStrictEqual(bordered(graphs9[2]), [label(graphs9[2], "5 · echo")]),
+    `(9) the Nucleus and the Stretches holding it do not alone carry the accented border:\n${graphs9.join("\n")}`,
+  );
+  ok(!graphs9.some((g) => /fill:/.test(g)), "(9) a node of the ReaderPath graphs is filled");
+  const rows9 = [
+    ...between(p9, '<section class="card" id="readerpath">', "</section>").matchAll(
+      /<tr( class="[^"]*")?><td>(\d+)<\/td><td>(\w+)<\/td><td>([^<]*)<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g,
+    ),
+  ].map((m) => ({ cls: m[1] ?? "", id: m[3], stretch: m[4], nucleus: m[5] }));
+  ok(
+    rows9.length === 7 &&
+      rows9
+        .filter((x) => x.cls === ' class="nucleus"')
+        .map((x) => x.id)
+        .join() === "echo" &&
+      rows9.map((x) => x.stretch).join() === "1,2,2,2a,2b,2b,3" &&
+      rows9.find((x) => x.id === "bravo")?.nucleus === "2b",
+    `(9) the table's stretch and nucleus columns, or the Nucleus's class, are not as the ReaderPath holds: ${JSON.stringify(rows9)}`,
+  );
+  const legs9 = between(p9, '<section class="card" id="legs">', "</section>");
+  const heads9 = [...legs9.matchAll(/<h([34]) class="(?:section|stretch)-title">([^<]*)<\/h[34]>/g)].map(
+    (m) => `${m[1]}${m[2]}`,
+  );
+  ok(
+    heads9.join("|") === "3Opening|3Middle|4Middle a|4Middle b|3Closing",
+    `(9) the Legs part does not group the cards under the top-level titles and the held Stretches' smaller titles: ${heads9.join("|")}`,
   );
 } finally {
   rmSync(base, { recursive: true, force: true });

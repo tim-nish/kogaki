@@ -36,7 +36,7 @@ export const writePlan = (path, plan) =>
 export function share({ path, at, name, members, rsDir }) {
   const read = readDocumentPlan(path, at);
   if (read.error) return refused(read.error);
-  const { plan } = read;
+  const { plan, rp } = read;
   if (name === null) return refused("no --name is given");
   if (!SNAKE_WORD.test(name)) return refused(`--name ${JSON.stringify(name)} is not one snake_case word`);
   if (members.length < 2) return refused(`${members.length} --member given, fewer than two`);
@@ -66,7 +66,7 @@ export function share({ path, at, name, members, rsDir }) {
   if (i === -1) shared.push({ name, members: given });
   else shared[i] = { name, members: given };
   const next = { ...plan, [SHARED_ROLES]: shared };
-  const refusal = documentPlanRefusal(next, at);
+  const refusal = documentPlanRefusal(next, at, rp);
   if (refusal) return refused(refusal);
   writePlan(path, next);
   return { status: 0, lines };

@@ -1,5 +1,5 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
-// two Sections, three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
+// two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
 // place, and the plan's page drawn by `dossier.mjs show --plan`; then a Leg naming no Passage (kogaki#2103). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
@@ -44,6 +44,7 @@ const n = /Write the part for statement (\\d+)/.exec(p)[1];
 fs.appendFileSync(process.env.STANDIN_LOG, n + "\\n");
 if (process.env.STANDIN_DIE === n) { console.error("the stand-in dies"); process.exit(3); }
 const said = new RegExp("^" + n + "\\\\. (.*)$", "m").exec(p)[1];
+if (process.env.STANDIN_PLAIN) { console.log(JSON.stringify({ result: "Prose " + n + ": " + said })); process.exit(0); }
 // Counted over every run, never reset, so two writings of one Leg never give the same prose.
 fs.appendFileSync(process.env.STANDIN_LOG + ".all", n + "\\n");
 const calls = fs.readFileSync(process.env.STANDIN_LOG + ".all", "utf8").trim().split("\\n").length;
@@ -99,12 +100,13 @@ const PASSAGE_OF = {
   echo: "geography_first",
 };
 const readerPath = (over = {}) => ({
-  sections: [
-    { title: TITLES[0], legs: ["alpha", "bravo", "charlie"] },
-    { title: TITLES[1], legs: ["delta", "echo"] },
+  stretches: [
+    { id: "first", title: TITLES[0], legs: ["alpha", "bravo", "charlie"] },
+    { id: "second", title: TITLES[1], legs: ["delta", "echo"] },
   ].map((s) => ({
+    id: s.id,
     title: s.title,
-    legs: s.legs.map((id) => ({
+    holds: s.legs.map((id) => ({
       id,
       statement: over[id]?.statement ?? STATEMENTS[id],
       passage: over[id]?.passage ?? PASSAGE_OF[id],
@@ -130,7 +132,8 @@ function root(name) {
     connections: [
       { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
       { satellite: "charlie", relation: "background", nucleus: "bravo" },
-      { satellite: "delta", relation: "elaboration", nucleus: "alpha" },
+      { satellite: "echo", relation: "elaboration", nucleus: "delta" },
+      { satellite: "second", relation: "elaboration", nucleus: "first" },
     ],
     shared_roles: [
       {
@@ -199,16 +202,25 @@ const statusOf = (out) =>
   };
   const doc = readerPath();
   bad(
-    "a Section with no Leg",
-    { sections: [doc.sections[0], { title: "Empty", legs: [] }] },
-    "Section 2 (Empty) has no Leg",
+    "a Stretch with no member",
+    { stretches: [doc.stretches[0], { id: "empty", title: "Empty", holds: [] }] },
+    "Stretch 2 (empty) holds no Leg and no Stretch",
   );
   const noStatement = readerPath();
-  delete noStatement.sections[0].legs[1].statement;
-  bad("a Leg with no statement", noStatement, "Section 1, Leg 2 (bravo) has no `statement`");
+  delete noStatement.stretches[0].holds[1].statement;
+  bad("a Leg with no statement", noStatement, "Stretch 1 (first), member 2 (bravo) has no `statement`");
   const twice = readerPath();
-  twice.sections[1].legs[1].id = "alpha";
+  twice.stretches[1].holds[1].id = "alpha";
   bad("an id found twice", twice, "the id alpha is found twice");
+  const stretchTwice = readerPath();
+  stretchTwice.stretches[1].id = "alpha";
+  bad("a Stretch whose id a Leg holds", stretchTwice, "the id alpha is found twice");
+  // A FILE IN THE FORM BEFORE kogaki#2104 is refused, its line naming the form that replaces it.
+  bad(
+    "a file holding sections",
+    { sections: [{ title: TITLES[0], legs: doc.stretches[0].holds }] },
+    "a ReaderPath holds `stretches`",
+  );
   bad(
     "a passage naming no file",
     readerPath({ echo: { passage: "no_such_passage" } }),
@@ -219,8 +231,65 @@ const statusOf = (out) =>
   ok(
     good.status === 0 &&
       /First things\n {2}1 alpha\n {2}2 bravo\n {2}3 charlie\nSecond things\n {2}4 delta\n {2}5 echo/.test(good.stdout),
-    `check prints each Section with its numbered Legs: ${good.stdout}`,
+    `check prints each Stretch with its numbered Legs: ${good.stdout}`,
   );
+}
+
+// ---- a Stretch holding two Legs and two Stretches (kogaki#2104): Legs numbered in reading order, labels by place ----
+{
+  const { folder: f4 } = root("nested");
+  const leg = (id) => ({ id, statement: STATEMENTS[id] });
+  writeFileSync(
+    join(f4, "reader-path.yaml"),
+    stringifyYaml({
+      stretches: [
+        { id: "one", title: "One", holds: [leg("alpha")] },
+        {
+          id: "two",
+          title: "Two",
+          holds: [
+            leg("bravo"),
+            { id: "two_a", title: "Two a", holds: [leg("charlie")] },
+            leg("delta"),
+            { id: "two_b", title: "Two b", holds: [{ id: "deep", title: "Deep", holds: [leg("echo")] }] },
+          ],
+        },
+      ],
+    }),
+  );
+  const { readReaderPath, allStretches } = await load("src/reader-path/file.mjs");
+  const read = readReaderPath(f4);
+  const numbers = (read.legs || []).map((l) => `${l.number}${l.id}${l.stretch}`).join(" ");
+  ok(
+    numbers === "1alpha1 2bravo2 3charlie2a 4delta2 5echo2b1",
+    `the Legs of a nested file are not numbered in reading order with their Stretches' labels: ${numbers}`,
+  );
+  const labels = allStretches(read.stretches || []).map((s) => `${s.id}=${s.label}`);
+  ok(
+    labels.join(" ") === "one=1 two=2 two_a=2a two_b=2b deep=2b1",
+    `the labels are not a number, then the number with a and b: ${labels.join(" ")}`,
+  );
+  ok(
+    read.tops?.map((t) => `${t.title}:${t.legs.map((l) => l.id).join(",")}`).join(" ") ===
+      "One:alpha Two:bravo,charlie,delta,echo",
+    `each top-level Stretch does not hold every Leg under it: ${JSON.stringify(read.tops)}`,
+  );
+}
+
+// ---- the Packets of a file whose Stretches hold only Legs equal, character for character, those built at commit
+// 03564af4 from the same Legs under `sections` with the same titles (kogaki#2104) ----
+{
+  const { r: r5, folder: f5 } = root("same-packets");
+  const out = run(r5, ["write"], { STANDIN_PLAIN: "1" });
+  const recorded = JSON.parse(readFileSync("checks/fixtures/reader-path/packets-03564af4.json", "utf8")).packets;
+  for (const id of Object.keys(STATEMENTS)) {
+    const path = join(f5, "draft", "legs", id, "1", "packet.md");
+    const got = existsSync(path) ? readFileSync(path, "utf8") : null;
+    ok(
+      out.status === 0 && got === recorded[id],
+      `the Packet of ${id} differs from the one built at 03564af4: ${out.status} ${out.stderr}`,
+    );
+  }
 }
 
 // ---- write, packets, draft, and what a change makes to be written ----
@@ -269,7 +338,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(
     packet("delta").includes("The text this section already holds:\nNone.") &&
       !packet("delta").includes(prose("alpha").trim()),
-    "the Packet of the fourth Leg holds None. and no prose of the first Section",
+    "the Packet of the fourth Leg holds None. and no prose of the first Stretch",
   );
   const PERSON = (n) => `In that part, use the first person singular only if statement ${n} uses it.`;
   ok(
@@ -402,7 +471,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   const keep = ["legs/alpha/", "legs/delta/", "legs/echo/"];
   ok(
     same(only(before, keep), only(after, keep)),
-    "the first Leg's files and the second Section's files are unchanged, byte for byte",
+    "the first Leg's files and the second Stretch's files are unchanged, byte for byte",
   );
 }
 {
@@ -441,7 +510,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(out.status === 0 && out.calls.length === 0, `choose makes no call: ${out.stderr}`);
   ok(
     statusOf(run(r, ["status"])).echo?.startsWith("to be written"),
-    "status then names the later Legs of that Section to be written",
+    "status then names the later Legs of that Stretch to be written",
   );
 }
 {
@@ -456,11 +525,11 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     existsSync(join(d2, "alpha", "1", "prose.md")) &&
       !existsSync(join(d2, "bravo")) &&
       !existsSync(join(d2, "charlie")),
-    "the first Leg's prose is kept and its Section stops",
+    "the first Leg's prose is kept and its Stretch stops",
   );
   ok(
     existsSync(join(d2, "delta", "1", "prose.md")) && existsSync(join(d2, "echo", "1", "prose.md")),
-    "the second Section is written",
+    "the second Stretch is written",
   );
 }
 
@@ -468,7 +537,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
 {
   const { r: r3, folder: f3 } = root("bare");
   const doc = readerPath();
-  delete doc.sections[1].legs[0].passage;
+  delete doc.stretches[1].holds[0].passage;
   writeFileSync(join(f3, "reader-path.yaml"), stringifyYaml(doc));
   const checked = run(r3, ["check"]);
   ok(
