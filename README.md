@@ -21,6 +21,8 @@ The page has one form, and it is drawn only once the plan's first parts are in p
 
 The order file groups the statements into stretches, and a stretch may hold smaller stretches. A connection joins two members of one stretch, each a statement or a stretch, or two top-level stretches; in each stretch every member but one is joined to another. The page draws one graph of the top-level stretches, then one graph inside each stretch of two or more members, and borders the article's main statement and the stretches that hold it.
 
+The page's RoleTree part draws every role of the plan in one graph: each tree of roles top down, a role in no tree as a node of its own, and the roles no two statements share in one box. Beside the graph stands a table of the statements in reading order; pointing at a statement, or clicking it, marks its roles in the graph.
+
 A person publishes. The line that makes an article public is typed by the maintainer, and a hook refuses it from an agent's session.
 
 ## Using it
