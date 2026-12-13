@@ -23,6 +23,8 @@ export const INPUTS = [
 ];
 export const NOT_CHOSEN = "no writing is chosen";
 export const BEFORE_IT = "a Leg before it in its Section is to be written";
+// A Leg whose Passage is not chosen yet (kogaki#2103): it is to be written, and no writing of it can be made.
+export const NO_PASSAGE = "no Passage is chosen";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 export const draftDir = (folder) => join(folder, DRAFT_DIR);
@@ -94,7 +96,7 @@ export function callOf(folder, id, k) {
 }
 
 // THE STATE OF EVERY LEG, in the ReaderPath's order: `{ leg, state, reason, chosen, writings }`. A Leg is to be
-// written where it has no chosen writing or that writing was built from other inputs; every Leg after it in its
+// written where it has no Passage, no chosen writing, or a writing built from other inputs; every Leg after it in its
 // Section is to be written with it. A Leg whose own inputs stand while the Statements part changed is written under an
 // earlier ReaderPath.
 export function legStates(rp, folder) {
@@ -107,6 +109,11 @@ export function legStates(rp, folder) {
       const writings = writingsOf(folder, leg.id);
       const k = writings.includes(chosen[leg.id]) ? chosen[leg.id] : null;
       const at = { leg, chosen: k, writings };
+      if (!leg.passage) {
+        out.push({ ...at, state: TO_BE_WRITTEN, reason: NO_PASSAGE });
+        cascade = true;
+        continue;
+      }
       if (cascade) {
         out.push({ ...at, state: TO_BE_WRITTEN, reason: BEFORE_IT });
         continue;

@@ -1,6 +1,6 @@
 // reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Sections in
-// order, each a title and its Legs, each Leg an id, a Statement and the slug of a Passage under `corpus/passages/`. A
-// Leg's number is its place in the file. No model call is made here.
+// order, each a title and its Legs, each Leg an id, a Statement and, once one is chosen, the slug of a Passage under
+// `corpus/passages/` (kogaki#2103). A Leg's number is its place in the file. No model call is made here.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseYaml } from "../yaml.mjs";
@@ -8,6 +8,7 @@ import { parseYaml } from "../yaml.mjs";
 export const READER_PATH_FILE = "reader-path.yaml";
 const SECTION_KEYS = ["title", "legs"];
 const LEG_KEYS = ["id", "statement", "passage"];
+const LEG_NEEDS = ["id", "statement"];
 const SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -46,7 +47,8 @@ function refusals(doc, root) {
     s.legs.forEach((l, j) => {
       const where = `${at}, Leg ${j + 1}${isMap(l) && isText(l.id) ? ` (${l.id})` : ""}`;
       if (!isMap(l)) return out.push(`${where} is not a map`);
-      for (const k of LEG_KEYS) if (!isText(l[k])) out.push(`${where} has no \`${k}\``);
+      for (const k of LEG_NEEDS) if (!isText(l[k])) out.push(`${where} has no \`${k}\``);
+      if (Object.hasOwn(l, "passage") && !isText(l.passage)) out.push(`${where}: its \`passage\` names no slug`);
       const more = Object.keys(l).filter((k) => !LEG_KEYS.includes(k));
       if (more.length) out.push(`${where} carries keys other than id, statement and passage: ${more.join(", ")}`);
       if (isText(l.id) && !SNAKE.test(l.id)) out.push(`${where}: the id ${l.id} is not one snake_case word`);
@@ -60,7 +62,8 @@ function refusals(doc, root) {
 }
 
 // READ THE READERPATH of the plan whose folder is `folder`: `{ sections, legs }`, each Leg carrying its `number`,
-// `section` index, Statement and Passage slug; `{ absent: true }` where the folder holds no file; or `{ refusals }`.
+// `section` index, Statement and Passage slug, null where none is chosen; `{ absent: true }` where the folder holds no
+// file; or `{ refusals }`.
 export function readReaderPath(folder) {
   const path = join(folder, READER_PATH_FILE);
   if (!existsSync(path)) return { absent: true };
@@ -76,7 +79,13 @@ export function readReaderPath(folder) {
   const sections = doc.sections.map((s, i) => ({
     title: s.title.trim(),
     legs: s.legs.map((l) => {
-      const leg = { id: l.id, statement: l.statement.trim(), passage: l.passage, section: i, number: legs.length + 1 };
+      const leg = {
+        id: l.id,
+        statement: l.statement.trim(),
+        passage: l.passage ?? null,
+        section: i,
+        number: legs.length + 1,
+      };
       legs.push(leg);
       return leg;
     }),

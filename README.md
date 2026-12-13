@@ -17,6 +17,8 @@ Each article has a folder of its own, `plans/<number>_<label>/`, on the maintain
 | `node src/project.mjs` | Turns the Draft into the article for Dev.to or Zenn, checks that the Draft can be recovered from it, and publishes it. |
 | `node src/passage-source-text.mjs` | Collects example passages into one file of source text. |
 
+The page has one form, and it is drawn only once the plan's first parts are in place: a file giving the order in which the reader meets the statements, a file for each statement, the plan itself, and at least one role that two statements share. Until then each command still does its own work and prints one line for each part that is missing. The example passage each statement is written after is chosen later, and the page says which statements have none yet.
+
 A person publishes. The line that makes an article public is typed by the maintainer, and a hook refuses it from an agent's session.
 
 ## Using it

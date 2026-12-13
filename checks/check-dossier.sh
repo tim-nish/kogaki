@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check-dossier -- the Dossier, the page `node src/dossier.mjs show --plan <number>` draws for a plan (kogaki#2072,
-# kogaki#2085). Its cases are checks/dossier-cases.mjs, over a plan that has a ReaderPath,
-# checks/dossier-plan-page-cases.mjs, over a plan with none, and checks/dossier-role-tree-cases.mjs, the part RoleTree,
-# each over a scratch plan with no model call; this member compares their summed count with its `case_floor` in both
+# kogaki#2085), in one form and only for a plan whose initial state is whole (kogaki#2103). Its cases are
+# checks/dossier-cases.mjs, the page and its refusals, and checks/dossier-role-tree-cases.mjs, the part RoleTree, each
+# over a scratch plan with no model call; this member compares their summed count with its `case_floor` in both
 # directions (kogaki#661, kogaki#970).
 set -u
 cd "$(dirname "$0")/.."
@@ -19,7 +19,6 @@ add_cases() {
   TOTAL=$((TOTAL + n))
 }
 OUT=$(node checks/dossier-cases.mjs 2>&1); add_cases "$OUT" $? checks/dossier-cases.mjs "dossier"
-OUT=$(node checks/dossier-plan-page-cases.mjs 2>&1); add_cases "$OUT" $? checks/dossier-plan-page-cases.mjs "dossier plan page"
 OUT=$(node checks/dossier-role-tree-cases.mjs 2>&1); add_cases "$OUT" $? checks/dossier-role-tree-cases.mjs "dossier role tree"
 FLOOR=$(python3 -c "
 import json

@@ -15,6 +15,7 @@ import {
   draftDir,
   draftText,
   legStates,
+  NO_PASSAGE,
   packetOf,
   readChosen,
   stateText,
@@ -117,6 +118,18 @@ async function writeLeg(binary, folder, rp, leg) {
 }
 
 async function write(folder, rp, only) {
+  // A LEG WITH NO PASSAGE IS REFUSED BEFORE ANY CALL (kogaki#2103), each such Leg named.
+  const due = only
+    ? [only]
+    : legStates(rp, folder)
+        .filter((s) => s.state === TO_BE_WRITTEN)
+        .map((s) => s.leg);
+  const bare = due.filter((l) => !l.passage);
+  if (bare.length)
+    exit(
+      1,
+      bare.map((l) => `refused: Leg ${l.number} ${l.id}: ${NO_PASSAGE}; name one under \`passage\``),
+    );
   const binary = resolveJudgeBinary(process.env.KOGAKI_JUDGE_CLI || "claude", process.env.PATH).path;
   mkdirSync(draftDir(folder), { recursive: true });
   let died = [];
@@ -124,14 +137,10 @@ async function write(folder, rp, only) {
     const got = await writeLeg(binary, folder, rp, only);
     if (got.died) died = [got.died];
   } else {
-    const due = new Set(
-      legStates(rp, folder)
-        .filter((s) => s.state === TO_BE_WRITTEN)
-        .map((s) => s.leg.id),
-    );
+    const ids = new Set(due.map((l) => l.id));
     // Within a Section each Leg is written after the one before it; the Sections are written at the same time.
     const runs = rp.sections.map(async (s) => {
-      for (const leg of s.legs.filter((l) => due.has(l.id))) {
+      for (const leg of s.legs.filter((l) => ids.has(l.id))) {
         const got = await writeLeg(binary, folder, rp, leg);
         if (got.died) return got.died;
       }

@@ -1,5 +1,5 @@
-// Case (t) of checks/check-dossier.sh, kept from the BriefPlanPlayground's cases (kogaki#2085): the part "RoleTree" of a DocumentPlan's page, drawn by
-// `renderPlanPage` over three RS files and a plan whose `role_tree` holds two Roles, one mention of the shared Role and
+// Case (t) of checks/check-dossier.sh, kept from the BriefPlanPlayground's cases (kogaki#2085): the part "RoleTree" of a plan's page, drawn by
+// `renderReaderPathPage` (kogaki#2103) over three RS files, each a Leg naming no Passage, and a plan whose `role_tree` holds two Roles, one mention of the shared Role and
 // three attachments: the graph of the deepest tree and the two tables of Roles, and `show --plan` refused where an attachment names a Role its RS file does not hold. Run from the repository
 // root; no model is called.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -90,10 +90,36 @@ const PLAN = {
     ],
   },
 };
-const render = (plan) => sheet.renderPlanPage({ name: "001_p", plan, top: "a", records, served: null });
-const partOf = (page) => {
-  const at = page.indexOf("<h2>RoleTree</h2>");
-  return at < 0 ? "" : page.slice(at, page.indexOf("<h2>RS files</h2>"));
+// THE READERPATH the page is drawn over: one Section holding a Leg for each RS of the plan, none written yet.
+const legs = ["a", "b", "c"].map((id, i) => ({
+  id,
+  statement: FILES[id].sources[0].text,
+  passage: null,
+  section: 0,
+  number: i + 1,
+}));
+const RP = { sections: [{ title: "Only", legs }], legs };
+const pageOver = (plan, recs) =>
+  sheet.renderReaderPathPage({
+    name: "001_p",
+    plan,
+    top: "a",
+    rp: RP,
+    legs: legs.map((leg) => ({
+      leg,
+      state: "to be written",
+      reason: "no Passage is chosen",
+      chosen: null,
+      passage: null,
+    })),
+    records: recs,
+    missing: null,
+    served: { ok: true, units: new Map() },
+  });
+const render = (plan) => pageOver(plan, records);
+const partOf = (html) => {
+  const at = html.indexOf("<h2>RoleTree</h2>");
+  return at < 0 ? "" : html.slice(at, html.indexOf("<h2>Legs</h2>"));
 };
 // The graph's text as the part prints it, its quotes and arrows read back.
 const graphOf = (html) =>
@@ -112,8 +138,8 @@ const page = render(PLAN);
 const part = partOf(page);
 const h2 = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 ok(
-  isDeepStrictEqual(h2, ["ReaderPath", "Shared Roles", "RoleTree", "RS files", "Units"]) && part !== "",
-  `(t) the part RoleTree does not stand between Shared Roles and RS files: ${h2}`,
+  isDeepStrictEqual(h2, ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]) && part !== "",
+  `(t) the part RoleTree does not stand between Shared Roles and Legs: ${h2}`,
 );
 // THE GRAPH is the deepest tree alone: host over reader and setting, the Role of c under reader by its own name, the
 // shared Role edged in its colour, and no Role that stands outside the tree.
@@ -203,13 +229,7 @@ ok(
 const named = structuredClone(FILES);
 named.b.roles[2].abstraction.name = "document";
 const namedPart = partOf(
-  sheet.renderPlanPage({
-    name: "001_p",
-    plan: PLAN,
-    top: "a",
-    records: new Map(Object.entries(named).map(([n, record]) => [n, { record, apex: record.relations[0] }])),
-    served: null,
-  }),
+  pageOver(PLAN, new Map(Object.entries(named).map(([n, record]) => [n, { record, apex: record.relations[0] }]))),
 );
 const namedOutside = tablesOf(namedPart)[1]
   .rows.slice(1)
@@ -244,6 +264,10 @@ const held = structuredClone(FILES);
 held.b.roles.pop();
 for (const [n, record] of Object.entries(held))
   writeFileSync(join(root, "plans", "001_p", "rs", `${n}.yaml`), stringifyYaml(record));
+writeFileSync(
+  join(root, "plans", "001_p", "reader-path.yaml"),
+  stringifyYaml({ sections: [{ title: "Only", legs: legs.map((l) => ({ id: l.id, statement: l.statement })) }] }),
+);
 const planFile = join(root, "plans", "001_p", "document-plan.yaml");
 const show = (plan) => {
   writeFileSync(planFile, stringifyYaml(plan));

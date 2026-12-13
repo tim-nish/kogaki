@@ -2,7 +2,7 @@
 // checks/registry.json: (a) `create` over three RS files writes one DocumentPlan; (b) the file holds two keys alone;
 // (c) no model is called; (d) each refusal writes nothing; (e) `readDocumentPlan`; (f) the `check` verb; (g) the
 // relation list; (h) to (l) the shared Roles (kogaki#1981); (m) the plan's number and its label; (n) the RoleTree;
-// (o) `open` and (p) the page drawn again (kogaki#2069). The RS files are written into each plan's rs/ under a root
+// (o) `open` and (p) the page drawn again (kogaki#2069), only once the plan's initial state is whole (kogaki#2103). The RS files are written into each plan's rs/ under a root
 // of the cases' own.
 import {
   mkdtempSync,
@@ -73,8 +73,10 @@ const failing = join(root, "failing.sh");
 writeFileSync(failing, "#!/bin/sh\necho called >&2\nexit 3\n");
 chmodSync(failing, 0o755);
 
-// An act's output: `out` its lines before the last, which names the page drawn or says why none was, `page`.
-const PAGE_LINE = /(^|\n)((page: not drawn[^\n]*)|([^\n]*dossier\.html))\n$/;
+// An act's output: `out` its lines before the last, which names the page drawn or says why none was, or before the
+// page program's lines naming each part the plan lacks (kogaki#2103), `page`.
+const PAGE_LINE =
+  /(^|\n)((page: not drawn[^\n]*)|([^\n]*dossier\.html)|((?:dossier: not drawn:[^\n]*\n)*dossier: not drawn:[^\n]*))\n$/;
 const run = (args) => {
   const r = spawnSync(process.execPath, ["src/document-plan.mjs", ...args], {
     encoding: "utf8",
@@ -121,8 +123,8 @@ for (const [label, given, found] of [
 }
 writeRs("001_p");
 
-// (a) THREE RS FILES, TWO CONNECTIONS: one file in the folder 001_p, `a` the top Nucleus, and the plan's page beside
-// it, whose path is the last line printed.
+// (a) THREE RS FILES, TWO CONNECTIONS: one file in the folder 001_p, `a` the top Nucleus, and no page beside it, as the
+// plan has no ReaderPath file and no shared Role: the lines naming them are the last printed (kogaki#2103).
 const a = run([
   "create",
   "--plan",
@@ -137,12 +139,15 @@ const a = run([
 ok(a.status === 0, `(a) create exited ${a.status}: ${a.out}${a.err}`);
 ok(
   isDeepStrictEqual(plans(), ["001_p"]) &&
-    isDeepStrictEqual(readdirSync(join(plansDir, "001_p")).sort(), ["document-plan.yaml", "dossier.html", "rs"]),
-  `(a) plans/ does not hold the folder 001_p alone, holding document-plan.yaml, dossier.html and rs: ${plans()}`,
+    isDeepStrictEqual(readdirSync(join(plansDir, "001_p")).sort(), ["document-plan.yaml", "rs"]),
+  `(a) plans/ does not hold the folder 001_p alone, holding document-plan.yaml and rs: ${plans()}`,
 );
 ok(
-  a.page === pageOf("001_p") && existsSync(pageOf("001_p")),
-  `(a) create did not draw the page in the plan's folder and print its path last: ${a.page}`,
+  a.page?.split("\n").length === 2 &&
+    a.page.includes("reader-path.yaml") &&
+    a.page.includes("shared Role") &&
+    !existsSync(pageOf("001_p")),
+  `(a) create drew a page, or did not end with the two lines naming what the plan lacks: ${a.page}`,
 );
 const p = existsSync(pFile) ? parseYaml(readFileSync(pFile, "utf8"), "p") : {};
 ok(isDeepStrictEqual(p.order, ["a", "b", "c"]), `(a) the order is not a, b, c: ${JSON.stringify(p.order)}`);
@@ -180,7 +185,6 @@ ok(!a.err.includes("called"), `(c) create ran the model binary: ${a.err}`);
 // files, and over the first, which holds its plan file.
 run(["open", "--label", "q"]);
 writeRs("002_q");
-const pageBytes = readFileSync(pageOf("001_p"));
 for (const [label, args, found] of [
   [
     "a plan that holds its plan file",
@@ -241,7 +245,7 @@ for (const [label, args, found] of [
   );
 }
 
-ok(readFileSync(pageOf("001_p")).equals(pageBytes), "(d) a refused create changed the bytes of the first plan's page");
+ok(!existsSync(pageOf("001_p")), "(d) a refused create drew the first plan's page");
 writeFileSync(join(rsOf("001_p"), "only_here.yaml"), stringifyYaml(rsFile("only_here", "lamp", "desk")));
 const elsewhere = run(["create", "--plan", "2", "--order", "a,only_here", "--connect", "only_here:evidence:a"]);
 ok(
@@ -756,16 +760,22 @@ ok(
   `(n) a tree verb ran the model binary: ${treeRuns.map((r) => r.err).join("")}`,
 );
 
-// (p) EVERY ACT OVER A PLAN DRAWS ITS PAGE AGAIN (kogaki#2069): `share` and `tree add` each leave the page newer than
-// it was and print its path last; a refused act leaves its bytes as they were.
+// (p) EVERY ACT OVER A PLAN DRAWS ITS PAGE AGAIN (kogaki#2069): with its ReaderPath file written, `share` draws the page
+// and `tree add` leaves it newer than it was, each printing its path last; a refused act leaves its bytes as they were.
 {
   const page = pageOf("004_t");
   const past = new Date(2000, 0, 1);
+  writeFileSync(
+    join(plansDir, "004_t", "reader-path.yaml"),
+    stringifyYaml({
+      sections: [{ title: "Only", legs: ["a", "b", "c"].map((id) => ({ id, statement: `The ${id} holds.` })) }],
+    }),
+  );
   for (const args of [
     ["share", "--plan", "4", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"],
     ["tree", "add", "--plan", "4", "--name", "host"],
   ]) {
-    utimesSync(page, past, past);
+    if (existsSync(page)) utimesSync(page, past, past);
     const r = run(args);
     ok(
       r.status === 0 && r.page === page && statSync(page).mtimeMs > past.getTime(),
