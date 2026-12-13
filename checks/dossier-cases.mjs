@@ -1,7 +1,8 @@
-// The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076, kogaki#2085): the page `dossier.mjs show --plan` draws for a plan that has a
-// ReaderPath, over a scratch plan this file writes of two Sections and three Legs, the first Leg's RS file citing two
-// Units, the second's none and the third's one whose text the fixture withholds, the first Leg written twice by a
-// stand-in program in the Writer's place. Run from the repository root; no model is called.
+// The cases of checks/check-dossier.sh (kogaki#2072, kogaki#2076, kogaki#2085, kogaki#2103): the page `dossier.mjs show
+// --plan` draws, over a scratch plan this file writes of two Sections and three Legs and one shared Role, the first
+// Leg's RS file citing two Units, the second's none and the third's one whose text the fixture withholds, the first Leg
+// written twice by a stand-in program in the Writer's place; then (8) a second plan built one command at a time, whose
+// page is refused until its initial state is whole. Run from the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -106,6 +107,15 @@ writeFileSync(
       { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
       { satellite: "charlie", relation: "background", nucleus: "alpha" },
     ],
+    shared_roles: [
+      {
+        name: "examiner",
+        members: [
+          { rs: "alpha", role: "r_1" },
+          { rs: "bravo", role: "r_1" },
+        ],
+      },
+    ],
   }),
 );
 writeFileSync(
@@ -156,8 +166,8 @@ try {
   const page = show.status === 0 ? readFileSync(new URL(show.stdout.trim()), "utf8") : "";
   ok(show.status === 0 && page.length > 0, `show --plan 1 draws the page: ${show.stderr}`);
 
-  // 0. THE PAGE IS THE PAGE THE OLD PROGRAM DREW (kogaki#2085): checks/fixtures/dossier/page.html is the page
-  // the Dossier's program `show --plan 1` wrote for this scratch plan before kogaki#2085 moved it to src/dossier.mjs.
+  // 0. THE PAGE IS THE PAGE KEPT BESIDE THE CASES: checks/fixtures/dossier/page.html is the page `show --plan 1` wrote
+  // for this scratch plan once its plan held a shared Role (kogaki#2103).
   ok(
     page === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
     "the page show --plan 1 writes is not, byte for byte, checks/fixtures/dossier/page.html",
@@ -437,6 +447,126 @@ try {
   ok(
     show5.status === 0 && readFileSync(new URL(show5.stdout.trim()), "utf8") === page2,
     "with the Japanese Draft removed the page is byte for byte the page drawn before it was written",
+  );
+
+  // 8. ONE FORM, DRAWN ONLY FOR A WHOLE INITIAL STATE (kogaki#2103). A page already drawn is left as it is when the
+  // plan's ReaderPath file is taken away, and `show` names the file in a `dossier: not drawn:` line.
+  const NOT_DRAWN = "dossier: not drawn:";
+  const gapsOf = (r) => r.stderr.split("\n").filter((l) => l.startsWith(NOT_DRAWN));
+  const firstPage = readFileSync(pagePath, "utf8");
+  const rpFile = join(folder, "reader-path.yaml");
+  const rpText = readFileSync(rpFile, "utf8");
+  rmSync(rpFile);
+  const noPath = node(["src/dossier.mjs", "show", "--plan", "1"]);
+  ok(
+    noPath.status === 1 &&
+      gapsOf(noPath).length === 1 &&
+      gapsOf(noPath)[0].includes("reader-path.yaml") &&
+      readFileSync(pagePath, "utf8") === firstPage,
+    `(8) show over a plan with no ReaderPath file does not exit 1 naming it and leave the page as it was: ${noPath.status} ${noPath.stderr}`,
+  );
+  writeFileSync(rpFile, rpText);
+  ok(
+    !readFileSync("src/dossier.mjs", "utf8").includes("renderPlanPage"),
+    "(8) src/dossier.mjs still holds renderPlanPage",
+  );
+
+  // A second plan, its RS files read in and the plan made with no ReaderPath file: `create` writes the plan's file,
+  // exits 0 and prints the line naming the missing file, and no page is written.
+  const second = join(r, "plans", "002_initial");
+  const secondPage = join(second, "dossier.html");
+  mkdirSync(join(second, "rs"), { recursive: true });
+  for (const id of ["alpha", "bravo"]) writeFileSync(join(second, "rs", `${id}.yaml`), stringifyYaml(RS[id]));
+  const created = node([
+    "src/document-plan.mjs",
+    "create",
+    "--plan",
+    "2",
+    "--order",
+    "alpha,bravo",
+    "--connect",
+    "bravo:evidence:alpha",
+  ]);
+  ok(
+    created.status === 0 &&
+      existsSync(join(second, "document-plan.yaml")) &&
+      created.stdout.split("\n").some((l) => l.startsWith(NOT_DRAWN) && l.includes("reader-path.yaml")) &&
+      !existsSync(secondPage),
+    `(8) create over a plan with no ReaderPath file does not write the plan, exit 0 and print the line naming it: ${created.status} ${created.stdout}${created.stderr}`,
+  );
+  const shown = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  ok(
+    shown.status === 1 && gapsOf(shown).some((l) => l.includes("reader-path.yaml")) && !existsSync(secondPage),
+    `(8) show over a plan with no ReaderPath file does not exit 1 naming it with no page written: ${shown.status} ${shown.stderr}`,
+  );
+
+  // Its ReaderPath, no Leg naming a Passage, and a Leg `delta` with no RS file, in a plan with no shared Role: both lines.
+  const legsOf = (ids) => ({
+    sections: [{ title: "Only", legs: ids.map((id) => ({ id, statement: STATEMENTS[id] ?? "A delta follows." })) }],
+  });
+  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo", "delta"])));
+  const both = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  ok(
+    both.status === 1 &&
+      gapsOf(both).length === 2 &&
+      gapsOf(both).some((l) => l.includes("delta") && l.includes("RS file")) &&
+      gapsOf(both).some((l) => l.includes("shared Role")) &&
+      !existsSync(secondPage),
+    `(8) show over a plan lacking a Leg's RS file and a shared Role does not print one line for each and write no page: ${both.status} ${both.stderr}`,
+  );
+  const shared = node([
+    "src/document-plan.mjs",
+    "share",
+    "--plan",
+    "2",
+    "--name",
+    "examiner",
+    "--member",
+    "alpha:r_1",
+    "--member",
+    "bravo:r_1",
+  ]);
+  const lacking = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  ok(
+    shared.status === 0 &&
+      shared.stdout.split("\n").some((l) => l.startsWith(NOT_DRAWN) && l.includes("delta")) &&
+      lacking.status === 1 &&
+      gapsOf(lacking).length === 1 &&
+      gapsOf(lacking)[0].includes("delta") &&
+      !existsSync(secondPage),
+    `(8) with the shared Role added, the Leg with no RS file is not still named alone with no page written: ${shared.stdout} ${lacking.status} ${lacking.stderr}`,
+  );
+  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo"])));
+  const drawn = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  ok(
+    drawn.status === 0 && drawn.stderr === "" && existsSync(secondPage),
+    `(8) show over a whole initial state whose Legs name no Passage does not exit 0 and write the page: ${drawn.status} ${drawn.stderr}`,
+  );
+
+  // The initial state whole, no Leg naming a Passage: the page holds every part, a link on every node of the graph,
+  // the copy control and the navigation control, and each Leg's card says no Passage is chosen.
+  const whole = existsSync(secondPage) ? readFileSync(secondPage, "utf8") : "";
+  const h2 = [...whole.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+  ok(
+    JSON.stringify(h2) === JSON.stringify(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]),
+    `(8) the page of a whole initial state does not hold the six parts in order: ${h2.join(", ")}`,
+  );
+  const wholeGraph = unesc(between(whole, "<summary>Graph as text</summary><pre>", "</pre>"));
+  ok(
+    ["alpha", "bravo"].every(
+      (id) => wholeGraph.split("\n").filter((l) => /^\s*click /.test(l) && l.includes(`"#leg-${id}"`)).length === 1,
+    ) && wholeGraph.split("\n").filter((l) => /^\s*click /.test(l)).length === 2,
+    `(8) not every node of the graph links to its Leg's card:\n${wholeGraph}`,
+  );
+  ok(
+    whole.split('class="copy"').length - 1 === 1 && whole.split('class="page-nav"').length - 1 === 1,
+    "(8) the page of a whole initial state does not hold one copy control and one navigation control",
+  );
+  ok(
+    ["alpha", "bravo"].every((id) =>
+      between(whole, `<article class="rs-card" id="leg-${id}">`, "</article>").includes("No Passage is chosen yet."),
+    ),
+    "(8) a Leg's card naming no Passage does not say that none is chosen",
   );
 } finally {
   rmSync(base, { recursive: true, force: true });

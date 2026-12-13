@@ -1,6 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
-// two Sections, three Legs and two, with fixture Passage files and a stand-in program in the Writer's place, and the
-// plan's page drawn by `dossier.mjs show --plan`. Run from the repository root; no model is called.
+// two Sections, three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
+// place, and the plan's page drawn by `dossier.mjs show --plan`; then a Leg naming no Passage (kogaki#2103). Run from
+// the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -83,6 +84,7 @@ const RS = {
   bravo: rs("A check runs where it is told to look.", ["A check", "inspector"], ["where", "place"], "runs"),
   charlie: rs(STATEMENTS.charlie, ["suite", "collection"], ["budget", "allowance"], "has"),
   delta: rs(STATEMENTS.delta, ["reader", "keeper"], ["a note", "record"], "keeps"),
+  echo: rs(STATEMENTS.echo, ["A page", "display"], ["the files", "store"], "shows"),
 };
 const PASSAGES = {
   geography_first: "Mountains decide more than kings do.\n\nA river is a border before it is a road.",
@@ -129,6 +131,15 @@ function root(name) {
       { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
       { satellite: "charlie", relation: "background", nucleus: "bravo" },
       { satellite: "delta", relation: "elaboration", nucleus: "alpha" },
+    ],
+    shared_roles: [
+      {
+        name: "walker",
+        members: [
+          { rs: "alpha", role: "r_1" },
+          { rs: "delta", role: "r_1" },
+        ],
+      },
     ],
   };
   writeFileSync(join(folder, "document-plan.yaml"), stringifyYaml(plan));
@@ -351,7 +362,6 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     page.split(esc(sheet.OTHER_WORDING_LINE)).length - 1 === 1,
     "the page carries the line about another wording for the one Leg whose RS file was read from other text",
   );
-  ok(page.includes(esc(sheet.NO_RS_LINE)), "the page draws a Leg with no RS file");
 
   // `check` DRAWS THE PAGE AGAIN (kogaki#2069): the page in the plan's folder is newer than before, and its path is the
   // last line printed.
@@ -365,6 +375,23 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       statSync(dossier).mtimeMs > past.getTime(),
     `check --plan did not draw the page again and print its path last: ${checked.status} ${checked.stdout}${checked.stderr}`,
   );
+  // A LEG WITH NO RS FILE (kogaki#2103): `check` still does its work and ends with the page program's line naming it,
+  // and the page already drawn is left as it is.
+  const echoRs = join(folder, "rs", "echo.yaml");
+  const echoText = readFileSync(echoRs, "utf8");
+  const drawn = readFileSync(dossier, "utf8");
+  rmSync(echoRs);
+  const lacking = run(r, ["check"]);
+  const last = lacking.stdout.trim().split("\n").at(-1);
+  ok(
+    lacking.status === 0 &&
+      lacking.stdout.includes("5 echo") &&
+      last.startsWith("dossier: not drawn:") &&
+      last.includes("echo") &&
+      readFileSync(dossier, "utf8") === drawn,
+    `check over a Leg with no RS file did not do its work and end with the line naming it: ${lacking.status} ${lacking.stdout}${lacking.stderr}`,
+  );
+  writeFileSync(echoRs, echoText);
 
   const out = run(r, ["write"]);
   ok(
@@ -434,6 +461,36 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(
     existsSync(join(d2, "delta", "1", "prose.md")) && existsSync(join(d2, "echo", "1", "prose.md")),
     "the second Section is written",
+  );
+}
+
+// ---- a Leg naming no Passage (kogaki#2103) ----
+{
+  const { r: r3, folder: f3 } = root("bare");
+  const doc = readerPath();
+  delete doc.sections[1].legs[0].passage;
+  writeFileSync(join(f3, "reader-path.yaml"), stringifyYaml(doc));
+  const checked = run(r3, ["check"]);
+  ok(
+    checked.status === 0 && checked.stdout.includes("4 delta"),
+    `check refuses a ReaderPath whose Leg names no passage: ${checked.status} ${checked.stdout}${checked.stderr}`,
+  );
+  const refused = run(r3, ["write", "--leg", "delta"]);
+  ok(
+    refused.status === 1 &&
+      refused.stderr.includes("Leg 4 delta") &&
+      refused.calls.length === 0 &&
+      !existsSync(join(f3, "draft", "legs", "delta")),
+    `write --leg for a Leg naming no Passage did not exit 1 naming it with no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
+  );
+  const all = run(r3, ["write"]);
+  ok(
+    all.status === 1 && all.stderr.includes("Leg 4 delta") && all.calls.length === 0,
+    `write over a ReaderPath with a Leg naming no Passage did not exit 1 naming it before any call: ${all.status} ${all.calls} ${all.stderr}`,
+  );
+  ok(
+    statusOf(run(r3, ["status"])).delta === "to be written (no Passage is chosen)",
+    "status does not say of the Leg naming no Passage that no Passage is chosen",
   );
 }
 

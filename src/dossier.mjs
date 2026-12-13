@@ -6,10 +6,11 @@ import { pathToFileURL } from "node:url";
 import { STYLE } from "./dossier/style.mjs";
 import { readDocumentPlan } from "./document-plan/file.mjs";
 import { roleTreeHeldRefusal, roleTreeOf } from "./document-plan/role-tree-file.mjs";
-import { PAGE_FILE, PLAN_RS_DIR, planPathOf, planRsDir } from "./document-plan/place.mjs";
+import { PAGE_FILE, PLAN_RS_DIR, planPathOf } from "./document-plan/place.mjs";
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "./rs/file.mjs";
 import { unitTexts } from "./unit-address.mjs";
-import { passagePath, passageText, readReaderPath } from "./reader-path/file.mjs";
+import { passagePath, passageText, READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
+import { check as checkDocumentPlan } from "./document-plan.mjs";
 import {
   draftDir,
   EARLIER,
@@ -21,14 +22,12 @@ import {
 } from "./reader-path/writings.mjs";
 import { draftStructure } from "./project/structure.mjs";
 
-// THE PARTS OF A DOCUMENTPLAN'S PAGE, in order (kogaki#1977, kogaki#1982); the last holds the text of the Units the
-// plan's RS files cite, below everything read first.
-export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RoleTree", "RS files", "Units"];
+// THE PARTS OF A PLAN'S PAGE, in order (kogaki#1977, kogaki#2072, kogaki#2103); "Japanese" stands after "Draft" where
+// the plan has a Japanese Draft, and the last holds the text of the Units the plan's RS files cite.
+export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"];
 // THE ONLY HEADINGS THE PAGE CARRIES: the parts, and these.
 export const BRIEF_HEADINGS = [
   ...PLAN_PARTS,
-  "Legs",
-  "Read from",
   "Roles",
   "Relations",
   "Roles not shared",
@@ -39,7 +38,6 @@ export const BRIEF_HEADINGS = [
   "Passage",
   "Packet",
   "Prose",
-  "Draft",
   "Japanese",
 ];
 // THE LINE UNDER THAT HEADING ON AN RS FILE'S CARD.
@@ -58,14 +56,12 @@ export const BRIEF_COLUMNS = [
   "relations",
   "claims",
   "why",
-  "cite",
   "structure",
   "Roles first used here",
   "position",
   "rs",
   "nucleus",
   "context",
-  "read from",
   "shared",
   "words",
   "over",
@@ -117,8 +113,6 @@ const quote = (s) => `"${String(s).replace(/"/g, "#quot;")}"`;
 const MERMAID_CDN = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
 const BRIEF_CSS = ".diagram .mermaid{margin:.5em 0}tr.unreached td{color:#e07070}";
 
-// THE MARK ON THE TOP NUCLEUS.
-export const TOP_NUCLEUS = "top Nucleus";
 // THE COLOURS OF THE SHARED ROLES, taken in the order of `shared_roles` and begun again after the twelfth (kogaki#1982).
 export const SHARED_COLOURS = [
   "#8dd3c7",
@@ -169,17 +163,6 @@ export function unheldMemberRefusal(plan, records) {
       if (!records.get(m.rs).record.roles.some((r) => r.id === m.role))
         return `the shared Role ${s.name}: the member ${m.rs}:${m.role} names a Role the RS ${m.rs} does not hold`;
   return null;
-}
-
-// THE READERPATH GRAPH: one node per RS labelled with its position and name, one arrow per connection from its
-// Satellite to its Nucleus labelled with the relation, left to right, the top Nucleus marked.
-export function readerPathGraphText(plan, top) {
-  const node = (rs) => `p${plan.order.indexOf(rs) + 1}`;
-  const lines = ["flowchart LR"];
-  plan.order.forEach((rs, i) => lines.push(`  ${node(rs)}[${quote(`${i + 1} · ${rs}`)}]`));
-  for (const c of plan.connections) lines.push(`  ${node(c.satellite)} -- ${quote(c.relation)} --> ${node(c.nucleus)}`);
-  lines.push("  classDef apex fill:#2b5fa8,stroke:#9cc2ff,color:#ffffff", `  class ${node(top)} apex`);
-  return lines.join("\n");
 }
 
 // ONE RS'S GRAPH: a Role node labelled with its id, name and words, a Relation node with its id and name, a Relation
@@ -345,47 +328,6 @@ function discardedTable(list) {
   );
 }
 
-// ONE RS FILE'S CARD: its heading and join, what it was read from, its graph, its Roles and its Relations. A file read
-// from a statement shows the statement alone; the Units it rests on stand in the Units part, named by this card.
-function rsCard(rs, i, { record, apex }, join, shared) {
-  const statement = Object.hasOwn(record, RESTS_ON);
-  const readFrom = statement
-    ? `<p class="line">${markedStatement(rs, record, record.sources[0].text, shared)}</p>`
-    : table(
-        ["id", "cite"],
-        record.sources.map((s) => row([esc(s.id), esc(s.cite)])),
-      );
-  return (
-    `<article class="rs-card"><h3>${esc(cardName(rs, i))}</h3>` +
-    line(join ? `${join.relation} → ${join.nucleus}` : TOP_NUCLEUS) +
-    heading(4, "Read from") +
-    readFrom +
-    graphDiv(rsGraphText(rs, record, apex, shared)) +
-    heading(4, "Roles") +
-    table(
-      ["id", "name", "shared", "words", "context"],
-      record.roles.map((r) =>
-        row([
-          esc(r.id),
-          esc(nameOf(r)),
-          sharedCell(shared.get(`${rs}:${r.id}`)),
-          esc(wordsOf(r)),
-          esc(r.abstraction.context),
-        ]),
-      ),
-    ) +
-    heading(4, "Relations") +
-    table(
-      ["id", "name", "over", "holds"],
-      record.relations.map((c) =>
-        row([esc(c.id), esc(nameOf(c)), esc((c.between || c.relates).join(", ")), esc(c.abstraction.holds)]),
-      ),
-    ) +
-    discardedTable(record[DISCARDED]) +
-    "</article>"
-  );
-}
-
 // THE SHARED ROLES PART: one row per member of each shared Role in the plan's order, then every other Role.
 function sharedRolesPart(plan, records, shared) {
   const roleOf = (rs, id) => records.get(rs).record.roles.find((r) => r.id === id);
@@ -497,61 +439,13 @@ function roleTreePart(plan, records) {
   );
 }
 
-// `records` maps each RS of the plan to what readRs returned for it; `served` is what `unitTexts` returned for the
-// Units the RS files cite.
-export function renderPlanPage({ name, plan, top, records, served }) {
-  const joinOf = new Map(plan.connections.map((c) => [c.satellite, c]));
-  const shared = sharedOfPlan(plan);
-  // A statement is marked as its card marks it, so each shared Role's words carry one colour down the whole ReaderPath.
-  const readFromCell = (rs, { record }) =>
-    Object.hasOwn(record, RESTS_ON)
-      ? markedStatement(rs, record, record.sources[0].text, shared)
-      : record.sources.map((s) => esc(s.cite)).join("<br>");
-  const legend = (plan.shared_roles || []).length
-    ? `<p class="line legend">${plan.shared_roles.map((s, i) => `<span>${swatch(SHARED_COLOURS[i % SHARED_COLOURS.length])}${esc(s.name)}</span>`).join(" ")}</p>`
-    : "";
-  const readerPath = table(
-    ["position", "rs", "read from", "relation", "nucleus"],
-    plan.order.map((rs, i) => {
-      const c = joinOf.get(rs);
-      return row(
-        [
-          esc(i + 1),
-          esc(rs) + (rs === top ? ` <span class="muted">${esc(TOP_NUCLEUS)}</span>` : ""),
-          readFromCell(rs, records.get(rs)),
-          esc(c ? c.relation : ""),
-          esc(c ? c.nucleus : ""),
-        ],
-        rs === top ? "named top" : "",
-      );
-    }),
-  );
-  const parts = [
-    part("ReaderPath", graphDiv(readerPathGraphText(plan, top)) + legend + readerPath),
-    part("Shared Roles", sharedRolesPart(plan, records, shared)),
-    part("RoleTree", roleTreePart(plan, records)),
-    part(
-      "RS files",
-      `<div class="cards">${plan.order.map((rs, i) => rsCard(rs, i, records.get(rs), joinOf.get(rs), shared)).join("")}</div>`,
-    ),
-    part("Units", unitsPart(plan, records, served)),
-  ];
-  return (
-    `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>BriefPlanPlayground ${esc(name)}</title><style>${STYLE}\n${ACCENT}${BRIEF_CSS}${PLAN_CSS}</style>` +
-    `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
-    `<h1>BriefPlanPlayground — ${esc(name)}</h1>` +
-    parts.join("") +
-    "</body></html>\n"
-  );
-}
-
 // ---- A PLAN'S PAGE OVER ITS READERPATH (kogaki#2064): the Legs in the ReaderPath's order, each Section under its
 // title, each Leg's card carrying its Statement, Passage, Packet and Prose, then its RS file where it has one ----
 export const ORDER_LINE = "document-plan.yaml orders the Legs otherwise; this page follows reader-path.yaml.";
 export const OTHER_WORDING_LINE = "The RS file was read from another wording than the Statement.";
 export const NO_RS_LINE = "No RS was read for this Leg.";
 export const NO_WRITING_LINE = "No writing is chosen.";
+export const NO_PASSAGE_LINE = "No Passage is chosen yet.";
 export const WRITTEN_LINE = "Written.";
 export const EARLIER_LINE = "Written under an earlier ReaderPath.";
 export const toBeWrittenLine = (reason) => `To be written: ${reason}.`;
@@ -667,8 +561,7 @@ function legCard(d, rs, join, shared, served) {
     `<p class="line">${sameWords ? markedStatement(leg.id, record, leg.statement, shared) : esc(leg.statement)}</p>` +
     (unitLabels(rs, served) ? `<p class="line">${unitLabels(rs, served)}</p>` : "") +
     heading(4, "Passage") +
-    line(leg.passage) +
-    folded("The Passage's text", d.passage) +
+    (leg.passage ? line(leg.passage) + folded("The Passage's text", d.passage) : line(NO_PASSAGE_LINE, "muted")) +
     heading(4, "Packet") +
     (d.chosen ? folded(d.packet.split("\n")[0], d.packet) : line(NO_WRITING_LINE, "muted")) +
     heading(4, "Prose") +
@@ -810,7 +703,7 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
       state: s.state,
       reason: s.reason,
       chosen: s.chosen,
-      passage: passageText(passagePath(root, s.leg.passage)),
+      passage: s.leg.passage ? passageText(passagePath(root, s.leg.passage)) : null,
       packet: dir ? readFileSync(join(dir, "packet.md"), "utf8") : null,
       prose: dir ? proseOf(folder, s.leg.id, s.chosen) : null,
     };
@@ -830,10 +723,35 @@ function readerPathPage({ name, plan, top, rp, folder, root, at }) {
   return { html: renderReaderPathPage({ name, plan, top, rp, legs, records, missing, served, japanese }) };
 }
 
+// THE OPENING WORDS OF EACH LINE NAMING A PART THE PLAN'S INITIAL STATE LACKS (kogaki#2103).
+export const NOT_DRAWN = "dossier: not drawn:";
+
+// WHAT THE PLAN'S INITIAL STATE LACKS (kogaki#2103), one line for each missing part, none where it is whole: the plan's
+// file passing `document-plan.mjs check`, its ReaderPath passing its reader, an RS file for every Leg, and a shared
+// Role. No Passage and no Draft is asked for.
+function initialStateGaps(abs, at) {
+  const folder = dirname(abs);
+  const gaps = [];
+  const plan = existsSync(abs) ? checkDocumentPlan([abs]) : { status: 1, lines: [`${at(abs)} does not exist`] };
+  if (plan.status !== 0) gaps.push(...plan.lines.map((l) => l.replace(/^refused: /, "")));
+  else if (!(readDocumentPlan(abs, at(abs)).plan.shared_roles || []).length)
+    gaps.push(`${at(abs)} holds no shared Role; \`node src/document-plan.mjs share\` adds one`);
+  const rp = readReaderPath(folder);
+  if (rp.absent) gaps.push(`${at(join(folder, READER_PATH_FILE))} does not exist`);
+  else if (rp.refusals) gaps.push(...rp.refusals.map((r) => `${READER_PATH_FILE}: ${r}`));
+  else
+    for (const leg of rp.legs) {
+      const file = join(folder, PLAN_RS_DIR, `${leg.id}.yaml`);
+      if (!existsSync(file)) gaps.push(`the Leg ${leg.number} ${leg.id} has no RS file ${at(file)}`);
+    }
+  return gaps;
+}
+
 // `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
-// that path, and its RS files in the `rs/` of the plan's folder, the page written as `dossier.html` in the plan's
-// folder (kogaki#2069) and titled by the folder's name. A refusal exits 1 before anything is written. The Units the RS files cite are read
-// through the gateway for the Units part; no model is called.
+// that path, its ReaderPath and its RS files in the `rs/` of the plan's folder, the page written as `dossier.html` in
+// the plan's folder (kogaki#2069) and titled by the folder's name. A plan whose initial state is not whole gets no page
+// and one line for each part it lacks (kogaki#2103); that and every other refusal exit 1 before anything is written.
+// The Units the RS files cite are read through the gateway for the Units part; no model is called.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
   if (named.error) {
@@ -843,46 +761,20 @@ function showPlanMain(planPath) {
   const abs = named.path;
   const root = dirname(dirname(dirname(abs)));
   const at = (p) => relative(root, p).split("\\").join("/");
-  const name = basename(dirname(abs));
-  const read = existsSync(abs) ? readDocumentPlan(abs, at(abs)) : { error: `${at(abs)} does not exist` };
-  if (read.error) {
-    process.stderr.write(`dossier: ${read.error}\n`);
+  const gaps = initialStateGaps(abs, at);
+  if (gaps.length) {
+    for (const g of gaps) process.stderr.write(`${NOT_DRAWN} ${g}\n`);
     process.exit(1);
   }
-  // A FOLDER HOLDING reader-path.yaml draws its page over the ReaderPath (kogaki#2064).
+  const read = readDocumentPlan(abs, at(abs));
   const rp = readReaderPath(dirname(abs));
-  if (rp.refusals) {
-    process.stderr.write(`dossier: reader-path.yaml: ${rp.refusals.join("; ")}\n`);
+  const name = basename(dirname(abs));
+  const page = readerPathPage({ name, plan: read.plan, top: read.top, rp, folder: dirname(abs), root, at });
+  if (page.error) {
+    process.stderr.write(`dossier: ${page.error}\n`);
     process.exit(1);
   }
-  if (!rp.absent) {
-    const page = readerPathPage({ name, plan: read.plan, top: read.top, rp, folder: dirname(abs), root, at });
-    if (page.error) {
-      process.stderr.write(`dossier: ${page.error}\n`);
-      process.exit(1);
-    }
-    return writePlanPage(abs, page.html);
-  }
-  const records = new Map();
-  for (const rs of read.plan.order) {
-    const file = join(planRsDir(abs), `${rs}.yaml`);
-    const r = existsSync(file) ? readRs(file, at(file)) : { error: `the RS ${rs} has no file ${at(file)}` };
-    if (r.error) {
-      process.stderr.write(`dossier: ${r.error.startsWith("the RS") ? r.error : `the RS ${rs}: ${r.error}`}\n`);
-      process.exit(1);
-    }
-    records.set(rs, r);
-  }
-  const unheld =
-    unheldMemberRefusal(read.plan, records) ?? roleTreeHeldRefusal(read.plan, at(abs), (rs) => records.get(rs));
-  if (unheld) {
-    process.stderr.write(`dossier: ${unheld}\n`);
-    process.exit(1);
-  }
-  // THE UNITS THE RS FILES CITE, read whole in one read for each Kind; a failed read is drawn on the page, never a stop.
-  const addresses = [...new Set(read.plan.order.flatMap((rs) => citesOf(records.get(rs).record).map(addressOf)))];
-  const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
-  writePlanPage(abs, renderPlanPage({ name, plan: read.plan, top: read.top, records, served }));
+  writePlanPage(abs, page.html);
 }
 
 // The page of the plan whose file is `abs`, written beside it (kogaki#2069).
