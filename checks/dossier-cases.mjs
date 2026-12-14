@@ -147,7 +147,7 @@ const unesc = (x) =>
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
-// The text of every graph in the ReaderPath part, one after another (kogaki#2104).
+// The text of every graph in the ReaderPath part, one after another (kogaki#2104, kogaki#2109).
 const readerPathGraphs = (page) =>
   [
     ...between(page, '<section class="card" id="readerpath">', "</section>").matchAll(
@@ -199,20 +199,18 @@ try {
     `a plan command over the scratch plan does not draw its dossier.html again: ${redraw.status} ${redraw.stdout}${redraw.stderr}`,
   );
 
-  // 1. A node of a ReaderPath graph leads to its Leg's card: alpha and bravo stand in the Stretch `first`, which has a
-  // graph of its own; charlie stands alone in `second`, which has none (kogaki#2104).
+  // 1. A node of the ReaderPath graph leads to its Leg's card, every Leg's node and nothing else (kogaki#2109).
   const graph = readerPathGraphs(page).join("\n");
   for (const id of Object.keys(STATEMENTS)) {
     ok(page.includes(`<article class="rs-card" id="leg-${id}">`), `the card of ${id} holds the anchor leg-${id}`);
     ok(
-      graph.split("\n").filter((l) => l.includes("click ") && l.includes(`"#leg-${id}"`)).length ===
-        (id === "charlie" ? 0 : 1),
-      `the graphs' text does not hold one link naming the anchor of ${id}, or none for charlie:\n${graph}`,
+      graph.split("\n").filter((l) => l.includes("click ") && l.includes(`"#leg-${id}"`)).length === 1,
+      `the graph's text does not hold one link naming the anchor of ${id}:\n${graph}`,
     );
   }
   ok(
-    graph.split("\n").filter((l) => /^\s*click /.test(l)).length === 3 && graph.includes('"#stretch-first"'),
-    "the graphs' text holds a link for alpha, bravo and the graph of `first`, and no other",
+    graph.split("\n").filter((l) => /^\s*click /.test(l)).length === 3,
+    "the graph's text holds a link for alpha, bravo and charlie, and no other",
   );
 
   // 2. One navigation control.
@@ -603,10 +601,10 @@ try {
     "(8) a Leg's card naming no Passage does not say that none is chosen",
   );
 
-  // 9. THE GRAPHS OF NESTED STRETCHES (kogaki#2104): a plan of three top-level Stretches, the middle one holding two
-  // Legs and two Stretches, the second of those holding two Legs. One graph of the three, then one for each Stretch of
-  // two or more members; every arrow stands inside its own graph; the Nucleus `echo` and the Stretches holding it are
-  // bordered; its row carries the class `nucleus`.
+  // 9. THE ONE GRAPH OF NESTED STRETCHES (kogaki#2109): a plan of two top-level Stretches, the first holding two Legs
+  // and two Stretches of two Legs each. One graph, each Stretch a box inside the box of the Stretch holding it, every
+  // connection one labelled arrow, the boxes shaded by depth in one hue, and the Nucleus `echo` and the Stretches
+  // holding it bordered; its row carries the class `nucleus`.
   const third = join(r, "plans", "003_stretches");
   mkdirSync(join(third, "rs"), { recursive: true });
   const ids9 = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
@@ -616,28 +614,27 @@ try {
     join(third, "reader-path.yaml"),
     stringifyYaml({
       stretches: [
-        { id: "opening", title: "Opening", holds: [leg9("alpha")] },
         {
-          id: "middle",
-          title: "Middle",
+          id: "first",
+          title: "First",
           holds: [
+            leg9("alpha"),
             leg9("bravo"),
-            leg9("charlie"),
-            { id: "middle_a", title: "Middle a", holds: [leg9("delta")] },
-            { id: "middle_b", title: "Middle b", holds: [leg9("echo"), leg9("foxtrot")] },
+            { id: "first_a", title: "First a", holds: [leg9("charlie"), leg9("delta")] },
+            { id: "first_b", title: "First b", holds: [leg9("echo"), leg9("foxtrot")] },
           ],
         },
-        { id: "closing", title: "Closing", holds: [leg9("golf")] },
+        { id: "second", title: "Second", holds: [leg9("golf")] },
       ],
     }),
   );
   const joins = [
-    "opening:background:middle",
-    "closing:summary:middle",
-    "bravo:background:middle_b",
-    "charlie:elaboration:bravo",
-    "middle_a:evidence:middle_b",
+    "alpha:background:bravo",
+    "first_a:evidence:bravo",
+    "bravo:background:first_b",
+    "delta:elaboration:charlie",
     "foxtrot:elaboration:echo",
+    "second:summary:first",
   ];
   writeFileSync(
     join(third, "document-plan.yaml"),
@@ -661,30 +658,111 @@ try {
   const p9 = nested.status === 0 ? readFileSync(join(third, "dossier.html"), "utf8") : "";
   ok(nested.status === 0, `(9) show over the nested plan does not draw its page: ${nested.status} ${nested.stderr}`);
   const graphs9 = readerPathGraphs(p9);
-  // A graph's nodes by their label, each to the node id the graph gives it; its arrows as [from, to].
-  const nodes = (g) => new Map([...g.matchAll(/^\s*(m\d+)\["([^"]*)"\]$/gm)].map((m) => [m[2], m[1]]));
-  const arrows = (g) => [...g.matchAll(/^\s*(m\d+) -- "[^"]*" --> (m\d+)$/gm)].map((m) => [m[1], m[2]]);
-  const bordered = (g) => (/^\s*class ([m\d,]+) nucleus$/m.exec(g)?.[1] ?? "").split(",").filter(Boolean);
+  ok(graphs9.length === 1, `(9) the ReaderPath part does not hold exactly one graph: ${graphs9.length}`);
+  const g9 = graphs9[0] ?? "";
+  // The graph read line by line: each box by its title, with the box it stands in; each Leg's node by its label, with
+  // the box it stands in; each arrow as [from, label, to]; each box's style line.
+  const boxes = new Map();
+  const legNodes = new Map();
+  const ids = new Map();
+  const open = [];
+  for (const l of g9.split("\n")) {
+    let m;
+    if ((m = /^\s*subgraph (\w+) \["([^"]*)"\]$/.exec(l))) {
+      boxes.set(m[2], { id: m[1], in: open.at(-1) ?? null });
+      ids.set(m[1], m[2]);
+      open.push(m[2]);
+    } else if (/^\s*end$/.test(l)) open.pop();
+    else if ((m = /^\s*(\w+)\["([^"]*)"\]$/.exec(l))) {
+      legNodes.set(m[2], { id: m[1], in: open.at(-1) ?? null });
+      ids.set(m[1], m[2]);
+    }
+  }
+  const arrows9 = [...g9.matchAll(/^\s*(\w+) -- "([^"]*)" --> (\w+)$/gm)].map((m) =>
+    [ids.get(m[1]), m[2], ids.get(m[3])].join(" "),
+  );
+  const styleOf = (title) => new RegExp(`^\\s*style ${boxes.get(title)?.id} (.*)$`, "m").exec(g9)?.[1] ?? "";
+  const fillOf = (title) => /fill:(#[0-9a-f]{6})/.exec(styleOf(title))?.[1] ?? "";
   ok(
-    graphs9.length === 3 && nodes(graphs9[0]).size === 3,
-    `(9) the part does not hold one graph of three nodes and one for each of middle and middle_b: ${graphs9.length}`,
+    isDeepStrictEqual(
+      [...boxes].map(([t, b]) => `${t} in ${b.in}`),
+      ["1 · First in null", "1a · First a in 1 · First", "1b · First b in 1 · First", "2 · Second in null"],
+    ),
+    `(9) the graph does not open a box for each of the four Stretches, the two held ones inside the first:\n${g9}`,
   );
   ok(
-    graphs9.every((g) =>
-      arrows(g).every(([a, b]) => [...nodes(g).values()].includes(a) && [...nodes(g).values()].includes(b)),
-    ) && graphs9.reduce((n, g) => n + arrows(g).length, 0) === joins.length,
-    "(9) an arrow joins nodes of two graphs, or a connection is drawn other than once",
+    isDeepStrictEqual(
+      [...legNodes].map(([t, n]) => `${t} in ${n.in}`),
+      [
+        "1 · alpha in 1 · First",
+        "2 · bravo in 1 · First",
+        "3 · charlie in 1a · First a",
+        "4 · delta in 1a · First a",
+        "5 · echo in 1b · First b",
+        "6 · foxtrot in 1b · First b",
+        "7 · golf in 2 · Second",
+      ],
+    ),
+    `(9) a Leg's node does not stand inside the box of the Stretch that holds it:\n${g9}`,
   );
-  const label = (g, l) => nodes(g).get(l);
   ok(
-    isDeepStrictEqual(bordered(graphs9[0]), [label(graphs9[0], "2 · Middle")]) &&
-      isDeepStrictEqual(bordered(graphs9[1]), [label(graphs9[1], "2b · Middle b")]) &&
-      isDeepStrictEqual(bordered(graphs9[2]), [label(graphs9[2], "5 · echo")]),
-    `(9) the Nucleus and the Stretches holding it do not alone carry the accented border:\n${graphs9.join("\n")}`,
+    isDeepStrictEqual(arrows9, [
+      "1 · alpha background 2 · bravo",
+      "1a · First a evidence 2 · bravo",
+      "2 · bravo background 1b · First b",
+      "4 · delta elaboration 3 · charlie",
+      "6 · foxtrot elaboration 5 · echo",
+      "2 · Second summary 1 · First",
+    ]),
+    `(9) the connections are not each one arrow, labelled with its rst-relation, between its two members:\n${g9}`,
   );
-  ok(!graphs9.some((g) => /fill:/.test(g)), "(9) a node of the ReaderPath graphs is filled");
+  // A colour's hue in degrees, as HSL reads it.
+  const hue = (hex) => {
+    const [r1, g1, b1] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r1, g1, b1);
+    const d = max - Math.min(r1, g1, b1);
+    if (!d) return NaN;
+    const h = max === r1 ? ((g1 - b1) / d) % 6 : max === g1 ? (b1 - r1) / d + 2 : (r1 - g1) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  const [f1, f2, f1a, f1b] = ["1 · First", "2 · Second", "1a · First a", "1b · First b"].map(fillOf);
+  ok(
+    f1 !== "" && f1 === f2 && f1a === f1b && f1a !== "" && f1a !== f1 && Math.abs(hue(f1) - hue(f1a)) < 4,
+    `(9) the boxes at depth one and depth two do not carry two shades of one hue: ${f1} ${f2} ${f1a} ${f1b}`,
+  );
+  const accented = (title) => styleOf(title).includes("stroke:#e0a458");
+  const borderedLegs = (/^\s*class ([\w,]+) nucleus$/m.exec(g9)?.[1] ?? "").split(",").filter(Boolean);
+  ok(
+    accented("1 · First") &&
+      accented("1b · First b") &&
+      !accented("2 · Second") &&
+      !accented("1a · First a") &&
+      isDeepStrictEqual(
+        borderedLegs.map((id) => ids.get(id)),
+        ["5 · echo"],
+      ),
+    `(9) the Nucleus and the Stretches holding it do not alone carry the accented border:\n${g9}`,
+  );
+  ok(
+    ids9.every(
+      (id) =>
+        g9
+          .split("\n")
+          .filter((l) =>
+            new RegExp(
+              `^\\s*click ${legNodes.get(`${ids9.indexOf(id) + 1} · ${id}`)?.id} href "#leg-${id}" _self$`,
+            ).test(l),
+          ).length === 1,
+    ) && g9.split("\n").filter((l) => /^\s*click /.test(l)).length === ids9.length,
+    `(9) not every Leg's node, and nothing else, carries the click to its card:\n${g9}`,
+  );
+  const part9 = between(p9, '<section class="card" id="readerpath">', "</section>");
+  ok(
+    !/<h[34][ >]/.test(part9) && !/id="stretch-/.test(p9),
+    "(9) the ReaderPath part holds a heading or an anchor for the graph of a single Stretch",
+  );
   const rows9 = [
-    ...between(p9, '<section class="card" id="readerpath">', "</section>").matchAll(
+    ...part9.matchAll(
       /<tr( class="[^"]*")?><td>(\d+)<\/td><td>(\w+)<\/td><td>([^<]*)<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g,
     ),
   ].map((m) => ({ cls: m[1] ?? "", id: m[3], stretch: m[4], nucleus: m[5] }));
@@ -694,8 +772,8 @@ try {
         .filter((x) => x.cls === ' class="nucleus"')
         .map((x) => x.id)
         .join() === "echo" &&
-      rows9.map((x) => x.stretch).join() === "1,2,2,2a,2b,2b,3" &&
-      rows9.find((x) => x.id === "bravo")?.nucleus === "2b",
+      rows9.map((x) => x.stretch).join() === "1,1,1a,1a,1b,1b,2" &&
+      rows9.find((x) => x.id === "bravo")?.nucleus === "1b",
     `(9) the table's stretch and nucleus columns, or the Nucleus's class, are not as the ReaderPath holds: ${JSON.stringify(rows9)}`,
   );
   const legs9 = between(p9, '<section class="card" id="legs">', "</section>");
@@ -703,7 +781,7 @@ try {
     (m) => `${m[1]}${m[2]}`,
   );
   ok(
-    heads9.join("|") === "3Opening|3Middle|4Middle a|4Middle b|3Closing",
+    heads9.join("|") === "3First|4First a|4First b|3Second",
     `(9) the Legs part does not group the cards under the top-level titles and the held Stretches' smaller titles: ${heads9.join("|")}`,
   );
 } finally {

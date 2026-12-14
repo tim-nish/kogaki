@@ -28,32 +28,38 @@ table{border-collapse:collapse;font-size:13px}td,th{border:1px solid var(--line)
 .leg-block{border:2px solid var(--line);border-radius:6px;padding:8px;margin:16px 0}.leg-block>h3{font-size:17px;margin:4px 0}
 .badge.derived{color:var(--accent)}.derived{margin:6px 0}.derived caption{text-align:left;font-weight:bold;font-size:13px}
 :root[data-theme="dark"]{--accent:#e0a458}h1,h2{color:var(--accent)}tr.named td{background:#4a3a12}tr.unreached td{opacity:.6}.refusal{white-space:pre-wrap}.line{margin:.15em 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:1em}h3{font-size:1.05em;margin:1.2em 0 .3em}h4{font-size:.8em;text-transform:uppercase;letter-spacing:.05em;margin:.8em 0 .2em;color:#9aa}.diagram .mermaid{margin:.5em 0}tr.unreached td{color:#e07070}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,34em),1fr));gap:1em}.rs-card{border:1px solid #445;border-radius:6px;padding:.4em .9em;min-width:0;overflow-x:auto}.mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}mark sub{font-size:.7em;margin-left:.15em}.diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}.unit{margin:0 0 1.4em}.unit-address{overflow-wrap:anywhere;font-weight:600}.unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}.role-tree-roles td{vertical-align:top}.role-tree-roles code{margin-right:.4em}h3.section-title{font-size:1.2em;margin:1.4em 0 .5em}h4.stretch-title{font-size:1em;text-transform:none;letter-spacing:0;color:inherit}.rs-card details{margin:.3em 0}tr.nucleus td{background:#21344f}.unit-label{font-size:.8em;white-space:nowrap;margin-right:.5em}.copy-line{text-align:right;margin:.3em 0}.copy{font-size:.75em;opacity:.7;cursor:pointer;background:none;color:inherit;border:1px solid #556;border-radius:4px}.page-nav{position:fixed;right:1em;bottom:1em;z-index:10;font-size:.85em;background:#1d2128;border:1px solid #445;border-radius:6px;opacity:.85}.page-nav summary{cursor:pointer;list-style:none;padding:.25em .6em}.page-nav summary::-webkit-details-marker{display:none}.page-nav a{display:block;padding:.2em .9em}a{color:#8ab4f8}a:visited{color:#c4a7f5}.mermaid a,.mermaid a:visited{color:inherit}.leg-mark{font-size:.75em;opacity:.7}.role-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1em;align-items:start}.role-cols>div{max-height:calc(100vh - 2em);overflow:auto}.leg-rows tr[data-nodes]{cursor:pointer}.leg-rows tr.on td{background:#21344f}.leg-rows tr[data-nodes]:focus{outline:1px solid #8ab4f8}.role-graph g.node{transition:opacity .15s}.role-graph g.node.dim{opacity:.2}.role-graph g.node.hit rect{stroke:#ffffff!important;stroke-width:4px!important;fill:#5a4a1a!important}</style><script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body><h1 id="top">BriefPlanPlayground — 001_fixture</h1><section class="card" id="readerpath"><h2>ReaderPath</h2><div class="diagram"><div class="mermaid">flowchart LR
-  m1[&quot;1 · First things&quot;]
-  m2[&quot;2 · Second things&quot;]
-  click m1 href &quot;#stretch-first&quot; _self
-  m2 -- &quot;background&quot; --&gt; m1
+  subgraph s1 [&quot;1 · First things&quot;]
+    l1[&quot;1 · alpha&quot;]
+    l2[&quot;2 · bravo&quot;]
+  end
+  subgraph s2 [&quot;2 · Second things&quot;]
+    l3[&quot;3 · charlie&quot;]
+  end
+  click l1 href &quot;#leg-alpha&quot; _self
+  click l2 href &quot;#leg-bravo&quot; _self
+  click l3 href &quot;#leg-charlie&quot; _self
+  l2 -- &quot;evidence&quot; --&gt; l1
+  s2 -- &quot;background&quot; --&gt; s1
+  style s1 fill:#1b2a3d,stroke:#e0a458,stroke-width:3px
+  style s2 fill:#1b2a3d,stroke:#556
   classDef nucleus stroke:#e0a458,stroke-width:3px
-  class m1 nucleus</div><details><summary>Graph as text</summary><pre>flowchart LR
-  m1[&quot;1 · First things&quot;]
-  m2[&quot;2 · Second things&quot;]
-  click m1 href &quot;#stretch-first&quot; _self
-  m2 -- &quot;background&quot; --&gt; m1
+  class l1 nucleus</div><details><summary>Graph as text</summary><pre>flowchart LR
+  subgraph s1 [&quot;1 · First things&quot;]
+    l1[&quot;1 · alpha&quot;]
+    l2[&quot;2 · bravo&quot;]
+  end
+  subgraph s2 [&quot;2 · Second things&quot;]
+    l3[&quot;3 · charlie&quot;]
+  end
+  click l1 href &quot;#leg-alpha&quot; _self
+  click l2 href &quot;#leg-bravo&quot; _self
+  click l3 href &quot;#leg-charlie&quot; _self
+  l2 -- &quot;evidence&quot; --&gt; l1
+  s2 -- &quot;background&quot; --&gt; s1
+  style s1 fill:#1b2a3d,stroke:#e0a458,stroke-width:3px
+  style s2 fill:#1b2a3d,stroke:#556
   classDef nucleus stroke:#e0a458,stroke-width:3px
-  class m1 nucleus</pre></details></div><h3 class="section-title" id="stretch-first">1 · First things</h3><div class="diagram"><div class="mermaid">flowchart LR
-  m1[&quot;1 · alpha&quot;]
-  m2[&quot;2 · bravo&quot;]
-  click m1 href &quot;#leg-alpha&quot; _self
-  click m2 href &quot;#leg-bravo&quot; _self
-  m2 -- &quot;evidence&quot; --&gt; m1
-  classDef nucleus stroke:#e0a458,stroke-width:3px
-  class m1 nucleus</div><details><summary>Graph as text</summary><pre>flowchart LR
-  m1[&quot;1 · alpha&quot;]
-  m2[&quot;2 · bravo&quot;]
-  click m1 href &quot;#leg-alpha&quot; _self
-  click m2 href &quot;#leg-bravo&quot; _self
-  m2 -- &quot;evidence&quot; --&gt; m1
-  classDef nucleus stroke:#e0a458,stroke-width:3px
-  class m1 nucleus</pre></details></div><div class="copy-line"><button type="button" class="copy" data-copy="## First things
+  class l1 nucleus</pre></details></div><div class="copy-line"><button type="button" class="copy" data-copy="## First things
 1. A walker skips a file a team owns.
 2. A check looks only where it is told.
 

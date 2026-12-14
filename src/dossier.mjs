@@ -545,44 +545,47 @@ const PAGE_SCRIPT =
   'tr.addEventListener("click",()=>{kept=kept===tr?null:tr;show(kept||tr);});' +
   'tr.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tr.click();}});});});';
 
-// THE READERPATH GRAPHS (kogaki#2104): one of the top-level Stretches, then one inside each Stretch holding two or more
-// members. A graph's nodes are the members of one group, each a link to its Leg's card or its Stretch's graph; an
-// arrow runs from Satellite to Nucleus inside the group, and no arrow leaves it. The Nucleus and the Stretches holding
-// it carry an accented border; no node is filled.
-export const stretchAnchor = (id) => `stretch-${String(id).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+// THE READERPATH GRAPH (kogaki#2109): one graph, left to right. A Leg is a node, a link to its Leg's card; a Stretch is
+// a box holding its members to any depth, its background one hue whose shade follows the depth it stands at. A
+// connection is one arrow from Satellite to Nucleus, starting or ending at a box where that member is a Stretch. The
+// Nucleus and the Stretches holding it carry an accented border.
 const NUCLEUS_CLASS = "  classDef nucleus stroke:#e0a458,stroke-width:3px";
-// The text a node, a heading or a cell names a member by: a Leg by its number and id, a Stretch by its label and title.
+const NUCLEUS_STROKE = "stroke:#e0a458,stroke-width:3px";
+// The background of a box at depth 1, 2, 3 and below: one hue, lighter as the depth grows.
+export const STRETCH_SHADES = ["#1b2a3d", "#24384f", "#2e4662", "#385475"];
+export const stretchShade = (depth) => STRETCH_SHADES[Math.min(depth, STRETCH_SHADES.length) - 1];
+// The text a node, a box or a cell names a member by: a Leg by its number and id, a Stretch by its label and title.
 export const memberName = (m) => (m.kind === "leg" ? `${m.number} · ${m.id}` : `${m.label} · ${m.title}`);
-const drawn = (m) => m.kind === "stretch" && m.members.length > 1;
-export function groupGraphText(members, connections, onPath) {
-  const at = new Map(members.map((m, i) => [m.id, `m${i + 1}`]));
+export function readerPathGraphText(stretches, connections, onPath) {
+  const at = new Map();
   const lines = ["flowchart LR"];
-  for (const m of members) lines.push(`  ${at.get(m.id)}[${quote(memberName(m))}]`);
-  for (const m of members) {
-    const target = m.kind === "leg" ? legAnchor(m.id) : drawn(m) ? stretchAnchor(m.id) : null;
-    if (target) lines.push(`  click ${at.get(m.id)} href "#${target}" _self`);
-  }
+  const boxes = [];
+  const legs = [];
+  const put = (m, depth, indent) => {
+    if (m.kind === "leg") {
+      at.set(m.id, `l${legs.length + 1}`);
+      legs.push(m);
+      lines.push(`${indent}${at.get(m.id)}[${quote(memberName(m))}]`);
+      return;
+    }
+    at.set(m.id, `s${boxes.length + 1}`);
+    boxes.push([m, depth]);
+    lines.push(`${indent}subgraph ${at.get(m.id)} [${quote(memberName(m))}]`);
+    for (const c of m.members) put(c, depth + 1, `${indent}  `);
+    lines.push(`${indent}end`);
+  };
+  for (const s of stretches) put(s, 1, "  ");
+  for (const l of legs) lines.push(`  click ${at.get(l.id)} href "#${legAnchor(l.id)}" _self`);
   for (const c of connections)
     if (at.has(c.satellite) && at.has(c.nucleus))
       lines.push(`  ${at.get(c.satellite)} -- ${quote(c.relation)} --> ${at.get(c.nucleus)}`);
-  const marked = members.filter((m) => onPath.has(m.id));
-  if (marked.length) lines.push(NUCLEUS_CLASS, `  class ${marked.map((m) => at.get(m.id)).join(",")} nucleus`);
+  for (const [s, depth] of boxes)
+    lines.push(
+      `  style ${at.get(s.id)} fill:${stretchShade(depth)},${onPath.has(s.id) ? NUCLEUS_STROKE : "stroke:#556"}`,
+    );
+  const marked = legs.filter((l) => onPath.has(l.id));
+  if (marked.length) lines.push(NUCLEUS_CLASS, `  class ${marked.map((l) => at.get(l.id)).join(",")} nucleus`);
   return lines.join("\n");
-}
-
-// The graphs of the ReaderPath part: the top level's, then each drawn Stretch's under its label and title.
-function readerPathGraphs(rp, connections, onPath) {
-  return (
-    graphDiv(groupGraphText(rp.stretches, connections, onPath)) +
-    allStretches(rp.stretches)
-      .filter(drawn)
-      .map(
-        (s) =>
-          `<h3 class="section-title" id="${stretchAnchor(s.id)}">${esc(memberName(s))}</h3>` +
-          graphDiv(groupGraphText(s.members, connections, onPath)),
-      )
-      .join("")
-  );
 }
 
 // THE LABELS OF THE UNITS A LEG'S RS FILE CITES, each a link to the Unit's entry in the Units part, its whole
@@ -755,7 +758,7 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
     part(
       "ReaderPath",
       (otherOrder ? line(ORDER_LINE, "muted") : "") +
-        readerPathGraphs(rp, plan.connections, onPath) +
+        graphDiv(readerPathGraphText(rp.stretches, plan.connections, onPath)) +
         copyControl(statementsText(rp)) +
         readerPath,
     ),
