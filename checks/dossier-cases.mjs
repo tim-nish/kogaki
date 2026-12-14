@@ -181,6 +181,16 @@ try {
     page === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
     "the page show --plan 1 writes is not, byte for byte, checks/fixtures/dossier/page.html",
   );
+  // The page is named the Dossier (kogaki#2117).
+  ok(page.includes("<title>Dossier 001_fixture</title>"), "the page's title is not Dossier 001_fixture");
+  ok(
+    page.split("<h1").length - 1 === 1 && page.includes('<h1 id="top">Dossier — 001_fixture</h1>'),
+    "the page does not hold one top heading Dossier — 001_fixture",
+  );
+  ok(
+    !page.includes("BriefPlanPlayground") && !readFileSync("src/dossier.mjs", "utf8").includes("BriefPlanPlayground"),
+    "the page or src/dossier.mjs holds the text BriefPlanPlayground",
+  );
   const pagePath = new URL(show.stdout.trim());
   for (const args of [
     ["show", "--brief", join(r, "theses", "x", "brief.yaml")],
