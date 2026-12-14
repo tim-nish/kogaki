@@ -1,6 +1,8 @@
 // Case (t) of checks/check-dossier.sh, kept from the BriefPlanPlayground's cases (kogaki#2085): the part "RoleTree" of a plan's page, drawn by
 // `renderReaderPathPage` (kogaki#2103) over three RS files, each a Leg naming no Passage, and a plan whose `role_tree` holds two Roles, one mention of the shared Role and
-// three attachments: the graph of every Role beside the Legs table and the one table of Roles (kogaki#2105), and `show --plan` refused where an attachment names a Role its RS file does not hold. Run from the repository
+// three attachments: the graph of every Role beside the Legs table (kogaki#2105), the one table of Roles in the part
+// Roles, the marking between the rows and the nodes and the marked words (kogaki#2110), and `show --plan` refused where
+// an attachment names a Role its RS file does not hold. Run from the repository
 // root; no model is called.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -130,22 +132,29 @@ const partOf = (html) => {
 // The graph's text as the part prints it, its quotes and arrows read back.
 const graphOf = (html) =>
   (/<div class="mermaid">(.*?)<\/div>/s.exec(html)?.[1] ?? "").replace(/&quot;/g, '"').replace(/&gt;/g, ">");
-// Each table of the part under its heading: the head's cells, then each row's, with the tags taken out.
+// The part Roles (kogaki#2110).
+const rolesPartOf = (html) => {
+  const at = html.indexOf('<section class="card" id="roles">');
+  return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at));
+};
+// Each table of a part: the head's cells, then each row's with its id, the tags taken out.
 const tablesOf = (html) =>
-  [...html.matchAll(/<h3>([^<]*)<\/h3><div class="role-tree-roles"><table>(.*?)<\/table>/gs)].map((m) => ({
-    heading: m[1],
-    rows: [...m[2].matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map((r) =>
-      [...r[1].matchAll(/<t[hd]>(.*?)<\/t[hd]>/gs)].map((c) => c[1].replace(/<br>/g, " | ").replace(/<[^>]+>/g, "")),
-    ),
+  [...html.matchAll(/<table>(.*?)<\/table>/gs)].map((m) => ({
+    rows: [...m[1].matchAll(/<tr([^>]*)>(.*?)<\/tr>/gs)].map((r) => ({
+      id: /id="([^"]*)"/.exec(r[1])?.[1] ?? null,
+      cells: [...r[2].matchAll(/<t[hd]>(.*?)<\/t[hd]>/gs)].map((c) =>
+        c[1].replace(/<br>/g, " | ").replace(/<[^>]+>/g, ""),
+      ),
+    })),
   }));
-const HEAD = ["Role", "attached under", "the Attachment in words", "appears as"];
+const HEAD = ["Role", "attached under", "appears as"];
 
 const page = render(PLAN);
 const part = partOf(page);
 const h2 = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 ok(
-  isDeepStrictEqual(h2, ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]) && part !== "",
-  `(t) the part RoleTree does not stand between Shared Roles and Legs: ${h2}`,
+  isDeepStrictEqual(h2, ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"]) && part !== "",
+  `(t) the part RoleTree does not stand between Roles and Legs: ${h2}`,
 );
 // THE GRAPH'S PARTS (kogaki#2105): the nodes standing outside the box "not shared", the nodes inside it, each by its
 // label, and the arrows by their two labels.
@@ -184,36 +193,42 @@ ok(
   shape.line === sheet.roleCountLine(1, 4) && shape.line === "1 tree and 4 Roles that are not shared.",
   `(t) the line above the columns does not give 1 tree and 4 Roles not shared: ${shape.line}`,
 );
-// THE ONE TABLE OF ROLES below the two columns, in the graph's order: the tree, then the Roles not shared.
-const tables = tablesOf(part);
+// THE ONE TABLE OF ROLES (kogaki#2110), in the part Roles: one row for each node of the graph in the graph's order, the
+// Role, the Role above and every place it appears with the Leg's number and id; no Role id and no Attachment's sentence.
+const tables = tablesOf(rolesPartOf(page));
+ok(
+  tables.length === 1 && isDeepStrictEqual(tables[0].rows[0].cells, HEAD),
+  `(t) the part Roles does not hold one table with the three columns: ${JSON.stringify(tables)}`,
+);
 ok(
   isDeepStrictEqual(
-    tables.map((t) => t.heading),
-    ["Roles"],
-  ) && isDeepStrictEqual(tables[0].rows[0], HEAD),
-  `(t) the part does not hold one table Roles with the four columns: ${JSON.stringify(tables)}`,
-);
-ok(
-  isDeepStrictEqual(tables[0].rows.slice(1), [
-    ["host", "", "", sheet.IN_NO_TEXT],
+    tables[0]?.rows.slice(1).map((r) => r.cells),
     [
-      "reader",
-      "host",
-      "The reader works &lt;inside&gt; the host.",
-      `r_1“walker” 1 · a | r_1“A check” 2 · b | “a walker” 3 · c · ${sheet.STATEMENT_ONLY}`,
+      ["host", "", sheet.IN_NO_TEXT],
+      ["reader", "host", `“walker” 1 · a | “A check” 2 · b | “a walker” 3 · c · ${sheet.STATEMENT_ONLY}`],
+      ["collection", "reader", "“suite” 3 · c"],
+      ["setting", "host", `“told to look” 2 · b · ${sheet.STATEMENT_ONLY}`],
+      ["document", "", "“a file” 1 · a"],
+      ["place", "", "“where it is told to look” 2 · b"],
+      ["skipped", "", "“A file” 2 · b"],
+      ["allowance", "", "“budget” 3 · c"],
     ],
-    ["collection", "reader", "The suite is the reader's own.", "r_1“suite” 3 · c"],
-    ["setting", "host", "The setting is where the host looks.", `“told to look” 2 · b · ${sheet.STATEMENT_ONLY}`],
-    ["document", "", "", "r_2“a file” 1 · a"],
-    ["place", "", "", "r_2“where it is told to look” 2 · b"],
-    ["skipped", "", "", "r_3“A file” 2 · b"],
-    ["allowance", "", "", "r_2“budget” 3 · c"],
-  ]),
-  `(t) the Roles are not one row each with the Role above, the Attachment's sentence escaped and every place the Role appears, the shared Role once: ${JSON.stringify(tables[0].rows)}`,
+  ),
+  `(t) the Roles are not one row each with the Role above and every place the Role appears, the shared Role once: ${JSON.stringify(tables[0]?.rows)}`,
 );
 ok(
-  part.includes(`<span class="swatch" style="background:${sheet.SHARED_COLOURS[0]}"></span>reader</td>`),
-  `(t) the shared Role's row does not carry its colour: ${part}`,
+  rolesPartOf(page).includes(`<span class="swatch" style="background:${sheet.SHARED_COLOURS[0]}"></span>reader</td>`),
+  `(t) the shared Role's row does not carry its colour: ${rolesPartOf(page)}`,
+);
+ok(
+  !/<table>/.test(part.replace(/<div class="leg-rows">.*?<\/table>/s, "")) &&
+    ![
+      HOLDS,
+      "The reader works &lt;inside&gt; the host.",
+      "The suite is the reader's own.",
+      "The setting is where",
+    ].some((t) => page.includes(t)),
+  "(t) the part RoleTree holds a table of Roles, or the page prints the sentence of an Attachment",
 );
 
 // THREE TREES (kogaki#2105): the tree of host, a second tree of two Roles of the plan's own, the shared Role `thing`
@@ -237,6 +252,36 @@ ok(
     threeShape.line === "3 trees and 2 Roles that are not shared.",
   `(t) two trees, a shared Role with no Attachment and two Roles not shared are not each drawn, with the arrows of both trees, the box of two and the line of 3 trees and 2 Roles: ${threeShape.graph} ${threeShape.line}`,
 );
+// OVER THE PLAN OF THREE TREES (kogaki#2110): the rows of the part Roles are the graph's nodes, each once, in the graph's
+// order -- the shared Role with no Attachment, the Roles standing only in the tree and the two not shared among them --
+// and the page holds no heading "Shared Roles" and no heading "Roles not shared".
+const threePage = render(three);
+const graphOrder = [...threeShape.graph.matchAll(/^ +(t\d+)\["[^"]*"\]$/gm)].map((m) => m[1]);
+const threeRows = tablesOf(rolesPartOf(threePage))[0]?.rows.slice(1) ?? [];
+ok(
+  isDeepStrictEqual(
+    threeRows.map((r) => r.id),
+    graphOrder.map(sheet.roleAnchor),
+  ) &&
+    isDeepStrictEqual(
+      threeRows.map((r) => r.cells[0]),
+      graphOrder.map((id) => threeShape.label.get(id)),
+    ) &&
+    new Set(graphOrder).size === graphOrder.length &&
+    ["thing", "ground", "field", "place", "allowance"].every((n) => threeRows.some((r) => r.cells[0] === n)) &&
+    !threePage.includes(">Shared Roles<") &&
+    !threePage.includes(">Roles not shared<"),
+  `(t) the rows of the part Roles are not the graph's nodes once each in its order: ${JSON.stringify(threeRows)} ${graphOrder}`,
+);
+// EVERY NODE'S DOUBLE CLICK goes to its row: the anchor `roleAnchor` gives each node of the graph stands once on the
+// page, and the page's script sends a double click on a node there.
+ok(
+  graphOrder.every((id) => threePage.split(`id="${sheet.roleAnchor(id)}"`).length === 2) &&
+    threePage.includes(`const roleAnchor=${sheet.roleAnchor.toString()};`) &&
+    threePage.includes('addEventListener("dblclick",') &&
+    threePage.includes('location.hash="#"+roleAnchor(idOf(g))'),
+  "(t) not every node of the graph names the anchor of one row of the part Roles as the target of its double click",
+);
 
 // TWO ROLES OF ONE NAME each carry the position of their RS file after the name.
 const named = structuredClone(FILES);
@@ -248,6 +293,53 @@ ok(
   isDeepStrictEqual(shapeOf(namedPart).box, ["document · 1", "place", "document · 2", "allowance"]),
   `(t) two Roles of one name do not each carry their RS file's position: ${shapeOf(namedPart).box}`,
 );
+
+// THE MARKED WORDS (kogaki#2110): a shared Role's words carry its name as their pointer text, a Role not shared the
+// label of its node, two of one name telling their Leg apart; none carries a subscript.
+const marksOf = (html) =>
+  [...html.matchAll(/<mark[^>]*title="([^"]*)"[^>]*>([^<]*)<\/mark>/g)].map((m) => `${m[2]}=${m[1]}`);
+const namedPage = pageOver(
+  PLAN,
+  new Map(Object.entries(named).map(([n, record]) => [n, { record, apex: record.relations[0] }])),
+);
+const legRowsHtml = (html) => /<div class="leg-rows">(.*?)<\/table>/s.exec(html)?.[1] ?? "";
+ok(
+  isDeepStrictEqual(marksOf(legRowsHtml(namedPage)), [
+    "walker=reader",
+    "a file=document · 1",
+    "A check=reader",
+    "where it is told to look=place",
+    "A file=document · 2",
+    "suite=collection",
+    "budget=allowance",
+  ]) && !namedPage.includes("<sub>"),
+  `(t) the marked words do not carry the shared Role's name or their node's label, with no subscript: ${marksOf(namedPage)}`,
+);
+
+// THE DISCARDED TOP RELATIONS FOLDED (kogaki#2110): a card whose RS file names some holds them inside a folded element
+// whose summary is "Discarded top Relations", and under no heading.
+{
+  const withDiscarded = structuredClone(FILES);
+  withDiscarded.a.discarded = [
+    { name: "owns", depth: 1, sentence: "A team owns a file.", roles: [], words: ["owns"], under: [], why: "Aside." },
+  ];
+  const card = (
+    /<article class="rs-card" id="leg-a">(.*?)<\/article>/s.exec(
+      pageOver(
+        PLAN,
+        new Map(Object.entries(withDiscarded).map(([n, record]) => [n, { record, apex: record.relations[0] }])),
+      ),
+    )?.[1] ?? ""
+  ).replace(/\n/g, " ");
+  ok(
+    /<details class="discarded"><summary>Discarded top Relations<\/summary>.*A team owns a file\..*<\/table><\/details>/.test(
+      card,
+    ) &&
+      !card.includes("<h4>Discarded top Relations</h4>") &&
+      !card.includes("<details open"),
+    `(t) a card's discarded top Relations do not stand in a folded element summed up "Discarded top Relations": ${card}`,
+  );
+}
 
 // A PLAN WITH NO `role_tree`: the graph is drawn, one node for each Role, the shared Role once, and no line says no Role
 // stands under another.
@@ -266,7 +358,9 @@ ok(
 // THE LEGS TABLE beside the graph: one row for each Leg in reading order, carrying the nodes of its RS file's Roles, a
 // member of a shared Role as that shared Role's node.
 const legRowsOf = (html, label) =>
-  [...html.matchAll(/<tr tabindex="0" data-nodes="([^"]*)"><td>([^<]*)<\/td><td>([^<]*)<\/td>/g)].map((m) => ({
+  [
+    ...html.matchAll(/<tr tabindex="0" data-nodes="([^"]*)" data-colours="[^"]*"><td>([^<]*)<\/td><td>([^<]*)<\/td>/g),
+  ].map((m) => ({
     number: m[2],
     stretch: m[3],
     nodes: m[1]
@@ -301,19 +395,98 @@ for (const [plan, name] of [
   );
 }
 
-// THE FUNCTION THE PAGE'S SCRIPT CALLS: the nodes a row names, in the graph's order, an id the graph lacks left out.
+// EACH ROW NAMES ITS SHARED NODES WITH THEIR COLOURS (kogaki#2110), apart from the nodes that are not shared.
+{
+  const html = partOf(render(three));
+  const label = shapeOf(html).label;
+  const got = [...html.matchAll(/data-nodes="([^"]*)" data-colours="([^"]*)"/g)].map((m) => [
+    m[1]
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => label.get(n)),
+    m[2]
+      .split(" ")
+      .filter(Boolean)
+      .map((p) => `${label.get(p.split("=")[0])}=${p.split("=")[1]}`),
+  ]);
+  const [c0, c1] = sheet.SHARED_COLOURS;
+  ok(
+    isDeepStrictEqual(got, [
+      [
+        ["reader", "thing"],
+        [`reader=${c0}`, `thing=${c1}`],
+      ],
+      [
+        ["reader", "place", "thing"],
+        [`reader=${c0}`, `thing=${c1}`],
+      ],
+      [["collection", "allowance"], []],
+    ]),
+    `(t) the rows of the Legs table do not name their shared nodes with their colours apart: ${JSON.stringify(got)}`,
+  );
+}
+
+// THE FUNCTION THE PAGE'S SCRIPT CALLS TO CHOOSE A NODE'S MARKING from a row (kogaki#2110): a shared node its colour, a
+// node not shared the lighter marking, any other node dimmed.
 ok(
-  isDeepStrictEqual(sheet.nodesToMark("t3 t1", ["t0", "t1", "t2", "t3"]), ["t1", "t3"]) &&
-    isDeepStrictEqual(sheet.nodesToMark("  t2   t9 t2 ", ["t0", "t1", "t2"]), ["t2"]) &&
-    isDeepStrictEqual(sheet.nodesToMark("", ["t0"]), []) &&
-    isDeepStrictEqual(sheet.nodesToMark(undefined, ["t0"]), []) &&
-    isDeepStrictEqual(sheet.nodesToMark("t0", []), []),
-  "(t) nodesToMark does not give the nodes a row names in the graph's order, leaving out what the graph lacks",
+  isDeepStrictEqual(sheet.nodeMarking("t0", "t0 t3", "t0=#8dd3c7"), { fill: "#8dd3c7" }) &&
+    isDeepStrictEqual(sheet.nodeMarking("t3", "t0 t3", "t0=#8dd3c7"), { light: true }) &&
+    isDeepStrictEqual(sheet.nodeMarking("t1", "t0 t3", "t0=#8dd3c7"), { dim: true }) &&
+    isDeepStrictEqual(sheet.nodeMarking("t1", "", ""), { dim: true }) &&
+    isDeepStrictEqual(sheet.nodeMarking("t1", undefined, undefined), { dim: true }),
+  "(t) nodeMarking does not fill a shared node with its colour, make a node not shared lighter and dim any other",
 );
+// THE ROWS A NODE KEEPS LIT: the rows that carry it, and none for a node no row carries.
 ok(
-  page.includes(`const nodesToMark=${sheet.nodesToMark.toString()};`) &&
-    page.includes("nodesToMark(tr?tr.dataset.nodes:"),
-  "(t) the page's script does not hold nodesToMark and call it with a row's nodes",
+  isDeepStrictEqual(sheet.rowsCarrying("t1", ["t0 t1", "t2", "t1 t3", ""]), [0, 2]) &&
+    isDeepStrictEqual(sheet.rowsCarrying("t9", ["t0 t1", "t2"]), []) &&
+    isDeepStrictEqual(sheet.rowsCarrying("t1", ["t11", "t10 t1"]), [1]),
+  "(t) rowsCarrying does not give the rows carrying a node, and none for a node no row carries",
+);
+// THE ONE KEPT STATE FOR ROWS AND NODES: a click on a node after a row replaces the row's marking, and the reverse; a
+// click outside both keeps nothing, dims no row and marks or dims no node.
+{
+  const rows = [
+    { nodes: "t0 t1", colours: "t0=#8dd3c7" },
+    { nodes: "t2", colours: "" },
+  ];
+  const ids = ["t0", "t1", "t2"];
+  const onRow = sheet.nextKept(null, { row: 0 });
+  const onNode = sheet.nextKept(onRow, { node: "t2" });
+  const backToRow = sheet.nextKept(onNode, { row: 0 });
+  const cleared = sheet.nextKept(backToRow, null);
+  ok(
+    isDeepStrictEqual(onNode, { node: "t2" }) &&
+      isDeepStrictEqual(sheet.markingView(onNode, rows, ids), {
+        rows: ["dim", ""],
+        nodes: [{ dim: true }, { dim: true }, { hit: true }],
+      }),
+    "(t) a click on a node after a click on a row does not replace the row's marking with the node's",
+  );
+  ok(
+    isDeepStrictEqual(backToRow, { row: 0 }) &&
+      isDeepStrictEqual(sheet.markingView(backToRow, rows, ids), {
+        rows: ["on", ""],
+        nodes: [{ fill: "#8dd3c7" }, { light: true }, { dim: true }],
+      }),
+    "(t) a click on a row after a click on a node does not replace the node's marking with the row's",
+  );
+  ok(
+    cleared === null &&
+      sheet.nextKept({ node: "t1" }, null) === null &&
+      isDeepStrictEqual(sheet.markingView(cleared, rows, ids), { rows: ["", ""], nodes: [{}, {}, {}] }) &&
+      sheet.nextKept({ node: "t1" }, { node: "t1" }) === null &&
+      sheet.nextKept({ row: 1 }, { row: 1 }) === null,
+    "(t) a click outside the rows and the nodes leaves a state kept, a row dimmed or a node marked or dimmed",
+  );
+}
+ok(
+  ["nodeMarking", "rowsCarrying", "nextKept", "markingView"].every((f) =>
+    page.includes(`const ${f}=${sheet[f].toString()};`),
+  ) &&
+    page.includes("markingView(state,rows.map(") &&
+    page.includes("kept=nextKept(kept,clicked)"),
+  "(t) the page's script does not hold the marking functions and keep one state through nextKept",
 );
 ok(!readFileSync("src/dossier.mjs", "utf8").includes("deepestTree"), "(t) src/dossier.mjs still holds deepestTree");
 
