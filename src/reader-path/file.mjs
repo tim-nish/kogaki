@@ -1,12 +1,14 @@
 // reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Stretches in
 // order, each an id, a title and the Legs and Stretches it holds (kogaki#2104), each Leg an id, a Statement and, once
 // one is chosen, the slug of a Passage under `corpus/passages/` (kogaki#2103). A Leg's number is its place in reading
-// order through the whole file. No model call is made here.
+// order through the whole file. Beside `stretches` the file may hold `closing_note`, one line the Draft ends with
+// (kogaki#2119). No model call is made here.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseYaml } from "../yaml.mjs";
 
 export const READER_PATH_FILE = "reader-path.yaml";
+const TOP_KEYS = ["stretches", "closing_note"];
 const STRETCH_KEYS = ["id", "title", "holds"];
 const LEG_KEYS = ["id", "statement", "passage"];
 const LEG_NEEDS = ["id", "statement"];
@@ -84,8 +86,11 @@ function refusals(doc, root) {
   if (!isMap(doc) || !Array.isArray(doc.stretches) || !doc.stretches.length)
     return ["the file holds no `stretches` list with a Stretch in it"];
   const out = [];
-  const stray = Object.keys(doc).filter((k) => k !== "stretches");
-  if (stray.length) out.push(`the file carries keys other than \`stretches\`: ${stray.join(", ")}`);
+  const stray = Object.keys(doc).filter((k) => !TOP_KEYS.includes(k));
+  if (stray.length)
+    out.push(`the file carries keys other than \`stretches\` and \`closing_note\`: ${stray.join(", ")}`);
+  if (Object.hasOwn(doc, "closing_note") && !(isText(doc.closing_note) && !doc.closing_note.trim().includes("\n")))
+    out.push("its `closing_note` is not one non-empty line of text");
   const seen = new Set();
   doc.stretches.forEach((s, i) => {
     const at = `Stretch ${i + 1}${isMap(s) && isText(s.id) ? ` (${s.id})` : ""}`;
@@ -127,10 +132,11 @@ export const allStretches = (stretches) =>
 // The Legs a Stretch holds at any depth, in reading order.
 export const legsUnder = (s) => s.members.flatMap((m) => (m.kind === "leg" ? [m] : legsUnder(m)));
 
-// READ THE READERPATH of the plan whose folder is `folder`: `{ stretches, legs, tops }`, where `stretches` is the tree
+// READ THE READERPATH of the plan whose folder is `folder`: `{ stretches, legs, tops, closing_note }`, where `stretches` is the tree
 // of Stretches and Legs, each Leg carrying its `number`, the `stretch` label it stands in directly, the index `top` of
 // its top-level Stretch, its Statement and its Passage slug, null where none is chosen, and `tops` lists each
-// top-level Stretch's title and every Leg under it; `{ absent: true }` where the folder holds no file; or
+// top-level Stretch's title and every Leg under it, and `closing_note` is that line, null where the file holds none;
+// `{ absent: true }` where the folder holds no file; or
 // `{ refusals }`.
 export function readReaderPath(folder) {
   const path = join(folder, READER_PATH_FILE);
@@ -146,5 +152,6 @@ export function readReaderPath(folder) {
   const legs = [];
   const stretches = doc.stretches.map((s, i) => readStretch(s, labelAt("", i, 0), i, 0, legs));
   const tops = stretches.map((s) => ({ title: s.title, legs: legsUnder(s) }));
-  return { stretches, legs, tops };
+  const closing_note = Object.hasOwn(doc, "closing_note") ? doc.closing_note.trim() : null;
+  return { stretches, legs, tops, closing_note };
 }

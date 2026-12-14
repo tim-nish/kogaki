@@ -44,11 +44,17 @@ const articleFieldsBody = (path) => {
   return text.slice(text.indexOf("\n---\n\n", 3) + "\n---\n\n".length);
 };
 
-// A scratch plan folder `<number>_<label>`, with its Draft and field file where given.
-function plan(number, label, { draft = null, fields = null } = {}) {
+// A ReaderPath of one Leg, naming a closing note where `closing` is true (kogaki#2119).
+const READER_PATH =
+  "stretches:\n  - id: one\n    title: One\n    holds:\n      - id: leg\n        statement: A statement.\n";
+const readerPath = (closing) => READER_PATH + (closing ? 'closing_note: "A closing note."\n' : "");
+
+// A scratch plan folder `<number>_<label>`, with its ReaderPath, and its Draft and field file where given.
+function plan(number, label, { draft = null, fields = null, closing = true } = {}) {
   const dir = join(PLANS, `${number}_${label}`);
   mkdirSync(join(dir, "draft"), { recursive: true });
   writeFileSync(join(dir, "document-plan.yaml"), "title: A plan\n");
+  writeFileSync(join(dir, "reader-path.yaml"), readerPath(closing));
   if (draft !== null) writeFileSync(join(dir, "draft", "draft.md"), draft);
   if (fields !== null) writeFileSync(join(dir, "projection.md"), fields);
   return dir;
@@ -247,6 +253,17 @@ async function devtoCases() {
   ok(
     noKey.status !== 0 && noKey.stderr.includes(join(base, "absent-key")) && api.requests.length === 0,
     "upload with no key file refuses naming the path and sends nothing",
+  );
+
+  // UPLOAD of a plan whose ReaderPath holds no closing_note (kogaki#2119) is refused and sends nothing.
+  const unnoted = plan("061", "noclosingupload", { draft: DRAFT, fields: FIELDS });
+  runPlan(61);
+  writeFileSync(join(unnoted, "reader-path.yaml"), readerPath(false));
+  reset();
+  const noNote = await act("upload", 61);
+  ok(
+    noNote.status !== 0 && noNote.stderr.includes("`closing_note`") && api.requests.length === 0,
+    `upload of a plan whose ReaderPath holds no closing_note is refused naming the key and sends nothing (got ${noNote.status}: ${noNote.stderr.trim()})`,
   );
 
   // PUBLISH refusals.
@@ -804,6 +821,7 @@ async function readingCases() {
     const dir = join(root, name);
     mkdirSync(join(dir, "draft"), { recursive: true });
     writeFileSync(join(dir, "document-plan.yaml"), "title: A plan\n");
+    writeFileSync(join(dir, "reader-path.yaml"), readerPath(true));
     writeFileSync(join(dir, "draft", "draft.md"), DRAFT);
     writeFileSync(join(dir, "projection.md"), FIELDS);
     return dir;
@@ -1129,10 +1147,30 @@ try {
 
   // VERIFY.
   const verify = project(["verify", "--plan", "1", "--profile", "dev.to"]);
-  ok(verify.status === 0, `verify --plan 1 passes on the Article (got ${verify.status}: ${verify.stderr.trim()})`);
+  ok(
+    verify.status === 0,
+    `verify --plan 1, a plan with a closing_note, recovers the Draft byte for byte (got ${verify.status}: ${verify.stderr.trim()})`,
+  );
   writeFileSync(articlePath, article.replace("A paragraph", "a paragraph"));
   const changed = project(["verify", "--plan", "1", "--profile", "dev.to"]);
   ok(changed.status !== 0, "verify --plan refuses after one character of the Article's body is changed");
+
+  // NO CLOSING NOTE (kogaki#2119): `run` is refused naming the file and the key, and writes no Article.
+  const bare = plan("060", "noclosing", { draft: DRAFT, fields: FIELDS, closing: false });
+  const unnoted = project(["run", "--plan", "60", "--profile", "dev.to"]);
+  ok(
+    unnoted.status !== 0 &&
+      unnoted.stderr.includes(join(bare, "reader-path.yaml")) &&
+      unnoted.stderr.includes("`closing_note`") &&
+      !existsSync(join(bare, "article.dev.to.md")),
+    `run --plan on a plan whose ReaderPath holds no closing_note is refused naming the file and the key, and writes no Article (got ${unnoted.status}: ${unnoted.stderr.trim()})`,
+  );
+  rmSync(join(bare, "reader-path.yaml"));
+  const nofile = project(["run", "--plan", "60", "--profile", "dev.to"]);
+  ok(
+    nofile.status !== 0 && nofile.stderr.includes("`closing_note`") && !existsSync(join(bare, "article.dev.to.md")),
+    `run --plan on a plan with no ReaderPath file is refused and writes no Article (got ${nofile.status}: ${nofile.stderr.trim()})`,
+  );
 
   // A RELATIVE IMAGE LINK.
   const two = plan("002", "image", { draft: `${DRAFT}\n![a figure](figure.png)\n`, fields: FIELDS });

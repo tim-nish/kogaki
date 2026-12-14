@@ -563,6 +563,48 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   );
 }
 
+// ---- a closing note (kogaki#2119): the Draft ends with it, no Packet holds it, and one not a line is refused ----
+{
+  const { r: r5, folder: f5 } = root("closing");
+  const NOTE = "A closing note no Leg holds.";
+  writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml({ ...readerPath(), closing_note: NOTE }));
+  const out = run(r5, ["write"]);
+  const d5 = join(f5, "draft");
+  const text = existsSync(join(d5, "draft.md")) ? readFileSync(join(d5, "draft.md"), "utf8") : "";
+  const last = (id) => readFileSync(join(d5, "legs", id, "1", "prose.md"), "utf8").trim();
+  ok(
+    out.status === 0 && text.endsWith(`${last("echo")}\n\n*${NOTE}*\n`),
+    `with closing_note the Draft's last paragraph is the note between asterisks, after the last Leg's prose: ${out.stderr}${JSON.stringify(text.slice(-120))}`,
+  );
+  ok(
+    Object.keys(STATEMENTS).every(
+      (id) =>
+        !readFileSync(join(d5, "legs", id, "1", "packet.md"), "utf8").includes(NOTE) &&
+        !readFileSync(join(d5, "legs", id, "1", "prose.md"), "utf8").includes(NOTE),
+    ),
+    "no Packet and no prose file of a Leg holds the closing note",
+  );
+  writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml(readerPath()));
+  run(r5, ["choose", "--leg", "echo", "--writing", "1"]);
+  const plain = readFileSync(join(d5, "draft.md"), "utf8");
+  ok(
+    plain.endsWith(`${last("echo")}\n`) && !plain.includes(NOTE),
+    `with no closing_note the Draft ends with the prose of its last Leg: ${JSON.stringify(plain.slice(-120))}`,
+  );
+  for (const [name, value] of [
+    ["an empty note", ""],
+    ["a note of two lines", "One line.\nAnother line."],
+    ["a note that is a list", ["One line."]],
+  ]) {
+    writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml({ ...readerPath(), closing_note: value }));
+    const bad = run(r5, ["check"]);
+    ok(
+      bad.status === 1 && bad.stderr.includes("`closing_note` is not one non-empty line of text"),
+      `check refuses ${name}, naming the key: ${bad.status} ${bad.stderr}`,
+    );
+  }
+}
+
 rmSync(base, { recursive: true, force: true });
 if (fails.length) {
   for (const f of fails) console.log(`FAIL: ${f}`);
