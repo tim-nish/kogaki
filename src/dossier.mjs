@@ -24,21 +24,12 @@ import { draftStructure } from "./project/structure.mjs";
 
 // THE PARTS OF A PLAN'S PAGE, in order (kogaki#1977, kogaki#2072, kogaki#2103); "Japanese" stands after "Draft" where
 // the plan has a Japanese Draft, and the last holds the text of the Units the plan's RS files cite.
-export const PLAN_PARTS = ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"];
+export const PLAN_PARTS = ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"];
 // THE ONLY HEADINGS THE PAGE CARRIES: the parts, and these.
-export const BRIEF_HEADINGS = [
-  ...PLAN_PARTS,
-  "Roles",
-  "Relations",
-  "Roles not shared",
-  "Discarded top Relations",
-  "Statement",
-  "Passage",
-  "Packet",
-  "Prose",
-  "Japanese",
-];
-// THE LINE UNDER THAT HEADING ON AN RS FILE'S CARD.
+export const BRIEF_HEADINGS = [...PLAN_PARTS, "Relations", "Statement", "Passage", "Packet", "Prose", "Japanese"];
+// THE SUMMARY OF THE FOLDED ELEMENT ON AN RS FILE'S CARD THAT HOLDS ITS DISCARDED TOP RELATIONS (kogaki#2110), and the
+// line under it.
+export const DISCARDED_SUMMARY = "Discarded top Relations";
 export const DISCARDED_LINE =
   "The reading gave these top Relations too, and the file does not keep them. Each is a further thing the text it was read from says.";
 // EVERY COLUMN HEADING THE SHEET'S TABLES CARRY.
@@ -56,7 +47,7 @@ export const BRIEF_COLUMNS = [
   "why",
   "structure",
   "Roles first used here",
-  "position",
+  "leg",
   "rs",
   "stretch",
   "nucleus",
@@ -66,7 +57,6 @@ export const BRIEF_COLUMNS = [
   "over",
   "Role",
   "attached under",
-  "the Attachment in words",
   "appears as",
   "depth",
   "sentence",
@@ -131,12 +121,12 @@ const PLAN_CSS =
   ".cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,34em),1fr));gap:1em}" +
   ".rs-card{border:1px solid #445;border-radius:6px;padding:.4em .9em;min-width:0;overflow-x:auto}" +
   ".mermaid svg{max-width:100%;height:auto}.swatch{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.35em;vertical-align:middle}" +
-  "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}mark sub{font-size:.7em;margin-left:.15em}" +
+  "mark{color:#111;border-radius:3px;padding:0 .15em}mark.plain{background:transparent;color:inherit;border:1px solid #889}" +
   // The inherited stylesheet holds a graph's box to 220px; a taller graph would run under the line below it (kogaki#1995).
   ".diagram .mermaid{max-height:none}.legend span{margin-right:1em;white-space:nowrap}td mark{line-height:1.9}" +
   ".unit{margin:0 0 1.4em}.unit-address{overflow-wrap:anywhere;font-weight:600}" +
   ".unit-text{white-space:pre-wrap;border-left:2px solid #445;padding-left:.7em;margin:.4em 0 .8em}" +
-  ".role-tree-roles td{vertical-align:top}.role-tree-roles code{margin-right:.4em}";
+  ".role-table td{vertical-align:top}.role-table tr:target td{background:#4a3a12}";
 
 // A Role's words in each source, as the engine's Target holds them (kogaki#1991).
 const wordsOf = (role) => role.target.map((e) => e.words.join(", ")).join("; ");
@@ -189,9 +179,10 @@ export function rsGraphText(rs, record, apex, shared) {
   return lines.join("\n");
 }
 
-// THE STATEMENT WITH EACH OCCURRENCE OF EACH ROLE'S WORDS MARKED by that Role's id, in its shared colour where it has
-// one; an occurrence overlapping one met earlier, or a longer one at the same place, is left unmarked.
-export function markedStatement(rs, record, text, shared) {
+// THE STATEMENT WITH EACH OCCURRENCE OF EACH ROLE'S WORDS MARKED, in its shared colour where it has one, the label of
+// the Role's node in the RoleTree graph shown while the pointer rests on it (kogaki#2110): `labelOf(rs, role)` gives it.
+// An occurrence overlapping one met earlier, or a longer one at the same place, is left unmarked.
+export function markedStatement(rs, record, text, shared, labelOf) {
   const found = [];
   const lower = text.toLowerCase();
   for (const r of record.roles)
@@ -205,7 +196,7 @@ export function markedStatement(rs, record, text, shared) {
     if (f.at < pos) continue;
     const s = shared.get(`${rs}:${f.role.id}`);
     const style = s ? ` style="background:${s.colour}"` : ' class="plain"';
-    out += `${esc(text.slice(pos, f.at))}<mark${style} title="${esc(f.role.id)}">${esc(text.slice(f.at, f.end))}<sub>${esc(f.role.id)}</sub></mark>`;
+    out += `${esc(text.slice(pos, f.at))}<mark${style} title="${esc(labelOf(rs, f.role))}">${esc(text.slice(f.at, f.end))}</mark>`;
     pos = f.end;
   }
   return out + esc(text.slice(pos));
@@ -308,7 +299,7 @@ function discardedTable(list) {
   if (!Array.isArray(list) || !list.length) return "";
   const quoted = (words) => words.map((w) => `“${esc(w)}”`).join(" · ");
   return (
-    heading(4, "Discarded top Relations") +
+    `<details class="discarded"><summary>${esc(DISCARDED_SUMMARY)}</summary>` +
     line(DISCARDED_LINE, "muted") +
     table(
       ["name", "depth", "sentence", "Roles", "words", "under it", "why"],
@@ -323,29 +314,8 @@ function discardedTable(list) {
           esc(d.why ?? ""),
         ]),
       ),
-    )
-  );
-}
-
-// THE SHARED ROLES PART: one row per member of each shared Role in the plan's order, then every other Role.
-function sharedRolesPart(plan, records, shared) {
-  const roleOf = (rs, id) => records.get(rs).record.roles.find((r) => r.id === id);
-  const members = (plan.shared_roles || []).flatMap((s) =>
-    s.members.map((m) => {
-      const r = roleOf(m.rs, m.role);
-      return row([sharedCell(shared.get(`${m.rs}:${m.role}`)), esc(m.rs), esc(r.id), esc(nameOf(r)), esc(wordsOf(r))]);
-    }),
-  );
-  const rest = plan.order.flatMap((rs) =>
-    records
-      .get(rs)
-      .record.roles.filter((r) => !shared.has(`${rs}:${r.id}`))
-      .map((r) => row([esc(rs), esc(r.id), esc(nameOf(r)), esc(wordsOf(r))])),
-  );
-  return (
-    table(["shared", "rs", "id", "name", "words"], members) +
-    heading(3, "Roles not shared") +
-    table(["rs", "id", "name", "words"], rest)
+    ) +
+    "</details>"
   );
 }
 
@@ -395,61 +365,91 @@ export function roleGraphText(nodes, short, colourOf) {
   return lines.join("\n");
 }
 
-// THE GRAPH NODES A ROW OF THE LEGS TABLE MARKS: the nodes its `data-nodes` names, in the graph's order. The page's
-// script calls it with the row's attribute and the graph's node ids.
-export function nodesToMark(rowNodes, graphNodes) {
-  const named = new Set(
-    String(rowNodes ?? "")
+// THE ANCHOR OF A ROLE'S ROW in the part Roles, the target of a double click on its node (kogaki#2110).
+export const roleAnchor = (node) => `role-${node}`;
+
+// THE MARKING A ROW OF THE LEGS TABLE GIVES A NODE (kogaki#2110): `rowNodes` is the row's `data-nodes`, every node of its
+// Leg's Roles, and `rowColours` its `data-colours`, each shared node among them as `<node>=<colour>`. A shared node is
+// filled with its colour, a node that is not shared made lighter, and any other node dimmed.
+export function nodeMarking(node, rowNodes, rowColours) {
+  const words = (s) =>
+    String(s ?? "")
       .split(/\s+/)
-      .filter(Boolean),
-  );
-  return graphNodes.filter((n) => named.has(n));
+      .filter(Boolean);
+  const fill = words(rowColours)
+    .map((w) => w.split("="))
+    .find((w) => w[0] === node);
+  if (fill) return { fill: fill[1] };
+  return words(rowNodes).includes(node) ? { light: true } : { dim: true };
+}
+
+// THE ROWS A NODE KEEPS LIT (kogaki#2110): the indices of the rows whose `data-nodes` carries the node.
+export function rowsCarrying(node, rowsNodes) {
+  return rowsNodes
+    .map((r, i) =>
+      String(r ?? "")
+        .split(/\s+/)
+        .includes(node)
+        ? i
+        : -1,
+    )
+    .filter((i) => i >= 0);
+}
+
+// THE ONE KEPT STATE OF THE ROWS AND NODES (kogaki#2110): `{ row: <index> }`, `{ node: <id> }` or null. A click on what is
+// kept lets it go; a click on another row or node keeps that one; a click outside both, `clicked` null, keeps nothing.
+export function nextKept(kept, clicked) {
+  if (!clicked) return null;
+  const same = kept && (clicked.row !== undefined ? kept.row === clicked.row : kept.node === clicked.node);
+  return same ? null : clicked;
+}
+
+// WHAT THE PAGE SHOWS FOR A STATE (kogaki#2110): for each row "on", "dim" or "", and for each node its marking. A row
+// marks its nodes as `nodeMarking` gives them; a node dims the rows that do not carry it and the other nodes; no state
+// marks and dims nothing. `rows` holds each row's `{ nodes, colours }`, `ids` the graph's nodes in its order.
+export function markingView(state, rows, ids) {
+  if (state && state.row !== undefined && rows[state.row]) {
+    const r = rows[state.row];
+    return {
+      rows: rows.map((_, i) => (i === state.row ? "on" : "")),
+      nodes: ids.map((id) => nodeMarking(id, r.nodes, r.colours)),
+    };
+  }
+  if (state && state.node !== undefined) {
+    const lit = rowsCarrying(
+      state.node,
+      rows.map((r) => r.nodes),
+    );
+    return {
+      rows: rows.map((_, i) => (lit.includes(i) ? "" : "dim")),
+      nodes: ids.map((id) => (id === state.node ? { hit: true } : { dim: true })),
+    };
+  }
+  return { rows: rows.map(() => ""), nodes: ids.map(() => ({})) };
 }
 
 // A Leg's Statement with its Role words marked as its card marks them, where its RS file was read from those words.
-function statementHtml(leg, record, shared) {
+function statementHtml(leg, record, shared, labelOf) {
   const same = record && Object.hasOwn(record, RESTS_ON) && record.sources[0].text.trim() === leg.statement;
-  return same ? markedStatement(leg.id, record, leg.statement, shared) : esc(leg.statement);
+  return same ? markedStatement(leg.id, record, leg.statement, shared, labelOf) : esc(leg.statement);
 }
 
-// THE ROLETREE PART (kogaki#2105): one line of the number of trees and of the Roles that are not shared; then the
-// graph of every Role beside a table of the Legs in reading order, each row carrying the nodes of its RS file's Roles,
-// a member of a shared Role as that shared Role's node; then one table of the Roles in the graph's order. A row of the
-// Roles table is one Role: its short name, the Role it is attached under, the Attachment's sentence, and every place it
-// appears -- a Role of an RS file by its id and words, and words a statement carries where its RS file holds no such
-// Role. A shared Role is one row.
-function roleTreePart(plan, rp, records, shared) {
-  const heads = new Map(plan.order.map((rs, i) => [rs, `${i + 1} · ${rs}`]));
+// THE NODES OF THE ROLETREE GRAPH as the parts Roles and RoleTree and the marked words name them (kogaki#2105,
+// kogaki#2110): every Role of the plan, its label, its colour where it is shared, the node a Role of an RS file stands
+// as, and the nodes in the graph's order -- each tree from its root down, then the trees of one node, then the Roles
+// that are not shared and stand in no tree. Two Roles not shared of one name each carry their Leg's number.
+function roleNodes(plan, rp, records, shared) {
+  const numberOf = new Map(rp.legs.map((l) => [l.id, l.number]));
+  const legNumber = (rs) => numberOf.get(rs) ?? plan.order.indexOf(rs) + 1;
   const rolesOf = (rs) =>
     records.get(rs).record.roles.map((r) => ({ id: r.id, name: nameOf(r), words: r.target.flatMap((e) => e.words) }));
   const nodes = roleTreeOf(plan, rolesOf);
   const byName = new Map(nodes.map((n) => [n.name, n]));
   const base = (n) => n.label || n.name;
   const twice = new Set(nodes.map(base).filter((b, i, all) => all.indexOf(b) !== i));
-  const short = (n) =>
-    n.kind === "rs" && twice.has(base(n)) ? `${base(n)} · ${plan.order.indexOf(n.stands[0].rs) + 1}` : base(n);
+  const short = (n) => (n.kind === "rs" && twice.has(base(n)) ? `${base(n)} · ${legNumber(n.stands[0].rs)}` : base(n));
   const colourOf = (n) => (n.kind === "shared" ? SHARED_COLOURS[n.index % SHARED_COLOURS.length] : null);
-  const idsOf = (n) =>
-    n.kind === "shared"
-      ? plan.shared_roles.find((s) => s.name === n.name).members.map((m) => m.role)
-      : n.kind === "rs"
-        ? [n.name.split(":")[1]]
-        : [];
-  const appears = (n) => {
-    const ids = idsOf(n);
-    const held = n.stands.map((s, i) =>
-      ids[i]
-        ? `<code>${esc(ids[i])}</code>“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))}</span>`
-        : `“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))} · ${STATEMENT_ONLY}</span>`,
-    );
-    const said = n.mentioned.map(
-      (s) => `“${esc(s.words.join(", "))}” <span class="muted">${esc(heads.get(s.rs))} · ${STATEMENT_ONLY}</span>`,
-    );
-    return [...held, ...said].join("<br>") || `<span class="muted">${IN_NO_TEXT}</span>`;
-  };
-  const under = (n) => (n.parent ? esc(short(byName.get(n.parent))) : "");
-  const rowOf = (n) =>
-    row([`${colourOf(n) ? swatch(colourOf(n)) : ""}${esc(short(n))}`, under(n), esc(n.holds || ""), appears(n)]);
+  const nodeOfRole = (rs, id) => byName.get(shared.get(`${rs}:${id}`)?.name ?? `${rs}:${id}`);
   const walk = (n) => [n, ...n.children.flatMap(walk)];
   const roots = nodes.filter((n) => !n.parent && !loose(n));
   const ordered = [
@@ -457,22 +457,64 @@ function roleTreePart(plan, rp, records, shared) {
     ...roots.filter((n) => !n.children.length),
     ...nodes.filter(loose),
   ];
-  const nodeOfRole = (rs, id) => byName.get(shared.get(`${rs}:${id}`)?.name ?? `${rs}:${id}`);
+  const labelOf = (rs, role) => {
+    const n = nodeOfRole(rs, role.id);
+    return n ? short(n) : (shared.get(`${rs}:${role.id}`)?.name ?? nameOf(role));
+  };
+  return { nodes, byName, short, colourOf, nodeOfRole, roots, ordered, labelOf, legNumber };
+}
+
+// THE PART ROLES (kogaki#2110): one table, one row for each node of the RoleTree graph in the graph's order, anchored
+// for the node's double click. A row is the Role as its node is labelled, a shared Role with its colour; the Role it is
+// attached under; and every place it appears, as its words and the number and id of the Leg, words a statement carries
+// where its RS file holds no such Role marked so. No Role id is printed.
+function rolesPart(tree) {
+  const { byName, short, colourOf, ordered, legNumber } = tree;
+  const leg = (rs) => `${legNumber(rs)} · ${rs}`;
+  const appears = (n) => {
+    const held = n.kind === "tree" ? [] : n.stands;
+    const said = n.kind === "tree" ? n.stands : n.mentioned;
+    return (
+      [
+        ...held.map((s) => `“${esc(s.words.join(", "))}” <span class="muted">${esc(leg(s.rs))}</span>`),
+        ...said.map(
+          (s) => `“${esc(s.words.join(", "))}” <span class="muted">${esc(leg(s.rs))} · ${STATEMENT_ONLY}</span>`,
+        ),
+      ].join("<br>") || `<span class="muted">${IN_NO_TEXT}</span>`
+    );
+  };
+  const rowOf = (n) =>
+    `<tr id="${roleAnchor(nodeId(n))}">` +
+    [
+      `${colourOf(n) ? swatch(colourOf(n)) : ""}${esc(short(n))}`,
+      n.parent ? esc(short(byName.get(n.parent))) : "",
+      appears(n),
+    ]
+      .map((c) => `<td>${c}</td>`)
+      .join("") +
+    "</tr>";
+  return `<div class="role-table">${table(["Role", "attached under", "appears as"], ordered.map(rowOf))}</div>`;
+}
+
+// THE ROLETREE PART (kogaki#2105, kogaki#2110): one line of the number of trees and of the Roles that are not shared;
+// then the graph of every Role beside a table of the Legs in reading order. Each row carries the nodes of its RS file's
+// Roles, a member of a shared Role as that shared Role's node, and names its shared nodes with their colours apart.
+function roleTreePart(rp, records, shared, tree) {
+  const { nodes, short, colourOf, nodeOfRole, roots, labelOf } = tree;
   const legRow = (l) => {
     const record = records.get(l.id)?.record;
     const marks = [...new Set((record?.roles ?? []).map((r) => nodeOfRole(l.id, r.id)).filter(Boolean))];
+    const colours = marks.filter(colourOf).map((n) => `${nodeId(n)}=${colourOf(n)}`);
     return (
-      `<tr tabindex="0" data-nodes="${marks.map(nodeId).join(" ")}">` +
-      [esc(l.number), esc(l.stretch), statementHtml(l, record, shared)].map((c) => `<td>${c}</td>`).join("") +
+      `<tr tabindex="0" data-nodes="${marks.map(nodeId).join(" ")}" data-colours="${colours.join(" ")}">` +
+      [esc(l.number), esc(l.stretch), statementHtml(l, record, shared, labelOf)].map((c) => `<td>${c}</td>`).join("") +
       "</tr>"
     );
   };
   return (
     line(roleCountLine(roots.length, nodes.filter(loose).length)) +
     `<div class="role-cols"><div class="role-graph">${graphDiv(roleGraphText(nodes, short, colourOf))}</div>` +
-    `<div class="leg-rows">${table(["position", "stretch", "statement"], rp.legs.map(legRow))}</div></div>` +
-    heading(3, "Roles") +
-    `<div class="role-tree-roles">${table(["Role", "attached under", "the Attachment in words", "appears as"], ordered.map(rowOf))}</div>`
+    `<div class="leg-rows">${table(["leg", "stretch", "statement"], rp.legs.map(legRow))}</div></div>`
   );
 }
 
@@ -507,9 +549,11 @@ const RP_CSS =
   // THE ROLETREE PART'S TWO COLUMNS (kogaki#2105), each scrolling by itself where it is taller than the window.
   ".role-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1em;align-items:start}" +
   ".role-cols>div{max-height:calc(100vh - 2em);overflow:auto}.leg-rows tr[data-nodes]{cursor:pointer}" +
-  ".leg-rows tr.on td{background:#21344f}.leg-rows tr[data-nodes]:focus{outline:1px solid #8ab4f8}" +
-  ".role-graph g.node{transition:opacity .15s}.role-graph g.node.dim{opacity:.2}" +
-  ".role-graph g.node.hit rect{stroke:#ffffff!important;stroke-width:4px!important;fill:#5a4a1a!important}";
+  ".leg-rows tr.on td{background:#21344f}.leg-rows tr.dim td{opacity:.3}.leg-rows tr[data-nodes]:focus{outline:1px solid #8ab4f8}" +
+  ".role-graph g.node{transition:opacity .15s;cursor:pointer}.role-graph g.node.dim{opacity:.2}" +
+  ".role-graph g.node.hit rect{stroke:#ffffff!important;stroke-width:4px!important}" +
+  ".role-graph g.node.light rect{fill:#6b7584!important;stroke:#ffffff!important}" +
+  ".role-graph g.node.filled .nodeLabel,.role-graph g.node.filled text{color:#111111!important;fill:#111111!important}";
 // THE ONE NAVIGATION CONTROL (kogaki#2072): fixed at the lower right, closed until used, then the top of the page and
 // each part by its heading, in the page's order. The anchor of a part is the one `part` gives its section.
 export const sectionAnchor = (name) => name.toLowerCase().replace(/[^a-z]+/g, "-");
@@ -532,18 +576,27 @@ const PAGE_SCRIPT =
   '(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(old).then(()=>{b.textContent="Copied";setTimeout(()=>{b.textContent=' +
   JSON.stringify(COPY_LABEL) +
   "},1500);});}));" +
-  // A row of the RoleTree part's Legs table marks its Roles' nodes while pointed at or moved to, and keeps the marking
-  // once clicked until it or another row is clicked (kogaki#2105).
-  `const nodesToMark=${nodesToMark.toString()};` +
+  // THE MARKING BETWEEN THE LEGS TABLE AND THE ROLETREE GRAPH (kogaki#2105, kogaki#2110): pointing at a row or a node
+  // shows its marking, a click keeps it in the one kept state, a click outside the rows and the nodes lets it go, and a
+  // double click on a node goes to its row in the part Roles.
+  `const nodeMarking=${nodeMarking.toString()};const rowsCarrying=${rowsCarrying.toString()};` +
+  `const nextKept=${nextKept.toString()};const markingView=${markingView.toString()};const roleAnchor=${roleAnchor.toString()};` +
   'document.querySelectorAll(".role-cols").forEach((part)=>{const rows=[...part.querySelectorAll("tr[data-nodes]")];let kept=null;' +
-  'const show=(tr)=>{const els=[...part.querySelectorAll(".role-graph g.node")];' +
-  'const ids=els.map((e)=>(/^flowchart-(t\\d+)-/.exec(e.id)||[])[1]);const hit=new Set(nodesToMark(tr?tr.dataset.nodes:"",ids));' +
-  'els.forEach((e,i)=>{e.classList.toggle("hit",!!tr&&hit.has(ids[i]));e.classList.toggle("dim",!!tr&&!hit.has(ids[i]));});' +
-  'rows.forEach((r)=>r.classList.toggle("on",r===tr));};' +
-  "rows.forEach((tr)=>{const hover=()=>{if(!kept)show(tr);};const leave=()=>{if(!kept)show(null);};" +
-  'tr.addEventListener("mouseenter",hover);tr.addEventListener("focus",hover);tr.addEventListener("mouseleave",leave);tr.addEventListener("blur",leave);' +
-  'tr.addEventListener("click",()=>{kept=kept===tr?null:tr;show(kept||tr);});' +
-  'tr.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tr.click();}});});});';
+  'const idOf=(g)=>(/^flowchart-(t\\d+)-/.exec(g.id)||[])[1];const nodeAt=(t)=>{const g=t.closest&&t.closest(".role-graph g.node");return g&&part.contains(g)?g:null;};' +
+  'const show=(state)=>{const els=[...part.querySelectorAll(".role-graph g.node")];' +
+  "const v=markingView(state,rows.map((r)=>({nodes:r.dataset.nodes,colours:r.dataset.colours})),els.map(idOf));" +
+  'rows.forEach((r,i)=>{r.classList.toggle("on",v.rows[i]==="on");r.classList.toggle("dim",v.rows[i]==="dim");});' +
+  'els.forEach((e,i)=>{const m=v.nodes[i];["hit","dim","light"].forEach((k)=>e.classList.toggle(k,!!m[k]));e.classList.toggle("filled",!!m.fill);' +
+  'e.querySelectorAll("rect,polygon,circle,path").forEach((x)=>m.fill?x.style.setProperty("fill",m.fill,"important"):x.style.removeProperty("fill"));});};' +
+  "const point=(state)=>{if(!kept)show(state);};" +
+  'rows.forEach((tr,i)=>{tr.addEventListener("mouseenter",()=>point({row:i}));tr.addEventListener("focus",()=>point({row:i}));' +
+  'tr.addEventListener("mouseleave",()=>point(null));tr.addEventListener("blur",()=>point(null));' +
+  'tr.addEventListener("keydown",(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tr.click();}});});' +
+  'part.addEventListener("mouseover",(e)=>{const g=nodeAt(e.target);if(g)point({node:idOf(g)});});' +
+  'part.addEventListener("mouseout",(e)=>{const g=nodeAt(e.target);if(g&&!(e.relatedTarget&&g.contains(e.relatedTarget)))point(null);});' +
+  'part.addEventListener("dblclick",(e)=>{const g=nodeAt(e.target);if(g)location.hash="#"+roleAnchor(idOf(g));});' +
+  'document.addEventListener("click",(e)=>{const tr=e.target.closest&&e.target.closest("tr[data-nodes]");const g=nodeAt(e.target);' +
+  "const clicked=tr&&rows.includes(tr)?{row:rows.indexOf(tr)}:g?{node:idOf(g)}:null;kept=nextKept(kept,clicked);show(kept||clicked);});});";
 
 // THE READERPATH GRAPH (kogaki#2109): one graph, left to right. A Leg is a node, a link to its Leg's card; a Stretch is
 // a box holding its members to any depth, its background one hue whose shade follows the depth it stands at. A
@@ -604,7 +657,7 @@ const folded = (summary, text) =>
   `<details><summary>${esc(summary)}</summary><div class="unit-text">${esc(text)}</div></details>`;
 
 // ONE LEG'S CARD. `d` is the Leg with its Passage's text and its writing's state; `rs` what readRs returned, or null.
-function legCard(d, rs, join, shared, served) {
+function legCard(d, rs, join, shared, served, labelOf) {
   const { leg } = d;
   const record = rs?.record;
   const sameWords = record && Object.hasOwn(record, RESTS_ON) && record.sources[0].text.trim() === leg.statement;
@@ -642,7 +695,7 @@ function legCard(d, rs, join, shared, served) {
     `<article class="rs-card" id="${legAnchor(leg.id)}"><h3>${esc(cardName(leg.id, leg.number - 1))}</h3>` +
     (join ? line(`${join.relation} → ${join.nucleus}`) : "") +
     heading(4, "Statement") +
-    `<p class="line">${statementHtml(leg, record, shared)}</p>` +
+    `<p class="line">${statementHtml(leg, record, shared, labelOf)}</p>` +
     (unitLabels(rs, served) ? `<p class="line">${unitLabels(rs, served)}</p>` : "") +
     heading(4, "Passage") +
     (leg.passage ? line(leg.passage) + folded("The Passage's text", d.passage) : line(NO_PASSAGE_LINE, "muted")) +
@@ -706,6 +759,9 @@ function japanesePart({ en, ja }) {
 // the DocumentPlan orders that has no file, or null.
 export function renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese = null }) {
   const shared = missing ? new Map() : sharedOfPlan(plan);
+  const tree = missing ? null : roleNodes(plan, rp, records, shared);
+  // The label a marked word of a Statement shows: its node's, or where no graph is drawn its shared Role's or its own.
+  const labelOf = tree ? tree.labelOf : (rs, role) => shared.get(`${rs}:${role.id}`)?.name ?? nameOf(role);
   const stretchOf = new Map(allStretches(rp.stretches).map((s) => [s.id, s]));
   // A connection's Nucleus as the table and a card name it: a Leg by its id, a Stretch by its label.
   const joinOf = new Map(
@@ -715,7 +771,7 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
   const ids = rp.legs.map((l) => l.id);
   const otherOrder = plan.order.join(" ") !== ids.join(" ");
   const readerPath = table(
-    ["position", "rs", "stretch", "statement", "relation", "nucleus", "units"],
+    ["leg", "rs", "stretch", "statement", "relation", "nucleus", "units"],
     rp.legs.map((l) => {
       const c = joinOf.get(l.id);
       return row(
@@ -733,7 +789,7 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
     }),
   );
   const byId = new Map(legs.map((d) => [d.leg.id, d]));
-  const card = (l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served);
+  const card = (l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served, labelOf);
   // The cards of a Stretch's members in reading order, a held Stretch's under its title as a smaller heading.
   const cardsOf = (s) => {
     const out = [];
@@ -762,8 +818,8 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
         copyControl(statementsText(rp)) +
         readerPath,
     ),
-    part("Shared Roles", missing ? line(planPartsLine(missing), "muted") : sharedRolesPart(plan, records, shared)),
-    part("RoleTree", missing ? line(planPartsLine(missing), "muted") : roleTreePart(plan, rp, records, shared)),
+    part("Roles", tree ? rolesPart(tree) : line(planPartsLine(missing), "muted")),
+    part("RoleTree", tree ? roleTreePart(rp, records, shared, tree) : line(planPartsLine(missing), "muted")),
     part("Legs", sections),
     part("Draft", draftPart(rp, byId)),
     ...(japanese ? [part("Japanese", japanesePart(japanese))] : []),
@@ -775,7 +831,7 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
     `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
     parts.join("") +
-    pageNav(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", ...(japanese ? ["Japanese"] : []), "Units"]) +
+    pageNav(["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", ...(japanese ? ["Japanese"] : []), "Units"]) +
     `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
 }

@@ -218,21 +218,42 @@ try {
   const nav = between(page, '<details class="page-nav">', "</details>");
   const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   ok(
-    JSON.stringify(hrefs) ===
-      JSON.stringify(["top", "readerpath", "shared-roles", "roletree", "legs", "draft", "units"]),
+    JSON.stringify(hrefs) === JSON.stringify(["top", "readerpath", "roles", "roletree", "legs", "draft", "units"]),
     `the control's links are the top and the six parts in order: ${hrefs.join(", ")}`,
   );
   ok(
     hrefs.every((h) => page.includes(`id="${h}"`)),
     "each anchor the control names is on the page",
   );
-  const parts = ["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"].map((h) =>
-    page.indexOf(`<h2>${h}</h2>`),
-  );
+  const parts = ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"].map((h) => page.indexOf(`<h2>${h}</h2>`));
   ok(
     parts.every((at, i) => at >= 0 && (i === 0 || at > parts[i - 1])),
     "the six parts stand under their headings in their order",
   );
+
+  // 2b. THE COLUMN OF A LEG'S NUMBER (kogaki#2110): headed `leg` in the ReaderPath part's table and in the Legs table
+  // beside the RoleTree graph, and no column on the page is headed `position`.
+  const heads = (html) => [...html.matchAll(/<thead><tr>(.*?)<\/tr><\/thead>/g)].map((m) => m[1]);
+  const rpPart = between(page, '<section class="card" id="readerpath">', "</section>");
+  const roleTreeSection = between(page, '<section class="card" id="roletree">', "</section>");
+  ok(
+    heads(rpPart).length === 1 &&
+      heads(rpPart)[0].startsWith("<th>leg</th>") &&
+      heads(roleTreeSection).length === 1 &&
+      heads(roleTreeSection)[0].startsWith("<th>leg</th>") &&
+      !page.includes("<th>position</th>"),
+    `(10) the two tables do not head the column of a Leg's number leg, or a column is headed position: ${heads(rpPart)} ${heads(roleTreeSection)}`,
+  );
+  // 2c. NO ROLE ID OUTSIDE AN RS (kogaki#2110): with each card's RS graph and its tables Roles and Relations taken
+  // out, the page holds no text `r_` followed by a number.
+  const outside = page
+    .replace(/<article class="rs-card"[\s\S]*?<\/article>/g, (card) =>
+      card
+        .replace(/<div class="diagram">[\s\S]*?<\/details><\/div>/g, "")
+        .replace(/<h4>(Roles|Relations)<\/h4><table>[\s\S]*?<\/table>/g, ""),
+    )
+    .match(/r_\d+/g);
+  ok(outside === null, `(10) the page holds a Role id outside a card's RS graph and its tables: ${outside}`);
 
   // 3. No writing count.
   ok(!/Writing\s+\d+\s+of\s+\d+/.test(page), "no line of the page reads Writing, a number, of, a number");
@@ -428,7 +449,7 @@ try {
       page3.indexOf('id="draft"') < page3.indexOf('id="japanese"') &&
       page3.indexOf('id="japanese"') < page3.indexOf('id="units"') &&
       JSON.stringify(navOf(page3)) ===
-        JSON.stringify(["top", "readerpath", "shared-roles", "roletree", "legs", "draft", "japanese", "units"]),
+        JSON.stringify(["top", "readerpath", "roles", "roletree", "legs", "draft", "japanese", "units"]),
     `with a Japanese Draft the page holds the part Japanese after Draft, and its list of parts names it: ${show3.stderr}`,
   );
   ok(
@@ -580,7 +601,7 @@ try {
   const whole = existsSync(secondPage) ? readFileSync(secondPage, "utf8") : "";
   const h2 = [...whole.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
   ok(
-    JSON.stringify(h2) === JSON.stringify(["ReaderPath", "Shared Roles", "RoleTree", "Legs", "Draft", "Units"]),
+    JSON.stringify(h2) === JSON.stringify(["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"]),
     `(8) the page of a whole initial state does not hold the six parts in order: ${h2.join(", ")}`,
   );
   const wholeGraph = readerPathGraphs(whole).join("\n");
