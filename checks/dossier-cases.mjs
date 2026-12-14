@@ -215,20 +215,29 @@ try {
 
   // 2. One navigation control.
   ok(page.split('class="page-nav"').length - 1 === 1, "the page holds exactly one navigation control");
-  const nav = between(page, '<details class="page-nav">', "</details>");
+  const nav = between(page, '<details class="page-nav" open>', "</details>");
   const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   ok(
-    JSON.stringify(hrefs) === JSON.stringify(["top", "readerpath", "roles", "roletree", "legs", "draft", "units"]),
+    JSON.stringify(hrefs) === JSON.stringify(["top", "readerpath", "roletree", "roles", "legs", "draft", "units"]),
     `the control's links are the top and the six parts in order: ${hrefs.join(", ")}`,
   );
   ok(
     hrefs.every((h) => page.includes(`id="${h}"`)),
     "each anchor the control names is on the page",
   );
-  const parts = ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"].map((h) => page.indexOf(`<h2>${h}</h2>`));
+  const parts = ["ReaderPath", "RoleTree", "Roles", "Legs", "Draft", "Units"].map((h) => page.indexOf(`<h2>${h}</h2>`));
   ok(
     parts.every((at, i) => at >= 0 && (i === 0 || at > parts[i - 1])),
     "the six parts stand under their headings in their order",
+  );
+  // 2a. THE NAVIGATION CONTROL IS OPEN WHEN THE PAGE OPENS (kogaki#2113), and no statement of the page's script folds
+  // it when a link is chosen.
+  const script = page.slice(page.lastIndexOf("<script>"));
+  ok(
+    page.includes('<details class="page-nav" open>') &&
+      !/\.open\s*=\s*false/.test(script) &&
+      !script.includes("page-nav"),
+    "the navigation control is not open in the page as written, or the page's script folds it when a link is chosen",
   );
 
   // 2b. THE COLUMN OF A LEG'S NUMBER (kogaki#2110): headed `leg` in the ReaderPath part's table and in the Legs table
@@ -449,7 +458,7 @@ try {
       page3.indexOf('id="draft"') < page3.indexOf('id="japanese"') &&
       page3.indexOf('id="japanese"') < page3.indexOf('id="units"') &&
       JSON.stringify(navOf(page3)) ===
-        JSON.stringify(["top", "readerpath", "roles", "roletree", "legs", "draft", "japanese", "units"]),
+        JSON.stringify(["top", "readerpath", "roletree", "roles", "legs", "draft", "japanese", "units"]),
     `with a Japanese Draft the page holds the part Japanese after Draft, and its list of parts names it: ${show3.stderr}`,
   );
   ok(
@@ -601,7 +610,7 @@ try {
   const whole = existsSync(secondPage) ? readFileSync(secondPage, "utf8") : "";
   const h2 = [...whole.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
   ok(
-    JSON.stringify(h2) === JSON.stringify(["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"]),
+    JSON.stringify(h2) === JSON.stringify(["ReaderPath", "RoleTree", "Roles", "Legs", "Draft", "Units"]),
     `(8) the page of a whole initial state does not hold the six parts in order: ${h2.join(", ")}`,
   );
   const wholeGraph = readerPathGraphs(whole).join("\n");
@@ -804,6 +813,52 @@ try {
   ok(
     heads9.join("|") === "3First|4First a|4First b|3Second",
     `(9) the Legs part does not group the cards under the top-level titles and the held Stretches' smaller titles: ${heads9.join("|")}`,
+  );
+
+  // 10. A LEG'S NAME IN THE READERPATH GRAPH (kogaki#2113): over a plan of one Stretch holding a Leg whose id has 15
+  // characters and one whose id has 16, the first node holds the whole id, the second the first 15 characters and `…`,
+  // and both rows of the table of Legs hold the whole id.
+  const fourth = join(r, "plans", "004_names");
+  mkdirSync(join(fourth, "rs"), { recursive: true });
+  const [id15, id16] = ["fifteen_letters", "longer_than_this"];
+  writeFileSync(join(fourth, "rs", `${id15}.yaml`), stringifyYaml(RS.alpha));
+  writeFileSync(join(fourth, "rs", `${id16}.yaml`), stringifyYaml(RS.bravo));
+  writeFileSync(
+    join(fourth, "reader-path.yaml"),
+    stringifyYaml({ stretches: [{ id: "only", title: "Only", holds: [leg9(id15), leg9(id16)] }] }),
+  );
+  writeFileSync(
+    join(fourth, "document-plan.yaml"),
+    stringifyYaml({
+      order: [id15, id16],
+      connections: [{ satellite: id15, relation: "background", nucleus: id16 }],
+      shared_roles: [
+        {
+          name: "examiner",
+          members: [
+            { rs: id15, role: "r_1" },
+            { rs: id16, role: "r_1" },
+          ],
+        },
+      ],
+    }),
+  );
+  const named = node(["src/dossier.mjs", "show", "--plan", "4"]);
+  const p10 = named.status === 0 ? readFileSync(join(fourth, "dossier.html"), "utf8") : "";
+  const nodes10 = [...(readerPathGraphs(p10)[0] ?? "").matchAll(/^\s*l\d+\["([^"]*)"\]$/gm)].map((m) => m[1]);
+  ok(
+    id15.length === 15 &&
+      id16.length === 16 &&
+      isDeepStrictEqual(nodes10, [`1 · ${id15}`, `2 · ${id16.slice(0, 15)}…`]) &&
+      !nodes10[0].includes("…") &&
+      !nodes10[1].includes(id16),
+    `(10) the Leg nodes do not name a Leg by at most 15 characters of its id, \`…\` marking a cut: ${named.stderr} ${JSON.stringify(nodes10)}`,
+  );
+  const part10 = between(p10, '<section class="card" id="readerpath">', "</section>");
+  const rows10 = [...part10.matchAll(/<tr( class="[^"]*")?><td>(\d+)<\/td><td>(\w+)<\/td>/g)].map((m) => m[3]);
+  ok(
+    isDeepStrictEqual(rows10, [id15, id16]),
+    `(10) the rows of the table of Legs do not hold the whole ids: ${JSON.stringify(rows10)}`,
   );
 } finally {
   rmSync(base, { recursive: true, force: true });

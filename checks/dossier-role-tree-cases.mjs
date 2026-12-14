@@ -127,7 +127,7 @@ const pageOver = (plan, recs) =>
 const render = (plan) => pageOver(plan, records);
 const partOf = (html) => {
   const at = html.indexOf("<h2>RoleTree</h2>");
-  return at < 0 ? "" : html.slice(at, html.indexOf("<h2>Legs</h2>"));
+  return at < 0 ? "" : html.slice(at, html.indexOf("<h2>Roles</h2>"));
 };
 // The graph's text as the part prints it, its quotes and arrows read back.
 const graphOf = (html) =>
@@ -153,8 +153,8 @@ const page = render(PLAN);
 const part = partOf(page);
 const h2 = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 ok(
-  isDeepStrictEqual(h2, ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"]) && part !== "",
-  `(t) the part RoleTree does not stand between Roles and Legs: ${h2}`,
+  isDeepStrictEqual(h2, ["ReaderPath", "RoleTree", "Roles", "Legs", "Draft", "Units"]) && part !== "",
+  `(t) the part RoleTree does not stand between ReaderPath and Roles: ${h2}`,
 );
 // THE GRAPH'S PARTS (kogaki#2105): the nodes standing outside the box "not shared", the nodes inside it, each by its
 // label, and the arrows by their two labels.
