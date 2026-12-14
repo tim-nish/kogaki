@@ -57,8 +57,9 @@ export function slugOf(settings, canonicalUrl) {
   return slug;
 }
 
-// STEP 1: a checkout with no uncommitted or untracked change, not behind its remote branch, and ahead of it only by
-// commits `own` shows are `publish`'s, which `pushOwn` pushes once both checkouts pass (kogaki#2084).
+// STEP 1: a checkout with no uncommitted or untracked change, fast-forwarded when it is only behind its remote branch
+// (kogaki#2120), and ahead of it only by commits `own` shows are `publish`'s, which `pushOwn` pushes once both
+// checkouts pass (kogaki#2084).
 export function checkCheckout(dir, key, own) {
   const status = git(dir, ["status", "--porcelain"]);
   if (!status.ok) refuse(`the ${key} ${dir}: git status failed (${status.err})`);
@@ -69,7 +70,12 @@ export function checkCheckout(dir, key, own) {
   if (!count.ok) refuse(`the ${key} ${dir} has no remote branch its branch follows (${count.err})`);
   const [ahead, behind] = count.out.split(/\s+/).map(Number);
   const refusal = `the ${key} ${dir} is ${ahead} commit(s) ahead of and ${behind} behind its remote branch`;
-  if (behind !== 0) refuse(refusal);
+  if (behind !== 0 && ahead !== 0) refuse(refusal);
+  if (behind !== 0) {
+    const ff = git(dir, ["merge", "--ff-only", "--quiet", "@{upstream}"]);
+    if (!ff.ok) refuse(`the ${key} ${dir}: the fast-forward to its remote branch failed (${ff.err})`);
+    process.stdout.write(`publish: the ${key} ${dir} is fast-forwarded by ${behind} commit(s) of its remote branch\n`);
+  }
   if (ahead === 0) return { dir, key, shas: [] };
   const read = (argv) => {
     const r = git(dir, argv);

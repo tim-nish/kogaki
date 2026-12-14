@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { checkCheckout, SiteRefusal } from "../src/project/site.mjs";
 
 const fails = [];
 let cases = 0;
@@ -806,10 +807,99 @@ async function ownCommitCases(c, { SITE, act, runPlan, withCanon, published, rem
   reset();
   const behindRun = await act("publish", 28);
   ok(
-    behindRun.status !== 0 && behindRun.stderr.includes("1 behind") && sends().length === 0,
-    "the articles checkout one commit behind its remote: publish refuses as before",
+    behindRun.status === 0 &&
+      behindRun.stdout.includes("fast-forwarded by 1 commit(s)") &&
+      existsSync(join(c.articles, "elsewhere.txt")) &&
+      published().length === 1,
+    `the articles checkout one commit behind its remote: publish fast-forwards it and goes on (got ${behindRun.status}: ${behindRun.stderr.trim()})`,
   );
-  sh(c.articles, "merge", "--quiet", "--ff-only", "origin/main");
+}
+
+// A checkout behind its remote branch (kogaki#2120): \`checkCheckout\` called on scratch checkouts, each with a bare remote
+// and a second clone that pushes the commits the checkout is behind by.
+function checkoutCases() {
+  let n = 0;
+  const scratch = () => {
+    n += 1;
+    const { dir, remote } = makeCheckout(`behind-${n}`, false);
+    const other = join(base, `behind-${n}-other`);
+    spawnSync("git", ["clone", "--quiet", remote, other]);
+    sh(other, "config", "user.name", "Scratch");
+    sh(other, "config", "user.email", "scratch@example.invalid");
+    sh(other, "config", "commit.gpgsign", "false");
+    const pushRemote = (count) => {
+      for (let i = 0; i < count; i += 1) {
+        writeFileSync(join(other, `remote-${i}.txt`), `${i}\n`);
+        sh(other, "add", `remote-${i}.txt`);
+        sh(other, "commit", "--quiet", "-m", `remote ${i}`);
+      }
+      sh(other, "push", "--quiet");
+      return sh(other, "rev-parse", "HEAD");
+    };
+    return { dir, pushRemote };
+  };
+  const call = (dir) => {
+    let printed = "";
+    const write = process.stdout.write;
+    process.stdout.write = (s) => {
+      printed += s;
+      return true;
+    };
+    try {
+      checkCheckout(dir, "scratch checkout", () => false);
+      return { refused: null, printed };
+    } catch (e) {
+      if (!(e instanceof SiteRefusal)) throw e;
+      return { refused: e.message, printed };
+    } finally {
+      process.stdout.write = write;
+    }
+  };
+
+  const two = scratch();
+  const remoteTip = two.pushRemote(2);
+  const ff = call(two.dir);
+  ok(
+    ff.refused === null &&
+      sh(two.dir, "rev-parse", "HEAD") === remoteTip &&
+      ff.printed.includes(two.dir) &&
+      ff.printed.includes("fast-forwarded by 2 commit(s)"),
+    `a clean checkout two commits behind its remote branch is at the remote's commit after checkCheckout, the line naming the checkout and 2 (got ${ff.refused}: ${ff.printed.trim()})`,
+  );
+
+  const both = scratch();
+  both.pushRemote(1);
+  writeFileSync(join(both.dir, "local.txt"), "local\n");
+  sh(both.dir, "add", "local.txt");
+  sh(both.dir, "commit", "--quiet", "-m", "a local commit");
+  const bothHead = sh(both.dir, "rev-parse", "HEAD");
+  const diverged = call(both.dir);
+  ok(
+    diverged.refused !== null &&
+      diverged.refused.includes("1 commit(s) ahead of and 1 behind") &&
+      sh(both.dir, "rev-parse", "HEAD") === bothHead,
+    "a checkout behind by one commit and ahead by one commit is refused and its HEAD is unchanged",
+  );
+
+  const untracked = scratch();
+  untracked.pushRemote(1);
+  const untrackedHead = sh(untracked.dir, "rev-parse", "HEAD");
+  writeFileSync(join(untracked.dir, "stray.txt"), "stray\n");
+  const stray = call(untracked.dir);
+  ok(
+    stray.refused !== null &&
+      stray.refused.includes("uncommitted or untracked") &&
+      sh(untracked.dir, "rev-parse", "HEAD") === untrackedHead,
+    "a checkout behind its remote branch that holds an untracked file is refused and its HEAD is unchanged",
+  );
+
+  const level = scratch();
+  const levelHead = sh(level.dir, "rev-parse", "HEAD");
+  const even = call(level.dir);
+  ok(
+    even.refused === null && even.printed === "" && sh(level.dir, "rev-parse", "HEAD") === levelHead,
+    "a checkout level with its remote branch is left as it is and prints no line",
+  );
 }
 
 // THE READING (kogaki#2088): `publish` of one plan reports on the other plans public on Dev.to, under a scratch plans
@@ -1282,6 +1372,7 @@ try {
     "with no settings file, upload and publish write to no checkout",
   );
   await websiteCases(checkouts);
+  checkoutCases();
   await readingCases();
   await zennCases();
 } finally {
