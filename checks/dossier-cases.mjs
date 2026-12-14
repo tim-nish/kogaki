@@ -254,13 +254,16 @@ try {
     `(10) the two tables do not head the column of a Leg's number leg, or a column is headed position: ${heads(rpPart)} ${heads(roleTreeSection)}`,
   );
   // 2c. NO ROLE ID OUTSIDE AN RS (kogaki#2110): with each card's RS graph and its tables Roles and Relations taken
-  // out, the page holds no text `r_` followed by a number.
+  // out, the page prints no text `r_` followed by a number; the editor's data and a marked word's attribute, which
+  // carry Role ids the page does not print (kogaki#2114), are taken out with the tags.
   const outside = page
     .replace(/<article class="rs-card"[\s\S]*?<\/article>/g, (card) =>
       card
         .replace(/<div class="diagram">[\s\S]*?<\/details><\/div>/g, "")
         .replace(/<h4>(Roles|Relations)<\/h4><table>[\s\S]*?<\/table>/g, ""),
     )
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/<[^>]*>/g, "")
     .match(/r_\d+/g);
   ok(outside === null, `(10) the page holds a Role id outside a card's RS graph and its tables: ${outside}`);
 

@@ -28,9 +28,17 @@ export function rsRecord(rsDir, rs) {
   return r.error ? { error: `the RS ${rs} is refused by readRs: ${r.error}` } : { record: r.record };
 }
 
-// THE PLAN FILE WRITTEN, its keys in the file's order whichever verb added one.
-export const writePlan = (path, plan) =>
-  writeFileSync(path, stringifyYaml(planInFileOrder(plan), { header: PLAN_HEADER }));
+// THE PLAN FILE WRITTEN, its keys in the file's order whichever verb added one. The sentence an older file gives a
+// connection of the RoleTree, `holds`, is not written again (kogaki#2114).
+export function writePlan(path, plan) {
+  const next = { ...plan };
+  if (next.role_tree?.attachments)
+    next.role_tree = {
+      ...next.role_tree,
+      attachments: next.role_tree.attachments.map((j) => ({ child: j.child, parent: j.parent })),
+    };
+  writeFileSync(path, stringifyYaml(planInFileOrder(next), { header: PLAN_HEADER }));
+}
 
 // SHARE (kogaki#1981): `{ status, lines }`; the plan is rewritten only when `shared:` is printed.
 export function share({ path, at, name, members, rsDir }) {
@@ -52,7 +60,6 @@ export function share({ path, at, name, members, rsDir }) {
     if (!m) return refused(`--member ${JSON.stringify(member)} is not <rs>:<role id>`);
     const [, rs, id] = m;
     if (!plan.order.includes(rs)) return refused(`--member ${member} names the RS ${rs}, which is not in the order`);
-    if (given.some((g) => g.rs === rs)) return refused(`--member ${member} is a second Role of the RS ${rs}`);
     if (others.has(member)) return refused(`--member ${member} is a member of the shared Role ${others.get(member)}`);
     const r = rsRecord(rsDir, rs);
     if (r.error) return refused(r.error);

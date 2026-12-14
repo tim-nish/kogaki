@@ -526,6 +526,99 @@ ok(
   drawn.status === 0 && existsSync(join(root, "plans", "001_p", "dossier.html")),
   `(t) show --plan over the plan with its RoleTree does not write the page: ${drawn.status} ${drawn.stdout}${drawn.stderr}`,
 );
+
+// THE EDITOR OF THE ROLES (kogaki#2114), over the page drawn for PLAN: the functions its script calls, the panel, the
+// record, what the RoleTree part shows for a state, and the lines Copy writes given to `edit`.
+{
+  const editor = await load("src/dossier/editor.mjs");
+  const lines = await load("src/document-plan/role-lines.mjs");
+  ok(
+    page.includes(`const applyRoleLine=${lines.applyRoleLine.toString()};`) &&
+      page.includes(`const roleNodesOf=${lines.roleNodesOf.toString()};`) &&
+      page.includes(`const recordApply=${editor.recordApply.toString()};`),
+    "(t) the page's script does not hold the function a line is applied with as its module holds it",
+  );
+  const panelAt = page.indexOf('<div class="role-editor"');
+  const panel = page.slice(panelAt, page.indexOf('<script type="application/json"', panelAt));
+  const sections = [...page.matchAll(/<section[\s\S]*?<\/section>/g)].map((m) => [m.index, m.index + m[0].length]);
+  ok(
+    panelAt > 0 && sections.every(([from, to]) => panelAt < from || panelAt > to) && !/<h\d/.test(panel),
+    `(t) the panel stands inside a part or holds a heading: ${panel}`,
+  );
+  const nav = /<details class="page-nav"[\s\S]*?<\/details>/.exec(page)?.[0] ?? "";
+  const hrefs = [...nav.matchAll(/href="#([^"]*)"/g)].map((m) => m[1]);
+  ok(
+    hrefs.length > 1 &&
+      isDeepStrictEqual(hrefs, ["top", ...sheet.PLAN_PARTS.map(sheet.sectionAnchor)]) &&
+      !nav.includes("role-editor"),
+    `(t) the control that jumps to a part holds a link to the panel: ${hrefs}`,
+  );
+  const d = JSON.parse(/<script type="application\/json" id="role-lines-data">(.*?)<\/script>/s.exec(page)[1]);
+  // The record's own functions.
+  const once = editor.recordApply(editor.emptyRecord(), d.state, d.data, "host: document");
+  const no = editor.recordApply(once.record, d.state, d.data, "ghost = host");
+  ok(
+    isDeepStrictEqual(once.record, { lines: ["host: document"], undone: [] }) &&
+      no.refusal &&
+      !no.record &&
+      isDeepStrictEqual(once.record.lines, ["host: document"]),
+    `(t) an applied line is not recorded, or a refused one is: ${JSON.stringify(once)} ${JSON.stringify(no)}`,
+  );
+  const twice = editor.recordApply(once.record, d.state, d.data, "reader = allowance").record;
+  const back = editor.recordRedo(editor.recordUndo(twice));
+  ok(
+    isDeepStrictEqual(back, twice) &&
+      isDeepStrictEqual(editor.recordState(back, d.state, d.data), editor.recordState(twice, d.state, d.data)),
+    `(t) Undo then Redo does not give the state before the Undo: ${JSON.stringify(back)}`,
+  );
+  const branched = editor.recordApply(editor.recordUndo(twice), d.state, d.data, "host x setting").record;
+  ok(
+    isDeepStrictEqual(branched.undone, []) && isDeepStrictEqual(editor.recordRedo(branched), branched),
+    `(t) a new line after an Undo leaves something to Redo: ${JSON.stringify(branched)}`,
+  );
+  const restored = editor.emptyRecord();
+  ok(
+    isDeepStrictEqual(restored, { lines: [], undone: [] }) &&
+      isDeepStrictEqual(editor.recordState(restored, d.state, d.data), d.state),
+    "(t) Restore does not leave an empty record and the state the page was drawn with",
+  );
+  // What the RoleTree part shows for a state.
+  const drawnView = editor.roleTreeView(d.state, d.data, d.look);
+  const arrows = (t) => (t.match(/-->/g) || []).length;
+  const connected = editor.roleTreeView(editor.recordState(once.record, d.state, d.data), d.data, d.look);
+  ok(
+    drawnView.text === graphOf(partOf(page)) && arrows(connected.text) === arrows(drawnView.text) + 1,
+    `(t) the view's graph text is not the page's for the state drawn, or a connect line does not add one arrow: ${connected.text}`,
+  );
+  const merged = editor.roleTreeView(editor.recordState(twice, d.state, d.data), d.data, d.look);
+  const readerId = d.look.ids.reader;
+  ok(
+    !drawnView.rows[2].nodes.split(" ").includes(readerId) &&
+      merged.rows[2].nodes.split(" ").includes(readerId) &&
+      merged.rows[2].colours.split(" ").includes(`${readerId}=${d.look.colours.reader}`),
+    `(t) after "reader = allowance" the row of the Leg c does not carry reader's node and colour: ${JSON.stringify(merged.rows)}`,
+  );
+  // The lines Copy writes, given to `edit`, give the plan file the state the page showed.
+  const record = editor.recordApply(twice, d.state, d.data, "host x setting").record;
+  const copied = editor.recordText(record);
+  const linesFile = join(root, "lines.txt");
+  writeFileSync(linesFile, copied);
+  const edited = spawnSync(process.execPath, ["src/document-plan.mjs", "edit", "--plan", "1", "--file", linesFile], {
+    encoding: "utf8",
+    timeout: 60000,
+    env: { ...process.env, KOGAKI_PLANS_DIR: join(root, "plans"), KOGAKI_RS_UNITS: join(root, "no-units.json") },
+  });
+  const { parseYaml } = await load("src/yaml.mjs");
+  const after = parseYaml(readFileSync(planFile, "utf8"), "plan");
+  const shown = editor.recordState(record, d.state, d.data);
+  ok(
+    edited.status === 0 &&
+      copied === "host: document\nreader = allowance\nhost x setting\n" &&
+      isDeepStrictEqual(after.shared_roles, shown.shared_roles) &&
+      isDeepStrictEqual(after.role_tree, { roles: shown.roles, attachments: shown.attachments }),
+    `(t) the lines Copy writes, given to edit, do not give the plan the state the page showed: ${edited.status} ${edited.stdout}${edited.stderr}`,
+  );
+}
 rmSync(root, { recursive: true, force: true });
 
 if (fails.length) {

@@ -94,7 +94,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["child", "parent", "holds"],
+            "required": ["child", "parent"],
             "properties": {
               "child": {
                 "type": "string",

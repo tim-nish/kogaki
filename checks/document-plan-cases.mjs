@@ -438,11 +438,6 @@ for (const [label, args, found] of [
     "zed",
   ],
   ["a member naming a:r_9", ["share", "--name", "x", "--member", "a:r_9", "--member", "b:r_2"], "r_9"],
-  [
-    "a:r_1 beside a:r_2",
-    ["share", "--name", "reader", "--member", "a:r_1", "--member", "a:r_2"],
-    "second Role of the RS a",
-  ],
   ["b:r_1 given to a second shared Role", ["share", "--name", "x", "--member", "b:r_1", "--member", "c:r_1"], "reader"],
   ["unshare of a name not held", ["unshare", "--name", "x"], "no shared Role x"],
 ]) {
@@ -629,33 +624,15 @@ ok(
     }),
   `(n) a second tree add of one name does not replace its mentions: ${nAgain.status} ${nAgain.out}${nAgain.err} ${tText()}`,
 );
-const nAttach = tree([
-  "tree",
-  "attach",
-  "--child",
-  "reader",
-  "--parent",
-  "host",
-  "--holds",
-  "The reader works inside the host.",
-]);
-const nUnder = tree([
-  "tree",
-  "attach",
-  "--child",
-  "c:r_2",
-  "--parent",
-  "reader",
-  "--holds",
-  "The hour is the reader's own.",
-]);
+const nAttach = tree(["tree", "attach", "--child", "reader", "--parent", "host"]);
+const nUnder = tree(["tree", "attach", "--child", "c:r_2", "--parent", "reader"]);
 ok(
   nAttach.status === 0 &&
     nAttach.out === "attached: reader under host\n" &&
     nUnder.status === 0 &&
     isDeepStrictEqual(tPlan().role_tree.attachments, [
-      { child: "reader", parent: "host", holds: "The reader works inside the host." },
-      { child: "c:r_2", parent: "reader", holds: "The hour is the reader's own." },
+      { child: "reader", parent: "host" },
+      { child: "c:r_2", parent: "reader" },
     ]),
   `(n) tree attach does not write a shared Role under a Role of the tree and an RS file's Role under the shared Role: ${nAttach.status} ${nAttach.out}${nAttach.err} ${nUnder.out}${nUnder.err} ${tText()}`,
 );
@@ -675,7 +652,6 @@ ok(
     tPlan().role_tree.attachments.length === 2,
   `(n) tree add under a shared Role's name does not record where c mentions it: ${nMention.status} ${nMention.out}${nMention.err} ${tText()}`,
 );
-const HOLDS = ["--holds", "It stands under it."];
 for (const [label, args, found] of [
   ["a name of two words", ["tree", "add", "--name", "Host X"], "not one snake_case word"],
   [
@@ -696,33 +672,33 @@ for (const [label, args, found] of [
   ["a mention with no colon", ["tree", "add", "--name", "x", "--mention", "check item"], "<rs>:<words>"],
   ["a mention naming an RS outside the order", ["tree", "add", "--name", "x", "--mention", "zed:item"], "zed"],
   ["a mention no text holds", ["tree", "add", "--name", "x", "--mention", "a:no such words"], "no such words"],
-  [
-    "a child that has a parent",
-    ["tree", "attach", "--child", "reader", "--parent", "setting", ...HOLDS],
-    "under host already",
-  ],
-  ["a Role under itself", ["tree", "attach", "--child", "host", "--parent", "host", ...HOLDS], "under itself"],
+  ["a child that has a parent", ["tree", "attach", "--child", "reader", "--parent", "setting"], "under host already"],
+  ["a Role under itself", ["tree", "attach", "--child", "host", "--parent", "host"], "under itself"],
   [
     "an attachment closing a loop",
-    ["tree", "attach", "--child", "host", "--parent", "c:r_2", ...HOLDS],
+    ["tree", "attach", "--child", "host", "--parent", "c:r_2"],
     "-> c:r_2 -> reader return to reader",
   ],
   [
     "a member named beside its shared Role",
-    ["tree", "attach", "--child", "a:r_1", "--parent", "host", ...HOLDS],
+    ["tree", "attach", "--child", "a:r_1", "--parent", "host"],
     "named by that name",
   ],
   [
     "a node the plan does not hold",
-    ["tree", "attach", "--child", "ghost", "--parent", "host", ...HOLDS],
+    ["tree", "attach", "--child", "ghost", "--parent", "host"],
     "ghost is no shared Role",
   ],
   [
     "a Role its RS file does not hold",
-    ["tree", "attach", "--child", "c:r_9", "--parent", "host", ...HOLDS],
+    ["tree", "attach", "--child", "c:r_9", "--parent", "host"],
     "c:r_9 names a Role",
   ],
-  ["an attachment with no --holds", ["tree", "attach", "--child", "setting", "--parent", "host"], "no --holds"],
+  [
+    "an attachment with --holds",
+    ["tree", "attach", "--child", "setting", "--parent", "host", "--holds", "x"],
+    "--holds",
+  ],
   ["remove of a Role an attachment names", ["tree", "remove", "--name", "host"], "the attachment reader under host"],
   ["remove of a name not held", ["tree", "remove", "--name", "x"], "no Role x"],
   ["detach of a child no attachment holds", ["tree", "detach", "--child", "setting"], "no attachment putting setting"],
@@ -845,6 +821,199 @@ ok(
   ok(
     refused.status === 1 && refused.page === null && readFileSync(page).equals(before),
     `(p) a refused tree add changed the page or printed its path: ${refused.status} ${refused.out}`,
+  );
+}
+
+// (r) THE THREE LINES (kogaki#2114), each applied by `applyRoleLine` over the RS files a, b and c: their Roles check
+// and runner, suite and team, budget and hour. The shared Role reader holds a:r_1 and b:r_1, and the tree of three
+// Roles puts runner under reader and team under runner.
+{
+  const { applyRoleLine, roleStateOf } = await import(
+    pathToFileURL(join(repo, "src/document-plan/role-lines.mjs")).href
+  );
+  const roleOfRs = (id, name) => ({ id, name, words: [`${name} item`] });
+  const data = {
+    order: ["a", "b", "c"],
+    number: { a: 1, b: 2, c: 3 },
+    roles: {
+      a: [roleOfRs("r_1", "check"), roleOfRs("r_2", "runner")],
+      b: [roleOfRs("r_1", "suite"), roleOfRs("r_2", "team")],
+      c: [roleOfRs("r_1", "budget"), roleOfRs("r_2", "hour")],
+    },
+  };
+  const reader = {
+    name: "reader",
+    members: [
+      { rs: "a", role: "r_1" },
+      { rs: "b", role: "r_1" },
+    ],
+  };
+  const base = roleStateOf({
+    shared_roles: [reader],
+    role_tree: {
+      attachments: [
+        { child: "a:r_2", parent: "reader" },
+        { child: "b:r_2", parent: "a:r_2" },
+      ],
+    },
+  });
+  const apply = (line, state = base) => applyRoleLine(state, data, line);
+  const membersOf = (r, name) => r.state?.shared_roles.find((s) => s.name === name)?.members;
+
+  // Connect.
+  const c1 = apply("reader: hour");
+  ok(
+    c1.state?.attachments.length === 3 &&
+      c1.state.attachments[2].child === "c:r_2" &&
+      c1.state.attachments[2].parent === "reader",
+    `(r) "reader: hour" does not give one more connection, hour under reader: ${JSON.stringify(c1)}`,
+  );
+  const c2 = apply("budget: runner");
+  ok(
+    c2.refusal?.includes("reader") && !c2.state,
+    `(r) "budget: runner" is not refused naming reader, the Role runner stands under: ${JSON.stringify(c2)}`,
+  );
+  const c3 = apply("team: reader");
+  ok(!!c3.refusal && !c3.state, `(r) "team: reader", a loop, is not refused: ${JSON.stringify(c3)}`);
+  const c4 = apply("host: budget");
+  ok(
+    isDeepStrictEqual(c4.state?.roles, [{ name: "host", mentions: [] }]) &&
+      c4.state.attachments.some((j) => j.child === "c:r_1" && j.parent === "host"),
+    `(r) "host: budget" does not make host, a Role in no RS file, with budget under it: ${JSON.stringify(c4)}`,
+  );
+
+  // Merge: a shared Role and a Role not shared, written either way round.
+  const team = { child: "b:r_2", parent: "reader" };
+  for (const line of ["reader = runner", "runner = reader"]) {
+    const r = apply(line);
+    ok(
+      isDeepStrictEqual(membersOf(r, "reader"), [...reader.members, { rs: "a", role: "r_2" }]) &&
+        isDeepStrictEqual(r.state.attachments, [team]),
+      `(r) "${line}" does not give reader the member a:r_2, with team, under runner before, under reader: ${JSON.stringify(r)}`,
+    );
+  }
+  // Two Roles not shared: a new shared Role named after the left side, standing where runner stood.
+  const m2 = apply("runner = hour");
+  ok(
+    isDeepStrictEqual(membersOf(m2, "runner"), [
+      { rs: "a", role: "r_2" },
+      { rs: "c", role: "r_2" },
+    ]) &&
+      isDeepStrictEqual(m2.state.attachments, [
+        { child: "runner", parent: "reader" },
+        { child: "b:r_2", parent: "runner" },
+      ]),
+    `(r) "runner = hour" does not make the shared Role runner of a:r_2 and c:r_2, team under it: ${JSON.stringify(m2)}`,
+  );
+  // Two shared Roles: the left one takes the members of the right one, and its Roles.
+  const withClock = roleStateOf({
+    shared_roles: [
+      reader,
+      {
+        name: "clock",
+        members: [
+          { rs: "c", role: "r_1" },
+          { rs: "c", role: "r_2" },
+        ],
+      },
+    ],
+    role_tree: { attachments: [{ child: "b:r_2", parent: "clock" }] },
+  });
+  const m3 = apply("reader = clock", withClock);
+  ok(
+    m3.state?.shared_roles.length === 1 &&
+      isDeepStrictEqual(membersOf(m3, "reader"), [
+        ...reader.members,
+        { rs: "c", role: "r_1" },
+        { rs: "c", role: "r_2" },
+      ]) &&
+      isDeepStrictEqual(m3.state.attachments, [{ child: "b:r_2", parent: "reader" }]),
+    `(r) "reader = clock" does not leave reader with the members of both, team under it, and no clock: ${JSON.stringify(m3)}`,
+  );
+
+  // Disconnect.
+  const d1 = apply("reader x runner");
+  ok(
+    isDeepStrictEqual(d1.state?.attachments, [{ child: "b:r_2", parent: "a:r_2" }]),
+    `(r) "reader x runner" does not remove that connection: ${JSON.stringify(d1)}`,
+  );
+  const d2 = apply("reader x team");
+  ok(
+    !!d2.refusal && !d2.state,
+    `(r) "reader x team", team standing under runner, is not refused: ${JSON.stringify(d2)}`,
+  );
+}
+
+// (s) TWO ROLES OF ONE RS, AND `edit` (kogaki#2114): over a fifth plan of a, b and c with reader of a:r_1 and b:r_1, a
+// merge of budget and hour, both of c, is applied, as is `share` of two members of one RS, and `check` passes the plan;
+// a file of three lines whose third is refused leaves the plan file as it was, naming line 3; three lines that apply
+// leave the state the function gives for them, and the page is drawn again.
+{
+  const { applyRoleLine, roleDataOf, roleStateOf } = await import(
+    pathToFileURL(join(repo, "src/document-plan/role-lines.mjs")).href
+  );
+  const { rsRecord } = await import(pathToFileURL(join(repo, "src/document-plan/shared-roles.mjs")).href);
+  run(["open", "--label", "e"]);
+  writeRs("005_e");
+  run(["create", "--plan", "5", "--order", "a,b,c", "--connect", "b:evidence:a", "--connect", "c:background:b"]);
+  const ePath = join(plansDir, "005_e", "document-plan.yaml");
+  const eText = () => readFileSync(ePath, "utf8");
+  run(["share", "--plan", "5", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"]);
+  const linesFile = join(root, "lines.txt");
+  const edit = (lines) => {
+    writeFileSync(linesFile, lines.map((l) => `${l}\n`).join(""));
+    return run(["edit", "--plan", "5", "--file", linesFile]);
+  };
+  const before = eText();
+  const refused = edit(["reader: runner", "runner: hour", "hour: reader"]);
+  ok(
+    refused.status === 1 && refused.out.includes("line 3") && eText() === before,
+    `(s) edit with a refused third line did not exit 1 naming line 3 with the file unchanged: ${refused.status} ${refused.out}${refused.err}`,
+  );
+  const lines = ["reader: runner", "budget = hour", "runner: budget"];
+  const read = readDocumentPlan(ePath, "e");
+  const data = roleDataOf(read.plan, read.rp, (rs) => rsRecord(join(plansDir, "005_e", "rs"), rs)).data;
+  let state = roleStateOf(read.plan);
+  for (const l of lines) state = applyRoleLine(state, data, l).state;
+  const done = edit(lines);
+  const after = parseYaml(eText(), "e");
+  ok(
+    done.status === 0 &&
+      done.page === pageOf("005_e") &&
+      isDeepStrictEqual(after.shared_roles, state.shared_roles) &&
+      isDeepStrictEqual(after.role_tree, { attachments: state.attachments }),
+    `(s) edit of three lines does not leave the state the function gives and draw the page again: ${done.status} ${done.out}${done.err} ${eText()}`,
+  );
+  ok(
+    isDeepStrictEqual(after.shared_roles[1], {
+      name: "budget",
+      members: [
+        { rs: "c", role: "r_1" },
+        { rs: "c", role: "r_2" },
+      ],
+    }),
+    `(s) a merge of two Roles of the RS c was not applied: ${eText()}`,
+  );
+  const sameRs = run(["share", "--plan", "3", "--name", "both", "--member", "a:r_1", "--member", "a:r_2"]);
+  const checked = run(["check", ePath, join(plansDir, "003_r", "document-plan.yaml")]);
+  ok(
+    sameRs.status === 0 && checked.status === 0,
+    `(s) share of a:r_1 and a:r_2 was refused, or check does not pass it: ${sameRs.status} ${sameRs.out}${sameRs.err} ${checked.status} ${checked.out}`,
+  );
+}
+
+// (u) NO SENTENCE ON A CONNECTION (kogaki#2114): a plan file whose attachments carry `holds` passes `check`, and after
+// `tree detach` of another attachment the file holds no `holds`.
+{
+  const uPath = join(plansDir, "005_e", "document-plan.yaml");
+  const old = parseYaml(readFileSync(uPath, "utf8"), "u");
+  old.role_tree.attachments = old.role_tree.attachments.map((j) => ({ ...j, holds: "It stands under it." }));
+  writeFileSync(uPath, stringifyYaml(old));
+  const checked = run(["check", uPath]);
+  const detached = run(["tree", "detach", "--plan", "5", "--child", old.role_tree.attachments[0].child]);
+  ok(
+    checked.status === 0 && detached.status === 0 && !readFileSync(uPath, "utf8").includes("holds"),
+    `(u) a file whose attachments carry holds is not read, or holds is written again: ${checked.status} ${checked.out} ${detached.status} ${detached.out}${detached.err} ${readFileSync(uPath, "utf8")}`,
   );
 }
 
