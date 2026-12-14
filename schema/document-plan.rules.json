@@ -28,10 +28,6 @@
     "says": "Every member of a shared Role names an RS of the order."
   },
   {
-    "name": "a-shared-role-holds-one-role-of-an-rs",
-    "says": "No two members of one shared Role are Roles of the same RS."
-  },
-  {
     "name": "a-role-is-a-member-of-one-shared-role",
     "says": "No Role is a member of two shared Roles."
   },

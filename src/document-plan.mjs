@@ -1,10 +1,11 @@
 // document-plan — the command that opens a plan's folder plans/<number>_<label>/ (kogaki#2069) and joins the RS files
 // in its rs/ into one DocumentPlan (kogaki#1976), the file document-plan.yaml there: the RSs in reading order and each
 // connection's Satellite, relation and Nucleus, as the maintainer settled them with the Session, the shared Roles
-// `share` adds (kogaki#1981) and the Role tree `tree` adds. Each act given a plan that is not refused ends by drawing
+// `share` adds (kogaki#1981) and the Role tree `tree` adds; `edit` applies lines of the Dossier's editor to both
+// (kogaki#2114). Each act given a plan that is not refused ends by drawing
 // the plan's page again (src/document-plan/page.mjs). It calls no model. The file's reader is
 // src/document-plan/file.mjs.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -26,9 +27,18 @@ import {
   planRsDir,
   plansDir,
 } from "./document-plan/place.mjs";
+import { applyRoleLine, planWithRoleState, roleDataOf, roleStateOf } from "./document-plan/role-lines.mjs";
 import { treeAttachments } from "./document-plan/role-tree-file.mjs";
 import { treeAdd, treeDetach, treeHeldRefusal, treeAttach, treeRemove } from "./document-plan/role-tree.mjs";
-import { membersRefusal, PLAN_HEADER, roles, share, unshare } from "./document-plan/shared-roles.mjs";
+import {
+  membersRefusal,
+  PLAN_HEADER,
+  roles,
+  rsRecord,
+  share,
+  unshare,
+  writePlan,
+} from "./document-plan/shared-roles.mjs";
 import { readRs, sentenceOf, SNAKE_WORD } from "./rs/file.mjs";
 import { relFromRepo } from "./workflow/run-record.mjs";
 import { stringifyYaml } from "./yaml.mjs";
@@ -42,8 +52,9 @@ const USAGE =
   "       node src/document-plan.mjs roles --plan <number | file>\n" +
   "       node src/document-plan.mjs tree add --plan <number | file> --name <name> [--mention <rs>:<words> ...]\n" +
   "       node src/document-plan.mjs tree remove --plan <number | file> --name <name>\n" +
-  "       node src/document-plan.mjs tree attach --plan <number | file> --child <node> --parent <node> --holds <sentence>\n" +
+  "       node src/document-plan.mjs tree attach --plan <number | file> --child <node> --parent <node>\n" +
   "       node src/document-plan.mjs tree detach --plan <number | file> --child <node>\n" +
+  "       node src/document-plan.mjs edit --plan <number | file> --file <path>\n" +
   "       node src/document-plan.mjs check [<file> ...]";
 const CONNECT = /^([^:]+):([^:]+):([^:]+)$/;
 
@@ -182,7 +193,7 @@ function sharedVerb(verb, rest) {
 const TREE_OPTIONS = {
   add: ["--plan", "--name", "--mention"],
   remove: ["--plan", "--name"],
-  attach: ["--plan", "--child", "--parent", "--holds"],
+  attach: ["--plan", "--child", "--parent"],
   detach: ["--plan", "--child"],
 };
 function treeVerb(act, rest) {
@@ -208,7 +219,55 @@ function treeVerb(act, rest) {
   if (act === "add") return over(path, treeAdd({ ...on, name, mentions: given["--mention"] }));
   if (act === "remove") return over(path, treeRemove({ ...on, name }));
   if (act === "detach") return over(path, treeDetach({ ...on, child }));
-  return over(path, treeAttach({ ...on, child, parent: given["--parent"] ?? null, holds: given["--holds"] ?? null }));
+  return over(path, treeAttach({ ...on, child, parent: given["--parent"] ?? null }));
+}
+
+// EDIT (kogaki#2114): the lines of a file, one to a line as the Dossier's editor copies them, applied in order through
+// `applyRoleLine`; the plan is written once, and not at all where a line is refused or the result is.
+export function edit({ path, at, file }) {
+  if (file === null || file === "") return refused("no --file is given");
+  if (!existsSync(file)) return refused(`${file} does not exist`);
+  const read = readDocumentPlan(path, at);
+  if (read.error) return refused(read.error);
+  const { plan, rp } = read;
+  const rsDir = planRsDir(path);
+  const data = roleDataOf(plan, rp, (rs) => rsRecord(rsDir, rs));
+  if (data.error) return refused(data.error);
+  let state = roleStateOf(plan);
+  const lines = readFileSync(file, "utf8").split("\n");
+  let applied = 0;
+  for (const [i, line] of lines.entries()) {
+    if (line.trim() === "") continue;
+    const r = applyRoleLine(state, data.data, line);
+    if (r.refusal) return refused(`line ${i + 1}, ${JSON.stringify(line.trim())}: ${r.refusal}`);
+    state = r.state;
+    applied++;
+  }
+  const next = planWithRoleState(plan, state);
+  const refusal =
+    documentPlanRefusal(next, at, rp) ?? membersRefusal(next, at, rsDir) ?? treeHeldRefusal(next, at, rsDir);
+  if (refusal) return refused(refusal);
+  writePlan(path, next);
+  return { status: 0, lines: [`edited: ${at}`, `lines: ${applied}`] };
+}
+
+function editVerb(rest) {
+  let plan = null;
+  let file = null;
+  let stray = null;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "--plan") plan = rest[++i] ?? "";
+    else if (rest[i] === "--file") file = rest[++i] ?? "";
+    else stray ??= rest[i];
+  }
+  if (stray !== null) return refused(`the argument ${JSON.stringify(stray)} is not declared`);
+  if (!plan) return refused("no --plan is given");
+  const named = planPathOf(plan);
+  if (named.error) return refused(named.error);
+  const { path } = named;
+  const at = relFromRepo(path);
+  if (!existsSync(path)) return refused(`${at} does not exist`);
+  return over(path, edit({ path, at, file }));
 }
 
 function main(argv) {
@@ -239,6 +298,7 @@ function main(argv) {
         : create({ plan, order, connects });
   } else if (verb === "share" || verb === "unshare" || verb === "roles") r = sharedVerb(verb, rest);
   else if (verb === "tree") r = treeVerb(rest[0], rest.slice(1));
+  else if (verb === "edit") r = editVerb(rest);
   else if (verb === "check") r = check(rest);
   else {
     process.stderr.write(`${USAGE}\n`);

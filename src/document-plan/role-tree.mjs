@@ -74,18 +74,18 @@ export function treeRemove({ path, at, name, rsDir }) {
   return written({ path, at, rsDir }, withTree(plan, roles, treeAttachments(plan)), [said]);
 }
 
-// TREE ATTACH: one Role put under another with one line of prose; refused where the child stands under a Role already.
-export function treeAttach({ path, at, child, parent, holds, rsDir }) {
+// TREE ATTACH: one Role put under another; refused where the child stands under a Role already. A connection carries no
+// sentence (kogaki#2114).
+export function treeAttach({ path, at, child, parent, rsDir }) {
   const read = readDocumentPlan(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   const missing = [
     ["--child", child],
     ["--parent", parent],
-    ["--holds", holds],
   ].find(([, v]) => v === null || v === "");
   if (missing) return refused(`no ${missing[0]} is given`);
-  const attachments = treeAttachments(plan).concat([{ child, parent, holds }]);
+  const attachments = treeAttachments(plan).concat([{ child, parent }]);
   return written({ path, at, rsDir }, withTree(plan, treeRoles(plan), attachments), [
     `attached: ${child} under ${parent}`,
   ]);

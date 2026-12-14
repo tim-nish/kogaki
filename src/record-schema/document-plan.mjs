@@ -134,16 +134,6 @@ export const RULES = Object.freeze({
       ),
     ),
 
-  "a-shared-role-holds-one-role-of-an-rs": (plan, at) =>
-    first(shared(plan), (s) => {
-      const seen = new Set();
-      return first(s.members, (m) => {
-        if (seen.has(m.rs)) return `${sharedRole(at, s)}: two members are Roles of the RS ${m.rs}`;
-        seen.add(m.rs);
-        return null;
-      });
-    }),
-
   "a-role-is-a-member-of-one-shared-role": (plan, at) => {
     const held = new Map();
     return first(shared(plan), (s) =>

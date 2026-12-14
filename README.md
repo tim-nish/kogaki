@@ -23,6 +23,14 @@ The order file groups the statements into stretches, and a stretch may hold smal
 
 The page's RoleTree part, after the order, draws every role of the plan in one graph: each tree of roles top down, a role in no tree as a node of its own, and the roles no two statements share in one box. Beside the graph stands a table of the statements in reading order. Pointing at a statement marks its roles: a shared role in its own colour, any other role lighter, and the rest dimmed. Pointing at a role dims the statements that do not hold it. A click keeps the marking until something else is clicked, a click elsewhere clears it, and a double click on a role goes to its row in the Roles part.
 
+The roles can be rearranged on the page itself. A small button at the lower left opens a floating editor with a box for one line, written with the names the graph shows:
+
+- `parent: child` puts one role under another. A role stands under at most one role, and a name the graph does not show makes a new role.
+- `A = B` makes two roles one. A shared role stays and takes the other in; where neither is shared, a new shared role is made, named after the left side.
+- `parent x child` takes a role from under another.
+
+Clicking a role in the graph or a marked word in a statement writes its name into the box, and Enter applies the line. The graph, the colours and the marking are drawn again at once; links still lead where they did when the page was drawn. The editor keeps the lines applied so far, with Undo, Redo, Restore and Copy. Copy gives the lines as text, and `node src/document-plan.mjs edit --plan <number> --file <path>` applies them to the plan and draws the page again; if one line cannot be applied, the plan is left as it was.
+
 The page's Roles part, after the RoleTree part, holds one table of every role of the plan, one row for each node of the role graph above it: the role's name, a shared role with its colour, the role it stands under, and the words and statement it appears in.
 
 A person publishes. The line that makes an article public is typed by the maintainer, and a hook refuses it from an agent's session.
