@@ -94,14 +94,14 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 const line = (text, cls = "line") => `<p class="${cls}">${esc(text)}</p>`;
 function heading(level, name) {
-  if (!BRIEF_HEADINGS.includes(name)) throw new Error(`the BriefPlanPlayground has no heading ${JSON.stringify(name)}`);
+  if (!BRIEF_HEADINGS.includes(name)) throw new Error(`the Dossier has no heading ${JSON.stringify(name)}`);
   return `<h${level}>${esc(name)}</h${level}>`;
 }
 const part = (name, body) =>
   `<section class="card" id="${esc(sectionAnchor(name))}">${heading(2, name)}${body}</section>`;
 const table = (head, rows) => {
   const stray = head.find((h) => !BRIEF_COLUMNS.includes(h));
-  if (stray !== undefined) throw new Error(`the BriefPlanPlayground has no column heading ${JSON.stringify(stray)}`);
+  if (stray !== undefined) throw new Error(`the Dossier has no column heading ${JSON.stringify(stray)}`);
   return tableHtml(head, rows);
 };
 const tableHtml = (head, rows) =>
@@ -848,9 +848,9 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
   ];
   return (
     `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>BriefPlanPlayground ${esc(name)}</title><style>${STYLE}\n${ACCENT}${BRIEF_CSS}${PLAN_CSS}${RP_CSS}</style>` +
+    `<title>Dossier ${esc(name)}</title><style>${STYLE}\n${ACCENT}${BRIEF_CSS}${PLAN_CSS}${RP_CSS}</style>` +
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: false, theme: "dark" }); window.mermaid = mermaid; mermaid.run().catch((e) => console.error(e)).finally(() => document.dispatchEvent(new Event("mermaid-ready")));</script></head><body>` +
-    `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
+    `<h1 id="top">Dossier — ${esc(name)}</h1>` +
     parts.join("") +
     pageNav([...PLAN_PARTS.slice(0, -1), ...(japanese ? ["Japanese"] : []), "Units"]) +
     (tree ? roleEditor(name, tree.editor) : "") +
