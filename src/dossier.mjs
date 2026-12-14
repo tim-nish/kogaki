@@ -22,9 +22,9 @@ import {
 } from "./reader-path/writings.mjs";
 import { draftStructure } from "./project/structure.mjs";
 
-// THE PARTS OF A PLAN'S PAGE, in order (kogaki#1977, kogaki#2072, kogaki#2103); "Japanese" stands after "Draft" where
-// the plan has a Japanese Draft, and the last holds the text of the Units the plan's RS files cite.
-export const PLAN_PARTS = ["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", "Units"];
+// THE PARTS OF A PLAN'S PAGE, in order (kogaki#1977, kogaki#2072, kogaki#2103, kogaki#2113); "Japanese" stands after
+// "Draft" where the plan has a Japanese Draft, and the last holds the text of the Units the plan's RS files cite.
+export const PLAN_PARTS = ["ReaderPath", "RoleTree", "Roles", "Legs", "Draft", "Units"];
 // THE ONLY HEADINGS THE PAGE CARRIES: the parts, and these.
 export const BRIEF_HEADINGS = [...PLAN_PARTS, "Relations", "Statement", "Passage", "Packet", "Prose", "Japanese"];
 // THE SUMMARY OF THE FOLDED ELEMENT ON AN RS FILE'S CARD THAT HOLDS ITS DISCARDED TOP RELATIONS (kogaki#2110), and the
@@ -554,12 +554,13 @@ const RP_CSS =
   ".role-graph g.node.hit rect{stroke:#ffffff!important;stroke-width:4px!important}" +
   ".role-graph g.node.light rect{fill:#6b7584!important;stroke:#ffffff!important}" +
   ".role-graph g.node.filled .nodeLabel,.role-graph g.node.filled text{color:#111111!important;fill:#111111!important}";
-// THE ONE NAVIGATION CONTROL (kogaki#2072): fixed at the lower right, closed until used, then the top of the page and
-// each part by its heading, in the page's order. The anchor of a part is the one `part` gives its section.
+// THE ONE NAVIGATION CONTROL (kogaki#2072): fixed at the lower right, open when the page opens (kogaki#2113), then the
+// top of the page and each part by its heading, in the page's order. The anchor of a part is the one `part` gives its
+// section.
 export const sectionAnchor = (name) => name.toLowerCase().replace(/[^a-z]+/g, "-");
 export const TOP_LINK = "Top of the page";
 const pageNav = (names) =>
-  `<details class="page-nav"><summary title="Go to a part of the page">☰</summary><nav>` +
+  `<details class="page-nav" open><summary title="Go to a part of the page">☰</summary><nav>` +
   `<a href="#top">${esc(TOP_LINK)}</a>` +
   names.map((n) => `<a href="#${sectionAnchor(n)}">${esc(n)}</a>`).join("") +
   "</nav></details>";
@@ -567,10 +568,9 @@ const pageNav = (names) =>
 export const COPY_LABEL = "Copy Statements";
 const copyControl = (text) =>
   `<div class="copy-line"><button type="button" class="copy" data-copy="${esc(text)}">${esc(COPY_LABEL)}</button></div>`;
-// Choosing a link of the navigation control closes it; the copy control writes its text to the clipboard, through
-// the older route where the page's origin gives no clipboard.
+// The copy control writes its text to the clipboard, through the older route where the page's origin gives no
+// clipboard.
 const PAGE_SCRIPT =
-  'document.querySelector(".page-nav").addEventListener("click",(e)=>{if(e.target.closest("a"))e.currentTarget.open=false;});' +
   'document.querySelectorAll("button.copy").forEach((b)=>b.addEventListener("click",()=>{const t=b.dataset.copy;' +
   'const old=()=>{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();document.execCommand("copy");a.remove();};' +
   '(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(old).then(()=>{b.textContent="Copied";setTimeout(()=>{b.textContent=' +
@@ -607,8 +607,11 @@ const NUCLEUS_STROKE = "stroke:#e0a458,stroke-width:3px";
 // The background of a box at depth 1, 2, 3 and below: one hue, lighter as the depth grows.
 export const STRETCH_SHADES = ["#1b2a3d", "#24384f", "#2e4662", "#385475"];
 export const stretchShade = (depth) => STRETCH_SHADES[Math.min(depth, STRETCH_SHADES.length) - 1];
-// The text a node, a box or a cell names a member by: a Leg by its number and id, a Stretch by its label and title.
-export const memberName = (m) => (m.kind === "leg" ? `${m.number} · ${m.id}` : `${m.label} · ${m.title}`);
+// The text a node or a box names a member by: a Leg by its number and at most LEG_NAME_LENGTH characters of its id,
+// `…` marking a cut (kogaki#2113), a Stretch by its label and its whole title.
+export const LEG_NAME_LENGTH = 15;
+const legName = (id) => (id.length > LEG_NAME_LENGTH ? `${id.slice(0, LEG_NAME_LENGTH)}…` : id);
+export const memberName = (m) => (m.kind === "leg" ? `${m.number} · ${legName(m.id)}` : `${m.label} · ${m.title}`);
 export function readerPathGraphText(stretches, connections, onPath) {
   const at = new Map();
   const lines = ["flowchart LR"];
@@ -818,8 +821,8 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
         copyControl(statementsText(rp)) +
         readerPath,
     ),
-    part("Roles", tree ? rolesPart(tree) : line(planPartsLine(missing), "muted")),
     part("RoleTree", tree ? roleTreePart(rp, records, shared, tree) : line(planPartsLine(missing), "muted")),
+    part("Roles", tree ? rolesPart(tree) : line(planPartsLine(missing), "muted")),
     part("Legs", sections),
     part("Draft", draftPart(rp, byId)),
     ...(japanese ? [part("Japanese", japanesePart(japanese))] : []),
@@ -831,7 +834,7 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script></head><body>` +
     `<h1 id="top">BriefPlanPlayground — ${esc(name)}</h1>` +
     parts.join("") +
-    pageNav(["ReaderPath", "Roles", "RoleTree", "Legs", "Draft", ...(japanese ? ["Japanese"] : []), "Units"]) +
+    pageNav([...PLAN_PARTS.slice(0, -1), ...(japanese ? ["Japanese"] : []), "Units"]) +
     `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
 }
