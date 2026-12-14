@@ -136,7 +136,8 @@ export function legStates(rp, folder) {
   return out;
 }
 
-// THE DRAFT: each top-level Stretch's title, then the chosen prose of its Legs in order.
+// THE DRAFT: each top-level Stretch's title, then the chosen prose of its Legs in order, then the closing note between
+// asterisks where the ReaderPath holds one (kogaki#2119).
 export function draftText(rp, folder) {
   const chosen = readChosen(folder);
   return rp.tops
@@ -146,6 +147,7 @@ export function draftText(rp, folder) {
         .map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
       return [`## ${s.title}`, ...prose].join("\n\n");
     })
+    .concat(rp.closing_note ? [`*${rp.closing_note}*`] : [])
     .join("\n\n")
     .concat("\n");
 }

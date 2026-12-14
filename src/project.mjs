@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { planPathOf } from "./document-plan/place.mjs";
 import { planRunsDir } from "./document-plan/runs.mjs";
+import { READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
 import { draftDir } from "./reader-path/writings.mjs";
 import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
 import { readingReport } from "./project/reading.mjs";
@@ -295,6 +296,17 @@ function readPlanDraft(given) {
   return { path, dir, slug: basename(dir), body, body_sha: sha256(body), plan: named.path };
 }
 
+// A PLAN WHOSE READERPATH NAMES NO CLOSING NOTE is refused by `run` and `upload` (kogaki#2119).
+function refuseNoClosingNote(dir) {
+  const path = join(dir, READER_PATH_FILE);
+  const rp = readReaderPath(dir);
+  if (rp.absent) fail(`${path} does not exist, so the plan names no \`closing_note\`; nothing was written`);
+  if (rp.refusals) fail(`${path} is refused: ${rp.refusals.join("; ")}; nothing was written`);
+  if (!rp.closing_note) {
+    fail(`${path} holds no \`closing_note\`, the line the Draft ends with; nothing was written`);
+  }
+}
+
 function refuseRelativeImage(body, path) {
   const link = body.match(/!\[[^\]]*\]\((?![a-z][a-z0-9+.-]*:)[^)]*\)/i);
   if (link) {
@@ -562,6 +574,7 @@ function cmdRun(args) {
   const profile = profileFor(args);
   if (profile.id === "zenn") return zennRun(args);
   const draft = readSource(args, usage);
+  if (draft.plan) refuseNoClosingNote(draft.dir);
 
   const fieldPath = join(draft.dir, "projection.md");
   const prior = readFieldFile(fieldPath);
@@ -755,6 +768,7 @@ async function cmdDevto(args, act) {
   if (act === "publish" && profile.id === "zenn") return zennPublishAct(args);
   if (profile.id !== "dev.to") fail(`${act} is declared for the profile dev.to only\n${usage}`);
   const draft = readPlanDraft(argString(args, "plan", usage));
+  if (act === "upload") refuseNoClosingNote(draft.dir);
   const outPath = articlePath(draft.dir, profile);
   if (!existsSync(outPath)) fail(`no Article at ${outPath} — run \`run --plan ${args.plan} --profile dev.to\` first`);
   const raw = readFileSync(outPath, "utf8");
@@ -821,6 +835,7 @@ function zennSource(args, act) {
 
 function zennRun(args) {
   const src = zennSource(args, "run");
+  refuseNoClosingNote(src.en.dir);
   let fields;
   try {
     fields = zennFields(src.prior.fields, src.fieldPath);
