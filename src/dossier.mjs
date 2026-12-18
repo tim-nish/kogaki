@@ -678,7 +678,7 @@ const folded = (summary, text) =>
   `<details><summary>${esc(summary)}</summary><div class="unit-text">${esc(text)}</div></details>`;
 
 // ONE LEG'S CARD. `d` is the Leg with its Passage's text and its writing's state; `rs` what readRs returned, or null.
-function legCard(d, rs, join, shared, served, labelOf) {
+function legCard(d, rs, join, shared, served, labelOf, bare = false) {
   const { leg } = d;
   const record = rs?.record;
   const sameWords = record && Object.hasOwn(record, RESTS_ON) && record.sources[0].text.trim() === leg.statement;
@@ -711,7 +711,9 @@ function legCard(d, rs, join, shared, served, labelOf) {
         ),
       ) +
       discardedTable(record[DISCARDED])
-    : line(NO_RS_LINE, "muted");
+    : bare
+      ? ""
+      : line(NO_RS_LINE, "muted");
   return (
     `<article class="rs-card" id="${legAnchor(leg.id)}"><h3>${esc(cardName(leg.id, leg.number - 1))}</h3>` +
     (join ? line(`${join.relation} → ${join.nucleus}`) : "") +
@@ -777,10 +779,13 @@ function japanesePart({ en, ja }) {
 
 // `legs` holds, for each Leg in the ReaderPath's order, the Leg and what `legCard` draws; `records` maps a Leg's id,
 // and each RS the DocumentPlan orders, to what readRs returned where its file exists; `missing` names the first RS
-// the DocumentPlan orders that has no file, or null.
-export function renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese = null }) {
-  const shared = missing ? new Map() : sharedOfPlan(plan);
-  const tree = missing ? null : roleNodes(plan, rp, records, shared);
+// the DocumentPlan orders that has no file, or null. A null `plan` draws the page of a plan with no DocumentPlan
+// (kogaki#2123): from the ReaderPath and the Draft alone, with no part and no line that reads an RS file.
+export function renderReaderPathPage({ name, plan: given, rp, legs, records, missing, served, japanese = null }) {
+  const bare = !given;
+  const plan = given ?? { order: rp.legs.map((l) => l.id), connections: [], shared_roles: [] };
+  const shared = missing || bare ? new Map() : sharedOfPlan(plan);
+  const tree = missing || bare ? null : roleNodes(plan, rp, records, shared);
   // The label a marked word of a Statement shows: its node's, or where no graph is drawn its shared Role's or its own.
   const labelOf = tree ? tree.labelOf : (rs, role) => shared.get(`${rs}:${role.id}`)?.name ?? nameOf(role);
   const stretchOf = new Map(allStretches(rp.stretches).map((s) => [s.id, s]));
@@ -791,26 +796,32 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
   const onPath = new Set(nucleusPath(plan, rp));
   const ids = rp.legs.map((l) => l.id);
   const otherOrder = plan.order.join(" ") !== ids.join(" ");
-  const readerPath = table(
-    ["leg", "rs", "stretch", "statement", "relation", "nucleus", "units"],
-    rp.legs.map((l) => {
-      const c = joinOf.get(l.id);
-      return row(
-        [
-          esc(l.number),
-          esc(l.id),
-          esc(l.stretch),
-          esc(l.statement),
-          esc(c ? c.relation : ""),
-          esc(c ? c.nucleus : ""),
-          unitLabels(records.get(l.id) ?? null, served),
-        ],
-        onPath.has(l.id) ? "nucleus" : "",
+  const readerPath = bare
+    ? table(
+        ["leg", "stretch", "statement"],
+        rp.legs.map((l) => row([esc(l.number), esc(l.stretch), esc(l.statement)])),
+      )
+    : table(
+        ["leg", "rs", "stretch", "statement", "relation", "nucleus", "units"],
+        rp.legs.map((l) => {
+          const c = joinOf.get(l.id);
+          return row(
+            [
+              esc(l.number),
+              esc(l.id),
+              esc(l.stretch),
+              esc(l.statement),
+              esc(c ? c.relation : ""),
+              esc(c ? c.nucleus : ""),
+              unitLabels(records.get(l.id) ?? null, served),
+            ],
+            onPath.has(l.id) ? "nucleus" : "",
+          );
+        }),
       );
-    }),
-  );
   const byId = new Map(legs.map((d) => [d.leg.id, d]));
-  const card = (l) => legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served, labelOf);
+  const card = (l) =>
+    legCard(byId.get(l.id), records.get(l.id) ?? null, joinOf.get(l.id), shared, served, labelOf, bare);
   // The cards of a Stretch's members in reading order, a held Stretch's under its title as a smaller heading.
   const cardsOf = (s) => {
     const out = [];
@@ -839,20 +850,27 @@ export function renderReaderPathPage({ name, plan, rp, legs, records, missing, s
         copyControl(statementsText(rp)) +
         readerPath,
     ),
-    part("RoleTree", tree ? roleTreePart(rp, records, shared, tree) : line(planPartsLine(missing), "muted")),
-    part("Roles", tree ? rolesPart(tree) : line(planPartsLine(missing), "muted")),
+    ...(bare
+      ? []
+      : [
+          part("RoleTree", tree ? roleTreePart(rp, records, shared, tree) : line(planPartsLine(missing), "muted")),
+          part("Roles", tree ? rolesPart(tree) : line(planPartsLine(missing), "muted")),
+        ]),
     part("Legs", sections),
     part("Draft", draftPart(rp, byId)),
     ...(japanese ? [part("Japanese", japanesePart(japanese))] : []),
-    part("Units", unitsPart({ order: ids }, records, served, true)),
+    ...(bare ? [] : [part("Units", unitsPart({ order: ids }, records, served, true))]),
   ];
+  const navParts = bare
+    ? ["ReaderPath", "Legs", "Draft", ...(japanese ? ["Japanese"] : [])]
+    : [...PLAN_PARTS.slice(0, -1), ...(japanese ? ["Japanese"] : []), "Units"];
   return (
     `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>Dossier ${esc(name)}</title><style>${STYLE}\n${ACCENT}${BRIEF_CSS}${PLAN_CSS}${RP_CSS}</style>` +
     `<script type="module">import mermaid from "${MERMAID_CDN}"; mermaid.initialize({ startOnLoad: false, theme: "dark" }); window.mermaid = mermaid; mermaid.run().catch((e) => console.error(e)).finally(() => document.dispatchEvent(new Event("mermaid-ready")));</script></head><body>` +
     `<h1 id="top">Dossier — ${esc(name)}</h1>` +
     parts.join("") +
-    pageNav([...PLAN_PARTS.slice(0, -1), ...(japanese ? ["Japanese"] : []), "Units"]) +
+    pageNav(navParts) +
     (tree ? roleEditor(name, tree.editor) : "") +
     `<script>${PAGE_SCRIPT}</script></body></html>\n`
   );
@@ -878,7 +896,20 @@ function readerPathPage({ name, plan, rp, folder, root, at }) {
       unheldMemberRefusal(plan, records) ?? roleTreeHeldRefusal(plan, "document-plan.yaml", (rs) => records.get(rs));
     if (unheld) return { error: unheld };
   }
-  const legs = legStates(rp, folder).map((s) => {
+  const legs = legsOf(rp, folder, root);
+  const addresses = [
+    ...new Set(
+      rp.legs.filter((l) => records.has(l.id)).flatMap((l) => citesOf(records.get(l.id).record).map(addressOf)),
+    ),
+  ];
+  const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
+  const japanese = japaneseOf(folder);
+  return { html: renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese }) };
+}
+
+// WHAT EACH LEG'S CARD DRAWS, in the ReaderPath's order, read from the plan's `draft/` with no call.
+function legsOf(rp, folder, root) {
+  return legStates(rp, folder).map((s) => {
     const dir = s.chosen ? writingDir(folder, s.leg.id, s.chosen) : null;
     return {
       leg: s.leg,
@@ -890,19 +921,15 @@ function readerPathPage({ name, plan, rp, folder, root, at }) {
       prose: dir ? proseOf(folder, s.leg.id, s.chosen) : null,
     };
   });
-  const addresses = [
-    ...new Set(
-      rp.legs.filter((l) => records.has(l.id)).flatMap((l) => citesOf(records.get(l.id).record).map(addressOf)),
-    ),
-  ];
-  const served = addresses.length ? unitTexts(addresses) : { ok: true, units: new Map() };
+}
+
+// The English and Japanese Drafts where both stand in the plan's `draft/`, or null.
+function japaneseOf(folder) {
   const jaPath = join(draftDir(folder), "draft.ja.md");
   const enPath = join(draftDir(folder), "draft.md");
-  const japanese =
-    existsSync(jaPath) && existsSync(enPath)
-      ? { en: readFileSync(enPath, "utf8"), ja: readFileSync(jaPath, "utf8") }
-      : null;
-  return { html: renderReaderPathPage({ name, plan, rp, legs, records, missing, served, japanese }) };
+  return existsSync(jaPath) && existsSync(enPath)
+    ? { en: readFileSync(enPath, "utf8"), ja: readFileSync(jaPath, "utf8") }
+    : null;
 }
 
 // THE OPENING WORDS OF EACH LINE NAMING A PART THE PLAN'S INITIAL STATE LACKS (kogaki#2103).
@@ -948,6 +975,23 @@ function showPlanMain(planPath) {
   const abs = named.path;
   const root = dirname(dirname(dirname(abs)));
   const at = (p) => relative(root, p).split("\\").join("/");
+  // A plan with a whole ReaderPath and no DocumentPlan gets the page drawn from them alone (kogaki#2123).
+  const bareRp = existsSync(abs) ? null : readReaderPath(dirname(abs));
+  if (bareRp && !bareRp.absent && !bareRp.refusals) {
+    const folder = dirname(abs);
+    const legs = legsOf(bareRp, folder, root);
+    const html = renderReaderPathPage({
+      name: basename(folder),
+      plan: null,
+      rp: bareRp,
+      legs,
+      records: new Map(),
+      missing: null,
+      served: { ok: true, units: new Map() },
+      japanese: japaneseOf(folder),
+    });
+    return writePlanPage(abs, html);
+  }
   const gaps = initialStateGaps(abs, at);
   if (gaps.length) {
     for (const g of gaps) process.stderr.write(`${NOT_DRAWN} ${g}\n`);
