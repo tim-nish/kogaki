@@ -1,6 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
-// place, and the plan's page drawn by `dossier.mjs show --plan`; then a Leg naming no Passage (kogaki#2103). Run from
+// place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no DocumentPlan (kogaki#2123) and a Leg
+// naming no Passage (kogaki#2103). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
@@ -530,6 +531,51 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(
     existsSync(join(d2, "delta", "1", "prose.md")) && existsSync(join(d2, "echo", "1", "prose.md")),
     "the second Stretch is written",
+  );
+}
+
+// ---- a plan with a ReaderPath and no DocumentPlan (kogaki#2123): its page is drawn from the ReaderPath and the Draft ----
+{
+  const { r: r6, folder: f6 } = root("bare-plan");
+  rmSync(join(f6, "document-plan.yaml"));
+  rmSync(join(f6, "rs"), { recursive: true, force: true });
+  const dossier = join(f6, "dossier.html");
+  const checked = run(r6, ["check"]);
+  ok(
+    checked.status === 0 && checked.stdout.trim().split("\n").at(-1) === dossier && existsSync(dossier),
+    `check over a plan with no document-plan.yaml and no rs/ did not draw the page and print its path last: ${checked.status} ${checked.stdout}${checked.stderr}`,
+  );
+  const page = existsSync(dossier) ? readFileSync(dossier, "utf8") : "";
+  const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  ok(
+    Object.values(STATEMENTS).every((t) => page.includes(esc(t))) && page.includes(sheet.COPY_LABEL),
+    "the page of a plan with no DocumentPlan holds each Leg's Statement and the copy control",
+  );
+  const nodes = new Set([...page.matchAll(/click (l\d+) href/g)].map((m) => m[1]));
+  ok(nodes.size === 5, `the ReaderPath graph holds one node for each of the five Legs: ${[...nodes]}`);
+  ok(
+    !['id="roletree"', 'id="roles"', 'id="units"', "<h4>Roles</h4>", "<h4>Relations</h4>"].some((t) =>
+      page.includes(t),
+    ) && !page.includes(esc(sheet.NO_RS_LINE)),
+    "the page of a plan with no DocumentPlan holds no RoleTree, Roles or Units part, no RS card and no line about a missing RS file",
+  );
+  const written = run(r6, ["write"]);
+  const after = existsSync(dossier) ? readFileSync(dossier, "utf8") : "";
+  ok(
+    written.status === 0 &&
+      Object.keys(STATEMENTS).every((id) =>
+        after.includes(esc(readFileSync(join(f6, "draft", "legs", id, "1", "prose.md"), "utf8").trim())),
+      ),
+    `after write the page of a plan with no DocumentPlan holds the prose of the Draft: ${written.status} ${written.stderr}`,
+  );
+  // A FOLDER WITH NEITHER FILE has no page, and the line says so.
+  const { redrawPage } = await load("src/document-plan/page.mjs");
+  const empty = join(base, "neither", "plans", "009_empty");
+  mkdirSync(empty, { recursive: true });
+  const said = redrawPage(join(empty, "document-plan.yaml"));
+  ok(
+    said.startsWith("page: not drawn") && !existsSync(join(empty, "dossier.html")),
+    `a folder with neither document-plan.yaml nor reader-path.yaml did not end with the line that no page was drawn: ${said}`,
   );
 }
 
