@@ -493,6 +493,7 @@ ok(!readFileSync("src/dossier.mjs", "utf8").includes("deepestTree"), "(t) src/do
 // `show --plan` REFUSED: an attachment naming a Role its RS file does not hold exits 1 naming it and writes no page.
 const root = mkdtempSync(join(tmpdir(), "role-tree-page-"));
 mkdirSync(join(root, "plans", "001_p", "rs"), { recursive: true });
+mkdirSync(join(root, "move-sources", "fixture_source"), { recursive: true });
 const held = structuredClone(FILES);
 held.b.roles.pop();
 for (const [n, record] of Object.entries(held))
@@ -500,6 +501,7 @@ for (const [n, record] of Object.entries(held))
 writeFileSync(
   join(root, "plans", "001_p", "reader-path.yaml"),
   stringifyYaml({
+    move_source: "fixture_source",
     stretches: [{ id: "only", title: "Only", holds: legs.map((l) => ({ id: l.id, statement: l.statement })) }],
   }),
 );

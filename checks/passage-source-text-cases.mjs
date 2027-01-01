@@ -84,6 +84,16 @@ ok(
   "the run changed a fixture Passage file",
 );
 
+// WITH NO --from the command ends with its usage line and writes nothing (kogaki#2126).
+const bare = join(base, "no-from.md");
+const noFrom = spawnSync("node", ["src/passage-source-text.mjs", "--out", bare], { encoding: "utf8" });
+ok(
+  noFrom.status === 2 &&
+    noFrom.stderr === "usage: node src/passage-source-text.mjs --out <file> --from <folder>\n" &&
+    !existsSync(bare),
+  `a run with no --from did not end with its usage line and no file: ${noFrom.status} ${noFrom.stderr}`,
+);
+
 // THE REFUSALS, each over a copy of the fixture changed in one place.
 const refusal = (label, change, reason, outPath = null) => {
   const from = join(base, label.replace(/\W+/g, "-"));

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MARKERS = "<!-- passage (\\d+) \\|";
-const USAGE = "usage: node src/passage-source-text.mjs --out <file> [--from <folder>]";
+const USAGE = "usage: node src/passage-source-text.mjs --out <file> --from <folder>";
 
 function refuse(reason) {
   console.error(`refused: ${reason}; nothing was written`);
@@ -16,7 +16,7 @@ function refuse(reason) {
 }
 
 function parseArgs(argv) {
-  const args = { from: join(ROOT, "corpus", "passages"), out: null };
+  const args = { from: null, out: null };
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (value === undefined || !["--out", "--from"].includes(flag)) {
@@ -25,7 +25,7 @@ function parseArgs(argv) {
     }
     args[flag.slice(2)] = resolve(value);
   }
-  if (!args.out) {
+  if (!args.out || !args.from) {
     console.error(USAGE);
     process.exit(2);
   }

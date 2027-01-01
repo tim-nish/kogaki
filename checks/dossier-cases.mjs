@@ -94,11 +94,19 @@ const TITLES = ["First things", "Second things"];
 const r = join(base, "root");
 const folder = join(r, "plans", "001_fixture");
 mkdirSync(join(folder, "rs"), { recursive: true });
-mkdirSync(join(r, "corpus", "passages"), { recursive: true });
-writeFileSync(
-  join(r, "corpus", "passages", "geography_first.md"),
-  "slug: geography_first\nsection: a header\nsource: not given\n\nMountains decide more than kings do.\n",
-);
+// Two MoveSources hold a Passage of one slug, each with its own text; the plan names the first (kogaki#2126).
+const SOURCE = "fixture_source";
+const PASSAGE_IN = {
+  [SOURCE]: "Mountains decide more than kings do.",
+  other_source: "A text of the other MoveSource.",
+};
+for (const [source, text] of Object.entries(PASSAGE_IN)) {
+  mkdirSync(join(r, "move-sources", source), { recursive: true });
+  writeFileSync(
+    join(r, "move-sources", source, "geography_first.md"),
+    `slug: geography_first\nsection: a header\nsource: not given\n\n${text}\n`,
+  );
+}
 for (const [id, record] of Object.entries(RS)) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(record));
 writeFileSync(
   join(folder, "document-plan.yaml"),
@@ -122,6 +130,7 @@ writeFileSync(
 writeFileSync(
   join(folder, "reader-path.yaml"),
   stringifyYaml({
+    move_source: SOURCE,
     stretches: [
       { id: "first", title: TITLES[0], legs: ["alpha", "bravo"] },
       { id: "second", title: TITLES[1], legs: ["charlie"] },
@@ -180,6 +189,11 @@ try {
   ok(
     page === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
     "the page show --plan 1 writes is not, byte for byte, checks/fixtures/dossier/page.html",
+  );
+  // The Passage drawn is the one of the plan's MoveSource (kogaki#2126).
+  ok(
+    page.includes(PASSAGE_IN[SOURCE]) && !page.includes(PASSAGE_IN.other_source),
+    "the page does not hold the Passage's text of the plan's MoveSource alone",
   );
   // The page is named the Dossier (kogaki#2117).
   ok(page.includes("<title>Dossier 001_fixture</title>"), "the page's title is not Dossier 001_fixture");
@@ -556,6 +570,7 @@ try {
 
   // Its ReaderPath, no Leg naming a Passage, and a Leg `delta` with no RS file, in a plan with no shared Role: both lines.
   const legsOf = (ids) => ({
+    move_source: SOURCE,
     stretches: [
       { id: "only", title: "Only", holds: ids.map((id) => ({ id, statement: STATEMENTS[id] ?? "A delta follows." })) },
     ],
@@ -656,6 +671,7 @@ try {
   writeFileSync(
     join(third, "reader-path.yaml"),
     stringifyYaml({
+      move_source: SOURCE,
       stretches: [
         {
           id: "first",
@@ -838,7 +854,10 @@ try {
   writeFileSync(join(fourth, "rs", `${id16}.yaml`), stringifyYaml(RS.bravo));
   writeFileSync(
     join(fourth, "reader-path.yaml"),
-    stringifyYaml({ stretches: [{ id: "only", title: "Only", holds: [leg9(id15), leg9(id16)] }] }),
+    stringifyYaml({
+      move_source: SOURCE,
+      stretches: [{ id: "only", title: "Only", holds: [leg9(id15), leg9(id16)] }],
+    }),
   );
   writeFileSync(
     join(fourth, "document-plan.yaml"),
