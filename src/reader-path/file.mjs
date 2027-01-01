@@ -1,8 +1,9 @@
 // reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Stretches in
 // order, each an id, a title and the Legs and Stretches it holds (kogaki#2104), each Leg an id, a Statement and, once
 // one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source` names under `move-sources/`
-// (kogaki#2103, kogaki#2126). A Leg's number is its place in reading order through the whole file. The file may
-// hold `closing_note`, one line the Draft ends with (kogaki#2119). No model call is made here.
+// (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's number is its place in
+// reading order through the whole file. The file may hold `closing_note`, one line the Draft ends with (kogaki#2119).
+// No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseYaml } from "../yaml.mjs";
@@ -11,7 +12,7 @@ export const READER_PATH_FILE = "reader-path.yaml";
 const TOP_KEYS = ["stretches", "move_source", "closing_note"];
 const MOVE_SOURCES = "move-sources";
 const STRETCH_KEYS = ["id", "title", "holds"];
-const LEG_KEYS = ["id", "statement", "passage"];
+const LEG_KEYS = ["id", "statement", "passage", "fixed"];
 const LEG_NEEDS = ["id", "statement"];
 const SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
@@ -54,8 +55,11 @@ function legRefusals(l, where, source) {
   const out = [];
   for (const k of LEG_NEEDS) if (!isText(l[k])) out.push(`${where} has no \`${k}\``);
   if (Object.hasOwn(l, "passage") && !isText(l.passage)) out.push(`${where}: its \`passage\` names no slug`);
+  if (Object.hasOwn(l, "fixed") && l.fixed !== true) out.push(`${where}: its \`fixed\` is not \`true\``);
+  if (l.fixed === true && Object.hasOwn(l, "passage"))
+    out.push(`${where} holds both \`fixed\` and \`passage\`; a fixed Leg names no Passage`);
   const more = Object.keys(l).filter((k) => !LEG_KEYS.includes(k));
-  if (more.length) out.push(`${where} carries keys other than id, statement and passage: ${more.join(", ")}`);
+  if (more.length) out.push(`${where} carries keys other than id, statement, passage and fixed: ${more.join(", ")}`);
   if (source && isText(l.passage) && !source.files.includes(`${l.passage}.md`))
     out.push(`${where}: the passage ${l.passage} names no file under ${MOVE_SOURCES}/${source.name}/`);
   return out;
@@ -139,6 +143,7 @@ function readStretch(s, label, top, depth, legs) {
       id: m.id,
       statement: m.statement.trim(),
       passage: m.passage ?? null,
+      fixed: m.fixed === true,
       number: legs.length + 1,
       stretch: label,
       top,
@@ -158,8 +163,8 @@ export const legsUnder = (s) => s.members.flatMap((m) => (m.kind === "leg" ? [m]
 
 // READ THE READERPATH of the plan whose folder is `folder`: `{ stretches, legs, tops, move_source, closing_note }`, where
 // `stretches` is the tree of Stretches and Legs, each Leg carrying its `number`, the `stretch` label it stands in directly, the index `top` of
-// its top-level Stretch, its Statement and its Passage slug, null where none is chosen, and `tops` lists each
-// top-level Stretch's title and every Leg under it, `move_source` is the MoveSource's name, and
+// its top-level Stretch, its Statement, its Passage slug, null where none is chosen, and whether it is `fixed`, and
+// `tops` lists each top-level Stretch's title and every Leg under it, `move_source` is the MoveSource's name, and
 // `closing_note` is that line, null where the file holds none; `{ absent: true }` where the folder holds no file; or
 // `{ refusals }`.
 export function readReaderPath(folder) {

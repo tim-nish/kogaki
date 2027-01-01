@@ -14,6 +14,8 @@ export const NO_PROSE = "None.";
 export const WRITTEN = "written";
 export const TO_BE_WRITTEN = "to be written";
 export const EARLIER = "written under an earlier ReaderPath";
+// A fixed Leg's state (kogaki#2128): its Statement is its prose, and no writing of it is made or read.
+export const FIXED = "fixed";
 // THE INPUTS A WRITING IS BUILT FROM, by the key `call.yaml` holds each hash under, and the reason a change in it gives.
 export const INPUTS = [
   ["statement", "its Statement changed"],
@@ -62,10 +64,16 @@ export function statementsText(rp) {
     .join("\n\n");
 }
 
-// The chosen prose of the Legs before `leg` in its top-level Stretch, in order, or NO_PROSE.
+// The prose of each of `legs` that has one, in order: a fixed Leg's Statement, or the chosen writing's prose.
+const prosesOf = (folder, chosen, legs) =>
+  legs
+    .filter((l) => l.fixed || writingsOf(folder, l.id).includes(chosen[l.id]))
+    .map((l) => (l.fixed ? l.statement : proseOf(folder, l.id, chosen[l.id]).trim()));
+
+// The prose of the Legs before `leg` in its top-level Stretch, in order, or NO_PROSE.
 export function sectionProse(rp, folder, chosen, leg) {
   const before = rp.tops[leg.top].legs.filter((l) => l.number < leg.number);
-  const texts = before.filter((l) => chosen[l.id]).map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
+  const texts = prosesOf(folder, chosen, before);
   return texts.length ? texts.join("\n\n") : NO_PROSE;
 }
 
@@ -98,8 +106,8 @@ export function callOf(folder, id, k) {
 
 // THE STATE OF EVERY LEG, in the ReaderPath's order: `{ leg, state, reason, chosen, writings }`. A Leg is to be
 // written where it has no Passage, no chosen writing, or a writing built from other inputs; every Leg after it in its
-// top-level Stretch is to be written with it. A Leg whose own inputs stand while the Statements part changed is written under an
-// earlier ReaderPath.
+// top-level Stretch is to be written with it. A fixed Leg is never to be written. A Leg whose own
+// inputs stand while the Statements part changed is written under an earlier ReaderPath.
 export function legStates(rp, folder) {
   const chosen = readChosen(folder);
   const statements = sha(statementsText(rp));
@@ -108,6 +116,10 @@ export function legStates(rp, folder) {
     let cascade = false;
     for (const leg of s.legs) {
       const writings = writingsOf(folder, leg.id);
+      if (leg.fixed) {
+        out.push({ leg, chosen: null, writings, state: FIXED, reason: null });
+        continue;
+      }
       const k = writings.includes(chosen[leg.id]) ? chosen[leg.id] : null;
       const at = { leg, chosen: k, writings };
       if (!leg.passage) {
@@ -136,17 +148,12 @@ export function legStates(rp, folder) {
   return out;
 }
 
-// THE DRAFT: each top-level Stretch's title, then the chosen prose of its Legs in order, then the closing note between
+// THE DRAFT: each top-level Stretch's title, then the prose of its Legs in order, then the closing note between
 // asterisks where the ReaderPath holds one (kogaki#2119).
 export function draftText(rp, folder) {
   const chosen = readChosen(folder);
   return rp.tops
-    .map((s) => {
-      const prose = s.legs
-        .filter((l) => writingsOf(folder, l.id).includes(chosen[l.id]))
-        .map((l) => proseOf(folder, l.id, chosen[l.id]).trim());
-      return [`## ${s.title}`, ...prose].join("\n\n");
-    })
+    .map((s) => [`## ${s.title}`, ...prosesOf(folder, chosen, s.legs)].join("\n\n"))
     .concat(rp.closing_note ? [`*${rp.closing_note}*`] : [])
     .join("\n\n")
     .concat("\n");

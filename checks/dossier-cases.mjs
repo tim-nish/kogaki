@@ -659,6 +659,28 @@ try {
     "(8) a Leg's card naming no Passage does not say that none is chosen",
   );
 
+  // 8a. A FIXED LEG'S CARD (kogaki#2128): its line in place of the Passage, Packet and Prose parts, its RS still drawn,
+  // and its Statement in the Draft part; the card of the Leg after it keeps the three parts.
+  const fixedPath = legsOf(["alpha", "bravo"]);
+  fixedPath.stretches[0].holds[0].fixed = true;
+  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(fixedPath));
+  const fixedShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  const p8 = fixedShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
+  const cardOf = (id) => between(p8, `<article class="rs-card" id="leg-${id}">`, "</article>");
+  const partsOf = (id) => ["Passage", "Packet", "Prose"].filter((h) => cardOf(id).includes(`<h4>${h}</h4>`));
+  ok(
+    cardOf("alpha").split("Fixed text: the Draft holds this Statement as it stands.").length - 1 === 1 &&
+      partsOf("alpha").length === 0 &&
+      cardOf("alpha").includes("<h4>Roles</h4>") &&
+      partsOf("bravo").length === 3 &&
+      !cardOf("bravo").includes("Fixed text:"),
+    `(8a) the fixed Leg's card does not hold its line in place of the three parts: ${fixedShow.stderr} ${partsOf("alpha")}`,
+  );
+  ok(
+    between(p8, "<h2>Draft</h2>", "</section>").includes(`<div class="unit-text">${STATEMENTS.alpha}</div>`),
+    "(8a) the Draft part does not hold the fixed Leg's Statement",
+  );
+
   // 9. THE ONE GRAPH OF NESTED STRETCHES (kogaki#2109): a plan of two top-level Stretches, the first holding two Legs
   // and two Stretches of two Legs each. One graph, each Stretch a box inside the box of the Stretch holding it, every
   // connection one labelled arrow, the boxes shaded by depth in one hue, and the Nucleus `echo` and the Stretches

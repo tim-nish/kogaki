@@ -1,7 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
 // place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no DocumentPlan (kogaki#2123) and a Leg
-// naming no Passage (kogaki#2103). Run from
+// naming no Passage (kogaki#2103), and a fixed Leg (kogaki#2128). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
@@ -639,6 +639,84 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(
     statusOf(run(r3, ["status"])).delta === "to be written (no Passage is chosen)",
     "status does not say of the Leg naming no Passage that no Passage is chosen",
+  );
+}
+
+// ---- a fixed Leg (kogaki#2128): its Statement is its prose, and the Writer is not called for it ----
+{
+  const { r: r7, folder: f7 } = root("fixed");
+  const d7 = join(f7, "draft");
+  const TEXT = "I am *tired* of this!\n\nEvery rule you wrote   ends up on **my** desk.";
+  const withFixed = (statement, over = {}) => {
+    const doc = readerPath();
+    doc.stretches[0].holds[0] = { id: "alpha", statement, fixed: true, ...over };
+    return doc;
+  };
+  const put = (doc) => writeFileSync(join(f7, "reader-path.yaml"), stringifyYaml(doc));
+  const draftOf = () => (existsSync(join(d7, "draft.md")) ? readFileSync(join(d7, "draft.md"), "utf8") : "");
+  for (const [name, over, reason] of [
+    ["fixed: false", { fixed: false }, "its `fixed` is not `true`"],
+    ["fixed: yes as text", { fixed: "yes" }, "its `fixed` is not `true`"],
+    ["a fixed Leg with a passage", { passage: "geography_first" }, "holds both `fixed` and `passage`"],
+  ]) {
+    put(withFixed(TEXT, over));
+    const bad = run(r7, ["check"]);
+    ok(
+      bad.status === 1 && bad.stderr.includes("(alpha)") && bad.stderr.includes(reason),
+      `check refuses ${name}, naming the Leg and the key: ${bad.status} ${bad.stderr}`,
+    );
+  }
+  put(withFixed(TEXT));
+  const out = run(r7, ["write"]);
+  ok(
+    out.status === 0 && same([...out.calls].sort(), ["2", "3", "4", "5"]) && !existsSync(join(d7, "legs", "alpha")),
+    `write makes no call for the fixed Leg and leaves no writing of it: ${out.calls} ${out.stderr}`,
+  );
+  const bravo = () => readFileSync(join(d7, "legs", "bravo", "1", "prose.md"), "utf8").trim();
+  ok(
+    draftOf().startsWith(`## ${TITLES[0]}\n\n${TEXT}\n\n${bravo()}\n\n`),
+    `the Draft does not hold the fixed Leg's Statement as it stands, first under its title: ${draftOf().slice(0, 300)}`,
+  );
+  ok(
+    readFileSync(join(d7, "legs", "bravo", "1", "packet.md"), "utf8").includes(
+      `The text this section already holds:\n${TEXT}`,
+    ),
+    "the Packet of the Leg after the fixed one does not hold its Statement as the prose before it",
+  );
+  const s = statusOf(run(r7, ["status"]));
+  ok(
+    s.alpha === "fixed" && ["bravo", "charlie", "delta", "echo"].every((id) => s[id] === "written"),
+    `status does not print fixed for the fixed Leg and written for the others: ${JSON.stringify(s)}`,
+  );
+  const before = snapshot(d7);
+  for (const args of [
+    ["write", "--leg", "alpha"],
+    ["choose", "--leg", "alpha", "--writing", "1"],
+  ]) {
+    const refused = run(r7, args);
+    ok(
+      refused.status === 1 &&
+        refused.stderr.includes("Leg 1 alpha is fixed: its Statement is its prose") &&
+        refused.calls.length === 0 &&
+        same(before, snapshot(d7)),
+      `${args[0]} --leg naming the fixed Leg is not refused with nothing written: ${refused.status} ${refused.stderr}`,
+    );
+  }
+  put(withFixed("Another comment."));
+  const t = statusOf(run(r7, ["status"]));
+  ok(
+    t.alpha === "fixed" && t.bravo === "to be written (the prose before it in its Stretch changed)",
+    `a changed Statement of the fixed Leg does not make the Leg after it to be written: ${JSON.stringify(t)}`,
+  );
+  // A LEG FIXED AFTER IT WAS WRITTEN: its chosen writing stays on disk and is read no more.
+  const late = readerPath();
+  late.stretches[1].holds[0] = { id: "delta", statement: STATEMENTS.delta, fixed: true };
+  put(late);
+  run(r7, ["write"]);
+  ok(
+    existsSync(join(d7, "legs", "delta", "1", "prose.md")) &&
+      draftOf().includes(`## ${TITLES[1]}\n\n${STATEMENTS.delta}\n\n`),
+    `a Leg fixed after it was written does not stand in the Draft as its Statement: ${draftOf().slice(-300)}`,
   );
 }
 

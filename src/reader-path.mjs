@@ -168,6 +168,8 @@ async function main(argv) {
   const named = arg("leg");
   const leg = named === undefined ? null : rp.legs.find((l) => l.id === named);
   if (named !== undefined && !leg) exit(1, [`refused: the ReaderPath holds no Leg ${named}`]);
+  if (leg?.fixed && (verb === "write" || verb === "choose"))
+    exit(1, [`refused: Leg ${leg.number} ${leg.id} is fixed: its Statement is its prose`]);
   if (verb === "check") {
     const lines = rp.tops.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
     return exit(0, [...lines, pageLine(folder)], process.stdout);
