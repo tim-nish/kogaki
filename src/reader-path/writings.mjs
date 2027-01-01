@@ -56,11 +56,14 @@ export const stateText = (chosen) => stringifyYaml({ chosen });
 // A writing's prose, whole as the Writer gave it.
 export const proseOf = (folder, id, k) => readFileSync(join(writingDir(folder, id, k), "prose.md"), "utf8");
 
-// THE STATEMENTS PART OF EVERY PACKET: each top-level Stretch's title, then the Statements of its Legs at any depth,
+// The heading line of a top-level Stretch, none where it has no title (kogaki#2130).
+const headingOf = (s) => (s.title === null ? [] : [`## ${s.title}`]);
+
+// THE STATEMENTS PART OF EVERY PACKET: each top-level Stretch's heading, then the Statements of its Legs at any depth,
 // numbered through the whole file (kogaki#2104).
 export function statementsText(rp) {
   return rp.tops
-    .map((s) => [`## ${s.title}`, ...s.legs.map((l) => `${l.number}. ${l.statement}`)].join("\n"))
+    .map((s) => [...headingOf(s), ...s.legs.map((l) => `${l.number}. ${l.statement}`)].join("\n"))
     .join("\n\n");
 }
 
@@ -148,12 +151,12 @@ export function legStates(rp, folder) {
   return out;
 }
 
-// THE DRAFT: each top-level Stretch's title, then the prose of its Legs in order, then the closing note between
+// THE DRAFT: each top-level Stretch's heading, then the prose of its Legs in order, then the closing note between
 // asterisks where the ReaderPath holds one (kogaki#2119).
 export function draftText(rp, folder) {
   const chosen = readChosen(folder);
   return rp.tops
-    .map((s) => [`## ${s.title}`, ...prosesOf(folder, chosen, s.legs)].join("\n\n"))
+    .flatMap((s) => [...headingOf(s), ...prosesOf(folder, chosen, s.legs)])
     .concat(rp.closing_note ? [`*${rp.closing_note}*`] : [])
     .join("\n\n")
     .concat("\n");

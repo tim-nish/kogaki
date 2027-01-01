@@ -681,6 +681,38 @@ try {
     "(8a) the Draft part does not hold the fixed Leg's Statement",
   );
 
+  // 8b. A STRETCH WITH NO TITLE (kogaki#2130), at the top level and inside it: its id stands where a title would, over
+  // its cards, over its prose and on its box in the graph.
+  const bare = legsOf(["alpha"]);
+  delete bare.stretches[0].title;
+  bare.stretches[0].holds.push({ id: "held", holds: legsOf(["bravo"]).stretches[0].holds });
+  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(bare));
+  const planFile8 = join(second, "document-plan.yaml");
+  const joined = parseYaml(readFileSync(planFile8, "utf8"), "document-plan.yaml");
+  joined.connections = [{ satellite: "held", relation: "evidence", nucleus: "alpha" }];
+  writeFileSync(planFile8, stringifyYaml(joined));
+  const bareShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  const pb = bareShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
+  const sectionOf = (id) => between(pb, `<section class="card" id="${id}">`, "</section>");
+  ok(
+    sectionOf("legs").includes('<h3 class="section-title">only</h3>') &&
+      sectionOf("legs").includes('<h4 class="stretch-title">held</h4>'),
+    `(8b) the Legs part does not head the cards of an untitled Stretch by its id: ${bareShow.stderr}`,
+  );
+  ok(
+    sectionOf("draft").includes('<h3 class="section-title">only</h3>'),
+    "(8b) the Draft part does not head the prose of an untitled Stretch by its id",
+  );
+  const boxes8 = [
+    ...readerPathGraphs(pb)
+      .join("\n")
+      .matchAll(/subgraph \w+ \["([^"]*)"\]/g),
+  ].map((m) => m[1]);
+  ok(
+    isDeepStrictEqual(boxes8, ["1 · only", "1a · held"]),
+    `(8b) the graph does not name an untitled Stretch by its label and its id: ${JSON.stringify(boxes8)}`,
+  );
+
   // 9. THE ONE GRAPH OF NESTED STRETCHES (kogaki#2109): a plan of two top-level Stretches, the first holding two Legs
   // and two Stretches of two Legs each. One graph, each Stretch a box inside the box of the Stretch holding it, every
   // connection one labelled arrow, the boxes shaded by depth in one hue, and the Nucleus `echo` and the Stretches

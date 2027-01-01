@@ -1,7 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
 // place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no DocumentPlan (kogaki#2123) and a Leg
-// naming no Passage (kogaki#2103), and a fixed Leg (kogaki#2128). Run from
+// naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128) and a Stretch with no title (kogaki#2130). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
@@ -718,6 +718,73 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       draftOf().includes(`## ${TITLES[1]}\n\n${STATEMENTS.delta}\n\n`),
     `a Leg fixed after it was written does not stand in the Draft as its Statement: ${draftOf().slice(-300)}`,
   );
+}
+
+// ---- a Stretch with no title (kogaki#2130): no heading line in the Draft and none in a Packet ----
+{
+  const { r: r8, folder: f8 } = root("untitled");
+  const d8 = join(f8, "draft");
+  const put = (doc) => writeFileSync(join(f8, "reader-path.yaml"), stringifyYaml(doc));
+  const ids = Object.keys(STATEMENTS);
+  const proseOf = (id) => readFileSync(join(d8, "legs", id, "1", "prose.md"), "utf8").trim();
+  const packetOf = (id) => readFileSync(join(d8, "legs", id, "1", "packet.md"), "utf8");
+  const draftOf = () => (existsSync(join(d8, "draft.md")) ? readFileSync(join(d8, "draft.md"), "utf8") : "");
+  const headings = (text) => text.split("\n").filter((l) => l.startsWith("## "));
+  const numbered = (from, to) => ids.slice(from, to).map((id, i) => `${from + i + 1}. ${STATEMENTS[id]}`);
+  for (const [name, value] of [
+    ["an empty title", ""],
+    ["a title of spaces", "  "],
+    ["a title with no value", null],
+    ["a title that is a list", ["First"]],
+  ]) {
+    const doc = readerPath();
+    doc.stretches[0].title = value;
+    put(doc);
+    const bad = run(r8, ["check"]);
+    ok(
+      bad.status === 1 && bad.stderr.includes("Stretch 1 (first): its `title` is not non-empty text"),
+      `check refuses ${name}, naming the Stretch and the key: ${bad.status} ${bad.stderr}`,
+    );
+  }
+  // One Stretch holding every Leg, itself untitled and holding an untitled one.
+  const [one, two] = readerPath().stretches;
+  const inner = { id: "inner", holds: two.holds };
+  put({ move_source: SOURCE, stretches: [{ id: "only", holds: [...one.holds, inner] }] });
+  const checked = run(r8, ["check"]);
+  ok(checked.status === 0, `check refuses a plan whose only Stretch has no title: ${checked.status} ${checked.stderr}`);
+  const out = run(r8, ["write"]);
+  ok(
+    out.status === 0 && draftOf() === `${ids.map(proseOf).join("\n\n")}\n`,
+    `the Draft of an untitled Stretch is not the prose of its Legs alone: ${out.stderr}${draftOf().slice(0, 300)}`,
+  );
+  ok(
+    ids.every(
+      (id) =>
+        packetOf(id).includes(`The statements:\n${numbered(0, 5).join("\n")}\n`) && headings(packetOf(id)).length === 0,
+    ),
+    "a Packet of an untitled Stretch does not hold the numbered Statements alone, with no heading line",
+  );
+  // ONE TITLED STRETCH BESIDE AN UNTITLED ONE, in each order.
+  for (const untitled of [1, 0]) {
+    const doc = readerPath();
+    delete doc.stretches[untitled].title;
+    put(doc);
+    rmSync(d8, { recursive: true, force: true });
+    const mixed = run(r8, ["write"]);
+    const head = `## ${TITLES[1 - untitled]}`;
+    const blocks = [[...ids.slice(0, 3).map(proseOf)], [...ids.slice(3).map(proseOf)]];
+    blocks[1 - untitled].unshift(head);
+    ok(
+      mixed.status === 0 && draftOf() === `${blocks.flat().join("\n\n")}\n`,
+      `with Stretch ${untitled + 1} untitled the Draft does not hold one heading line, in the titled Stretch's place: ${mixed.stderr}${draftOf()}`,
+    );
+    const lists = [numbered(0, 3), numbered(3, 5)];
+    lists[1 - untitled].unshift(head);
+    ok(
+      ids.every((id) => packetOf(id).includes(`The statements:\n${lists.map((l) => l.join("\n")).join("\n\n")}\n`)),
+      `with Stretch ${untitled + 1} untitled a Packet does not hold one heading line, over the titled Stretch's Statements`,
+    );
+  }
 }
 
 // ---- a closing note (kogaki#2119): the Draft ends with it, no Packet holds it, and one not a line is refused ----
