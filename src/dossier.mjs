@@ -28,6 +28,7 @@ import { check as checkDocumentPlan } from "./document-plan.mjs";
 import {
   draftDir,
   EARLIER,
+  FIXED,
   legStates,
   proseOf,
   statementsText,
@@ -511,6 +512,7 @@ export const OTHER_WORDING_LINE = "The RS file was read from another wording tha
 export const NO_RS_LINE = "No RS was read for this Leg.";
 export const NO_WRITING_LINE = "No writing is chosen.";
 export const NO_PASSAGE_LINE = "No Passage is chosen yet.";
+export const FIXED_LINE = "Fixed text: the Draft holds this Statement as it stands.";
 export const WRITTEN_LINE = "Written.";
 export const EARLIER_LINE = "Written under an earlier ReaderPath.";
 export const toBeWrittenLine = (reason) => `To be written: ${reason}.`;
@@ -720,20 +722,22 @@ function legCard(d, rs, join, shared, served, labelOf, bare = false) {
     heading(4, "Statement") +
     `<p class="line">${statementHtml(leg, record, shared, labelOf)}</p>` +
     (unitLabels(rs, served) ? `<p class="line">${unitLabels(rs, served)}</p>` : "") +
-    heading(4, "Passage") +
-    (leg.passage ? line(leg.passage) + folded("The Passage's text", d.passage) : line(NO_PASSAGE_LINE, "muted")) +
-    heading(4, "Packet") +
-    (d.chosen ? folded(d.packet.split("\n")[0], d.packet) : line(NO_WRITING_LINE, "muted")) +
-    heading(4, "Prose") +
-    prose +
+    (leg.fixed
+      ? line(FIXED_LINE)
+      : heading(4, "Passage") +
+        (leg.passage ? line(leg.passage) + folded("The Passage's text", d.passage) : line(NO_PASSAGE_LINE, "muted")) +
+        heading(4, "Packet") +
+        (d.chosen ? folded(d.packet.split("\n")[0], d.packet) : line(NO_WRITING_LINE, "muted")) +
+        heading(4, "Prose") +
+        prose) +
     rsParts +
     "</article>"
   );
 }
 
 // THE DRAFT PART (kogaki#2076): what the plan's Draft holds, in its order, as `draftText` builds it — each Stretch's
-// title, then the chosen prose of its Legs, a Leg with no chosen writing adding nothing — each prose led by its Leg's
-// number, a link to that Leg's card.
+// title, then the prose of its Legs, a Leg that is not fixed and has no chosen writing adding nothing — each prose led
+// by its Leg's number, a link to that Leg's card.
 function draftPart(rp, byId) {
   return rp.tops
     .map(
@@ -741,7 +745,7 @@ function draftPart(rp, byId) {
         `<h3 class="section-title">${esc(s.title)}</h3>` +
         s.legs
           .map((l) => byId.get(l.id))
-          .filter((d) => d.chosen)
+          .filter((d) => d.prose !== null)
           .map(
             (d) =>
               `<a class="leg-mark" href="#${legAnchor(d.leg.id)}">${esc(d.leg.number)}</a>` +
@@ -918,7 +922,7 @@ function legsOf(rp, folder, root) {
       chosen: s.chosen,
       passage: s.leg.passage ? passageText(passagePath(root, rp.move_source, s.leg.passage)) : null,
       packet: dir ? readFileSync(join(dir, "packet.md"), "utf8") : null,
-      prose: dir ? proseOf(folder, s.leg.id, s.chosen) : null,
+      prose: s.state === FIXED ? s.leg.statement : dir ? proseOf(folder, s.leg.id, s.chosen) : null,
     };
   });
 }
