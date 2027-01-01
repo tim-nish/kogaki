@@ -628,10 +628,13 @@ const NUCLEUS_STROKE = "stroke:#e0a458,stroke-width:3px";
 export const STRETCH_SHADES = ["#1b2a3d", "#24384f", "#2e4662", "#385475"];
 export const stretchShade = (depth) => STRETCH_SHADES[Math.min(depth, STRETCH_SHADES.length) - 1];
 // The text a node or a box names a member by: a Leg by its number and at most LEG_NAME_LENGTH characters of its id,
-// `…` marking a cut (kogaki#2113), a Stretch by its label and its whole title.
+// `…` marking a cut (kogaki#2113), a Stretch by its label and its whole title, or its id.
 export const LEG_NAME_LENGTH = 15;
 const legName = (id) => (id.length > LEG_NAME_LENGTH ? `${id.slice(0, LEG_NAME_LENGTH)}…` : id);
-export const memberName = (m) => (m.kind === "leg" ? `${m.number} · ${legName(m.id)}` : `${m.label} · ${m.title}`);
+// What the page prints where a Stretch's title stands: its id where it has none (kogaki#2130).
+const stretchName = (s) => s.title ?? s.id;
+export const memberName = (m) =>
+  m.kind === "leg" ? `${m.number} · ${legName(m.id)}` : `${m.label} · ${stretchName(m)}`;
 export function readerPathGraphText(stretches, connections, onPath) {
   const at = new Map();
   const lines = ["flowchart LR"];
@@ -742,7 +745,7 @@ function draftPart(rp, byId) {
   return rp.tops
     .map(
       (s) =>
-        `<h3 class="section-title">${esc(s.title)}</h3>` +
+        `<h3 class="section-title">${esc(stretchName(s))}</h3>` +
         s.legs
           .map((l) => byId.get(l.id))
           .filter((d) => d.prose !== null)
@@ -840,12 +843,14 @@ export function renderReaderPathPage({ name, plan: given, rp, legs, records, mis
         continue;
       }
       close();
-      out.push(`<h4 class="stretch-title">${esc(m.title)}</h4>`, cardsOf(m));
+      out.push(`<h4 class="stretch-title">${esc(stretchName(m))}</h4>`, cardsOf(m));
     }
     close();
     return out.join("");
   };
-  const sections = rp.stretches.map((s) => `<h3 class="section-title">${esc(s.title)}</h3>` + cardsOf(s)).join("");
+  const sections = rp.stretches
+    .map((s) => `<h3 class="section-title">${esc(stretchName(s))}</h3>` + cardsOf(s))
+    .join("");
   const parts = [
     part(
       "ReaderPath",

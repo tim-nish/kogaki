@@ -171,9 +171,15 @@ const between = (s, from, to) => {
 };
 
 try {
-  // The first Leg written twice: every Leg once, then the first again.
-  const first = node(["src/reader-path.mjs", "write", "--plan", "1"]);
-  ok(first.status === 0, `write --plan 1 writes the three Legs: ${first.stderr}`);
+  // The first Leg written twice: every Leg once, then the first again. One Leg to a command, because `write` over the
+  // whole file writes the two Stretches at the same time and the stand-in numbers its calls in the order they arrive.
+  const firsts = ["alpha", "charlie", "bravo"].map((id) =>
+    node(["src/reader-path.mjs", "write", "--leg", id, "--plan", "1"]),
+  );
+  ok(
+    firsts.every((w) => w.status === 0),
+    `write --leg writes each of the three Legs: ${firsts.map((w) => w.stderr).join("")}`,
+  );
   const again = node(["src/reader-path.mjs", "write", "--leg", "alpha", "--plan", "1"]);
   ok(again.status === 0, `write --leg alpha writes the first Leg again: ${again.stderr}`);
   const alphaDir = join(folder, "draft", "legs", "alpha");
@@ -679,6 +685,38 @@ try {
   ok(
     between(p8, "<h2>Draft</h2>", "</section>").includes(`<div class="unit-text">${STATEMENTS.alpha}</div>`),
     "(8a) the Draft part does not hold the fixed Leg's Statement",
+  );
+
+  // 8b. A STRETCH WITH NO TITLE (kogaki#2130), at the top level and inside it: its id stands where a title would, over
+  // its cards, over its prose and on its box in the graph.
+  const bare = legsOf(["alpha"]);
+  delete bare.stretches[0].title;
+  bare.stretches[0].holds.push({ id: "held", holds: legsOf(["bravo"]).stretches[0].holds });
+  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(bare));
+  const planFile8 = join(second, "document-plan.yaml");
+  const joined = parseYaml(readFileSync(planFile8, "utf8"), "document-plan.yaml");
+  joined.connections = [{ satellite: "held", relation: "evidence", nucleus: "alpha" }];
+  writeFileSync(planFile8, stringifyYaml(joined));
+  const bareShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  const pb = bareShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
+  const sectionOf = (id) => between(pb, `<section class="card" id="${id}">`, "</section>");
+  ok(
+    sectionOf("legs").includes('<h3 class="section-title">only</h3>') &&
+      sectionOf("legs").includes('<h4 class="stretch-title">held</h4>'),
+    `(8b) the Legs part does not head the cards of an untitled Stretch by its id: ${bareShow.stderr}`,
+  );
+  ok(
+    sectionOf("draft").includes('<h3 class="section-title">only</h3>'),
+    "(8b) the Draft part does not head the prose of an untitled Stretch by its id",
+  );
+  const boxes8 = [
+    ...readerPathGraphs(pb)
+      .join("\n")
+      .matchAll(/subgraph \w+ \["([^"]*)"\]/g),
+  ].map((m) => m[1]);
+  ok(
+    isDeepStrictEqual(boxes8, ["1 · only", "1a · held"]),
+    `(8b) the graph does not name an untitled Stretch by its label and its id: ${JSON.stringify(boxes8)}`,
   );
 
   // 9. THE ONE GRAPH OF NESTED STRETCHES (kogaki#2109): a plan of two top-level Stretches, the first holding two Legs

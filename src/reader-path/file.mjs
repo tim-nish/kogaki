@@ -1,8 +1,9 @@
 // reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Stretches in
-// order, each an id, a title and the Legs and Stretches it holds (kogaki#2104), each Leg an id, a Statement and, once
-// one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source` names under `move-sources/`
-// (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's number is its place in
-// reading order through the whole file. The file may hold `closing_note`, one line the Draft ends with (kogaki#2119).
+// order, each an id, a title it may leave out (kogaki#2130) and the Legs and Stretches it holds (kogaki#2104), each Leg
+// an id, a Statement and, once one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source`
+// names under `move-sources/` (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's
+// number is its place in reading order through the whole file. The file may hold `closing_note`, one line the Draft ends
+// with (kogaki#2119).
 // No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -71,7 +72,7 @@ function stretchRefusals(s, at, source, seen) {
   const out = [];
   const extra = Object.keys(s).filter((k) => !STRETCH_KEYS.includes(k));
   if (extra.length) out.push(`${at} carries keys other than id, title and holds: ${extra.join(", ")}`);
-  if (!isText(s.title)) out.push(`${at} has no \`title\``);
+  if (Object.hasOwn(s, "title") && !isText(s.title)) out.push(`${at}: its \`title\` is not non-empty text`);
   if (!Array.isArray(s.holds) || !s.holds.length) return [...out, `${at} holds no Leg and no Stretch`];
   s.holds.forEach((m, j) => {
     const named = isMap(m) && isText(m.id) ? ` (${m.id})` : "";
@@ -129,9 +130,10 @@ function refusals(doc, root) {
   return out;
 }
 
-// One Stretch as read: `{ kind, id, label, title, members, top, depth }`, its Legs pushed onto `legs` in reading order.
+// One Stretch as read: `{ kind, id, label, title, members, top, depth }`, `title` null where it has none,
+// its Legs pushed onto `legs` in reading order.
 function readStretch(s, label, top, depth, legs) {
-  const stretch = { kind: "stretch", id: s.id, label, title: s.title.trim(), top, depth, members: [] };
+  const stretch = { kind: "stretch", id: s.id, label, title: s.title?.trim() ?? null, top, depth, members: [] };
   let held = 0;
   for (const m of s.holds) {
     if (isStretch(m)) {
@@ -164,7 +166,7 @@ export const legsUnder = (s) => s.members.flatMap((m) => (m.kind === "leg" ? [m]
 // READ THE READERPATH of the plan whose folder is `folder`: `{ stretches, legs, tops, move_source, closing_note }`, where
 // `stretches` is the tree of Stretches and Legs, each Leg carrying its `number`, the `stretch` label it stands in directly, the index `top` of
 // its top-level Stretch, its Statement, its Passage slug, null where none is chosen, and whether it is `fixed`, and
-// `tops` lists each top-level Stretch's title and every Leg under it, `move_source` is the MoveSource's name, and
+// `tops` lists each top-level Stretch's id, its title and every Leg under it, `move_source` is the MoveSource's name, and
 // `closing_note` is that line, null where the file holds none; `{ absent: true }` where the folder holds no file; or
 // `{ refusals }`.
 export function readReaderPath(folder) {
@@ -180,7 +182,7 @@ export function readReaderPath(folder) {
   if (bad.length) return { refusals: bad };
   const legs = [];
   const stretches = doc.stretches.map((s, i) => readStretch(s, labelAt("", i, 0), i, 0, legs));
-  const tops = stretches.map((s) => ({ title: s.title, legs: legsUnder(s) }));
+  const tops = stretches.map((s) => ({ id: s.id, title: s.title, legs: legsUnder(s) }));
   const closing_note = Object.hasOwn(doc, "closing_note") ? doc.closing_note.trim() : null;
   return { stretches, legs, tops, move_source: doc.move_source.trim(), closing_note };
 }
