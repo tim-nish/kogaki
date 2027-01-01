@@ -1,8 +1,9 @@
 // reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Stretches in
 // order, each an id, a title it may leave out (kogaki#2130) and the Legs and Stretches it holds (kogaki#2104), each Leg
-// an id, a Statement and, once one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source` names under `move-sources/`
-// (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's number is its place in
-// reading order through the whole file. The file may hold `closing_note`, one line the Draft ends with (kogaki#2119).
+// an id, a Statement and, once one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source`
+// names under `move-sources/` (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's
+// number is its place in reading order through the whole file. The file may hold `closing_note`, one line the Draft ends
+// with (kogaki#2119).
 // No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";

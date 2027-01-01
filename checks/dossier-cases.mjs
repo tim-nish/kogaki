@@ -171,9 +171,15 @@ const between = (s, from, to) => {
 };
 
 try {
-  // The first Leg written twice: every Leg once, then the first again.
-  const first = node(["src/reader-path.mjs", "write", "--plan", "1"]);
-  ok(first.status === 0, `write --plan 1 writes the three Legs: ${first.stderr}`);
+  // The first Leg written twice: every Leg once, then the first again. One Leg to a command, because `write` over the
+  // whole file writes the two Stretches at the same time and the stand-in numbers its calls in the order they arrive.
+  const firsts = ["alpha", "charlie", "bravo"].map((id) =>
+    node(["src/reader-path.mjs", "write", "--leg", id, "--plan", "1"]),
+  );
+  ok(
+    firsts.every((w) => w.status === 0),
+    `write --leg writes each of the three Legs: ${firsts.map((w) => w.stderr).join("")}`,
+  );
   const again = node(["src/reader-path.mjs", "write", "--leg", "alpha", "--plan", "1"]);
   ok(again.status === 0, `write --leg alpha writes the first Leg again: ${again.stderr}`);
   const alphaDir = join(folder, "draft", "legs", "alpha");
