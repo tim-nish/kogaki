@@ -18,6 +18,8 @@ const ok = (cond, msg) => {
 
 const base = mkdtempSync(join(tmpdir(), "project-"));
 const PLANS = join(base, "plans");
+// The MoveSource every scratch ReaderPath names (kogaki#2126), beside each plans root this file writes.
+mkdirSync(join(base, "move-sources", "fixture_source"), { recursive: true });
 const project = (argv, input = "") =>
   spawnSync("node", ["src/project.mjs", ...argv], {
     encoding: "utf8",
@@ -47,7 +49,7 @@ const articleFieldsBody = (path) => {
 
 // A ReaderPath of one Leg, naming a closing note where `closing` is true (kogaki#2119).
 const READER_PATH =
-  "stretches:\n  - id: one\n    title: One\n    holds:\n      - id: leg\n        statement: A statement.\n";
+  "move_source: fixture_source\nstretches:\n  - id: one\n    title: One\n    holds:\n      - id: leg\n        statement: A statement.\n";
 const readerPath = (closing) => READER_PATH + (closing ? 'closing_note: "A closing note."\n' : "");
 
 // A scratch plan folder `<number>_<label>`, with its ReaderPath, and its Draft and field file where given.

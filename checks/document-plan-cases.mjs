@@ -6,6 +6,7 @@
 // (q) the connections confined to one Stretch of the plan's ReaderPath (kogaki#2104). The RS files are written into
 // each plan's rs/, and its ReaderPath beside them, under a root of the cases' own.
 import {
+  mkdirSync,
   mkdtempSync,
   writeFileSync,
   readFileSync,
@@ -64,8 +65,11 @@ const rsFile = (name, x, y) => ({
 });
 // THE READERPATH OF A FOLDER (kogaki#2104): its Stretches, by default one holding a Leg for each of `ids`.
 const legOf = (id) => ({ id, statement: `The ${id} holds.` });
+// The MoveSource every fixture ReaderPath names (kogaki#2126), a folder no Leg names a Passage of.
+const SOURCE = "fixture_source";
+mkdirSync(join(root, "move-sources", SOURCE), { recursive: true });
 const writeReaderPath = (dir, ids = ["a", "b", "c"], stretches = [{ id: "s", title: "S", holds: ids.map(legOf) }]) =>
-  writeFileSync(join(dir, "reader-path.yaml"), stringifyYaml({ stretches }));
+  writeFileSync(join(dir, "reader-path.yaml"), stringifyYaml({ move_source: SOURCE, stretches }));
 const writeRs = (folder) => {
   writeReaderPath(join(plansDir, folder));
   writeFileSync(join(rsOf(folder), "a.yaml"), stringifyYaml(rsFile("a", "check", "runner")));
@@ -321,12 +325,14 @@ ok(
     read.top === "a",
   `(e) readDocumentPlan does not answer the order, the connections and the top Nucleus a: ${JSON.stringify(read)}`,
 );
-// The edited files stand in the cases' root, beside a ReaderPath of a, b and c (kogaki#2104).
-writeReaderPath(root);
+// The edited files stand in one folder, beside a ReaderPath of a, b and c (kogaki#2104).
+const editedDir = join(root, "edited", "001_e");
+mkdirSync(editedDir, { recursive: true });
+writeReaderPath(editedDir);
 const edited = (label, mutate) => {
   const f = structuredClone(p);
   mutate(f);
-  const at = join(root, `${label}.yaml`);
+  const at = join(editedDir, `${label}.yaml`);
   writeFileSync(at, stringifyYaml(f));
   return at;
 };
@@ -488,7 +494,7 @@ ok(
 const withShared = (label, mutate) => {
   const f = structuredClone(pj);
   mutate(f);
-  const at = join(root, `${label}.yaml`);
+  const at = join(editedDir, `${label}.yaml`);
   writeFileSync(at, stringifyYaml(f));
   return readDocumentPlan(at, label);
 };
@@ -721,7 +727,7 @@ ok(
 const withTree = (label, mutate) => {
   const f = structuredClone(tj);
   mutate(f);
-  const at = join(root, `${label}.yaml`);
+  const at = join(editedDir, `${label}.yaml`);
   writeFileSync(at, stringifyYaml(f));
   return readDocumentPlan(at, label);
 };
@@ -803,7 +809,10 @@ ok(
   const past = new Date(2000, 0, 1);
   writeFileSync(
     join(plansDir, "004_t", "reader-path.yaml"),
-    stringifyYaml({ stretches: [{ id: "only", title: "Only", holds: ["a", "b", "c"].map(legOf) }] }),
+    stringifyYaml({
+      move_source: SOURCE,
+      stretches: [{ id: "only", title: "Only", holds: ["a", "b", "c"].map(legOf) }],
+    }),
   );
   for (const args of [
     ["share", "--plan", "4", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"],

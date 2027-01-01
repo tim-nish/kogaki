@@ -916,7 +916,7 @@ function legsOf(rp, folder, root) {
       state: s.state,
       reason: s.reason,
       chosen: s.chosen,
-      passage: s.leg.passage ? passageText(passagePath(root, s.leg.passage)) : null,
+      passage: s.leg.passage ? passageText(passagePath(root, rp.move_source, s.leg.passage)) : null,
       packet: dir ? readFileSync(join(dir, "packet.md"), "utf8") : null,
       prose: dir ? proseOf(folder, s.leg.id, s.chosen) : null,
     };

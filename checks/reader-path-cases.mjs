@@ -100,7 +100,13 @@ const PASSAGE_OF = {
   delta: "oceans_protect",
   echo: "geography_first",
 };
+const SOURCE = "fixture_source";
+// A MoveSource no fixture plan names, holding a file of a slug the plan uses, with other text, and one of its own.
+const OTHER_SOURCE = "other_source";
+const OTHER_TEXT = "A text of the other MoveSource.";
+const OTHER_SLUG = "stands_elsewhere";
 const readerPath = (over = {}) => ({
+  move_source: SOURCE,
   stretches: [
     { id: "first", title: TITLES[0], legs: ["alpha", "bravo", "charlie"] },
     { id: "second", title: TITLES[1], legs: ["delta", "echo"] },
@@ -115,18 +121,22 @@ const readerPath = (over = {}) => ({
   })),
 });
 
-// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan, its ReaderPath and its rs/, and corpus/passages/.
+// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan, its ReaderPath and its rs/, and two folders under move-sources/.
 function root(name) {
   const r = join(base, name);
   const folder = join(r, "plans", "001_fixture");
   mkdirSync(folder, { recursive: true });
-  mkdirSync(join(r, "corpus", "passages"), { recursive: true });
   mkdirSync(join(folder, "rs"), { recursive: true });
-  for (const [slug, text] of Object.entries(PASSAGES))
-    writeFileSync(
-      join(r, "corpus", "passages", `${slug}.md`),
-      `slug: ${slug}\nsection: a header\nsource: not given\n\n${text}\n`,
-    );
+  const passages = (source, texts) => {
+    mkdirSync(join(r, "move-sources", source), { recursive: true });
+    for (const [slug, text] of Object.entries(texts))
+      writeFileSync(
+        join(r, "move-sources", source, `${slug}.md`),
+        `slug: ${slug}\nsection: a header\nsource: not given\n\n${text}\n`,
+      );
+  };
+  passages(SOURCE, PASSAGES);
+  passages(OTHER_SOURCE, { geography_first: OTHER_TEXT, [OTHER_SLUG]: OTHER_TEXT });
   for (const [id, record] of Object.entries(RS)) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(record));
   const plan = {
     order: ["alpha", "bravo", "charlie", "delta"],
@@ -204,7 +214,7 @@ const statusOf = (out) =>
   const doc = readerPath();
   bad(
     "a Stretch with no member",
-    { stretches: [doc.stretches[0], { id: "empty", title: "Empty", holds: [] }] },
+    { ...doc, stretches: [doc.stretches[0], { id: "empty", title: "Empty", holds: [] }] },
     "Stretch 2 (empty) holds no Leg and no Stretch",
   );
   const noStatement = readerPath();
@@ -225,8 +235,30 @@ const statusOf = (out) =>
   bad(
     "a passage naming no file",
     readerPath({ echo: { passage: "no_such_passage" } }),
-    "the passage no_such_passage names no file",
+    "the passage no_such_passage names no file under move-sources/fixture_source/",
   );
+  // THE MOVESOURCE (kogaki#2126): missing, not one line, naming no folder, and a Passage standing only in another one.
+  const unnamed = readerPath();
+  delete unnamed.move_source;
+  bad("a file with no move_source", unnamed, "the file has no `move_source`");
+  for (const [name, value] of [
+    ["an empty move_source", ""],
+    ["a move_source of two lines", "one\ntwo"],
+    ["a move_source that is a list", [SOURCE]],
+  ])
+    bad(name, { ...readerPath(), move_source: value }, "its `move_source` is not one non-empty line of text");
+  for (const name of ["no_such_source", "..", `${SOURCE}/../${OTHER_SOURCE}`])
+    bad(
+      `the move_source ${name}`,
+      { ...readerPath(), move_source: name },
+      `its \`move_source\` names no folder move-sources/${name}/`,
+    );
+  for (const slug of [OTHER_SLUG, `../${OTHER_SOURCE}/${OTHER_SLUG}`])
+    bad(
+      `the passage ${slug}, standing in another MoveSource`,
+      readerPath({ echo: { passage: slug } }),
+      `the passage ${slug} names no file under move-sources/fixture_source/`,
+    );
   writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(readerPath()));
   const good = run(r, ["check"]);
   ok(
@@ -243,6 +275,7 @@ const statusOf = (out) =>
   writeFileSync(
     join(f4, "reader-path.yaml"),
     stringifyYaml({
+      move_source: SOURCE,
       stretches: [
         { id: "one", title: "One", holds: [leg("alpha")] },
         {

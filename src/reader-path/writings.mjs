@@ -71,7 +71,7 @@ export function sectionProse(rp, folder, chosen, leg) {
 
 // THE PACKET OF ONE WRITING OF `leg` and the hashes of what it was built from.
 export function packetOf(rp, folder, chosen, leg) {
-  const passage = passageText(passagePath(rootOf(folder), leg.passage));
+  const passage = passageText(passagePath(rootOf(folder), rp.move_source, leg.passage));
   const statements = statementsText(rp);
   const prose = sectionProse(rp, folder, chosen, leg);
   const packet = renderPromptFile(WRITER_PROMPT, {
