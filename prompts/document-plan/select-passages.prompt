@@ -1,0 +1,17 @@
+You select the Passages of a DocumentPlan. A Passage is a stretch of an author's text. The Writer of a Leg imitates how its Passage writes, not what it says.
+
+The Legs that take a Passage, in the article's order:
+{{legs}}
+
+Every Passage you may choose from follows at the end, each under its slug.
+
+For each Leg, say in a few words what its Statement does for the reader: for example it states a general claim, gives a case from history, turns to the reader, or draws the conclusion. Choose the Passage in which the author does that same thing. Choose by what the author does in the Passage, not by its subject.
+
+No Passage is chosen for more than {{passage_uses}} of the Legs.{{#if taken}} These Passages are already used once by other Legs: {{taken}}.{{/if}}
+
+Prefer a Passage whose manner is usual for this author. A Passage with a mannerism that the author uses rarely elsewhere is chosen only when no other Passage does what the Statement does.
+
+Your reply is one JSON object and nothing else: {"passages": [{"leg": "<leg id>", "passage": "<slug>", "does": "<what the Statement does, in a few words>", "why": "<one sentence on where the Passage does the same>"}]}. Copy every slug letter for letter.
+
+The Passages:
+{{passages}}

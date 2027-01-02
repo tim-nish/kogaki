@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { indexRows } from "./reader-path/file.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MARKERS = "<!-- passage (\\d+) \\|";
@@ -32,17 +33,12 @@ function parseArgs(argv) {
   return args;
 }
 
-// INDEX.md's table rows: `| <number> | <slug> | ... |`.
 function readIndex(folder) {
   const path = join(folder, "INDEX.md");
   if (!existsSync(path)) refuse(`${path} does not exist`);
-  const rows = [];
-  for (const line of readFileSync(path, "utf8").split("\n")) {
-    const m = /^\|\s*(\d+)\s*\|\s*([^|\s]+)\s*\|/.exec(line);
-    if (m) rows.push({ number: Number(m[1]), slug: m[2] });
-  }
+  const rows = indexRows(readFileSync(path, "utf8"));
   if (rows.length === 0) refuse(`${path} holds no Passage row`);
-  return rows.sort((a, b) => a.number - b.number);
+  return rows;
 }
 
 function readPassage(folder, { number, slug }) {

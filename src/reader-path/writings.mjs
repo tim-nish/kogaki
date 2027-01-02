@@ -32,13 +32,14 @@ export const NO_PASSAGE = "no Passage is chosen";
 export const NO_MOVE_SOURCE = "the plan names no MoveSource";
 export const NO_STATEMENT = "no Statement is written";
 
-// WHAT A WRITING OF `legs` LACKS (kogaki#2134), one line for each thing, none where the plan is finished for them.
-export function missingOf(rp, legs = rp.legs) {
+// WHAT A WRITING OF `legs` LACKS (kogaki#2134), one line for each thing, none where the plan is finished for them;
+// with `passages: false` a Leg with no Passage is left out, as `write` has one selected (kogaki#2140).
+export function missingOf(rp, legs = rp.legs, { passages = true } = {}) {
   const out = rp.move_source ? [] : [`${NO_MOVE_SOURCE}; name one under \`move_source\``];
   for (const l of legs) {
     const at = `Leg ${l.number} ${l.id}`;
     if (!l.statement) out.push(`${at}: ${NO_STATEMENT}; write one under \`statement\``);
-    if (!l.fixed && !l.passage) out.push(`${at}: ${NO_PASSAGE}; name one under \`passage\``);
+    if (passages && !l.fixed && !l.passage) out.push(`${at}: ${NO_PASSAGE}; \`write\` has one selected`);
   }
   return out;
 }

@@ -3,15 +3,16 @@
 // called once for each writing, the Packet its whole input, with no tool; `check`, `status` and `choose` make no call.
 // `write` refuses a plan that is not finished, and `check` names what it would refuse (kogaki#2134). Over a plan that
 // names a character limit, `write` and `choose` print the Draft's length against it (kogaki#2135).
+// `write` has the plan's Passages selected first wherever they are not the recorded selection (kogaki#2140).
 // Each verb, once it is past its refusals, ends by drawing the plan's page again (src/document-plan/page.mjs,
 // kogaki#2069).
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answerText } from "./rs/model-output.mjs";
 import { redrawPage } from "./document-plan/page.mjs";
 import { DOCUMENT_PLAN_FILE, planPathOf } from "./document-plan/place.mjs";
+import { selectionFaults, selectPassages, usesFaults } from "./document-plan/select-passages.mjs";
+import { callModel, modelBinary } from "./reader-path/call.mjs";
 import { readReaderPath } from "./reader-path/file.mjs";
 import {
   characterShare,
@@ -28,7 +29,6 @@ import {
   writingDir,
   writingsOf,
 } from "./reader-path/writings.mjs";
-import { resolveJudgeBinary } from "./workflow/judge.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
 const SETTINGS = JSON.parse(readFileSync(new URL("./reader-path-workflow.json", import.meta.url), "utf8")).writer;
@@ -63,35 +63,6 @@ function planOf(given) {
   return { folder, rp };
 }
 
-// ONE CALL OF THE WRITER: `{ prose, seconds }` or `{ died }`.
-function callWriter(binary, packet) {
-  const argv = ["-p", "--model", SETTINGS.model, "--output-format", "json", "--tools", ""];
-  argv.push("--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence");
-  const started = Date.now();
-  return new Promise((done) => {
-    const child = spawn(binary, argv, { stdio: ["pipe", "pipe", "pipe"], timeout: 1000 * SETTINGS.call_limit_s });
-    let out = "";
-    let err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
-    child.on("error", (e) =>
-      done({ died: `the call could not run (${/** @type {NodeJS.ErrnoException} */ (e).code || e.message})` }),
-    );
-    child.on("close", (code, signal) => {
-      if (code !== 0) return done({ died: `the call exited ${code ?? `on ${signal}`}: ${err.trim().split("\n")[0]}` });
-      let prose;
-      try {
-        prose = answerText(out);
-      } catch (e) {
-        return done({ died: `the call's answer carries no text: ${e.message}` });
-      }
-      if (!prose.trim()) return done({ died: "the call answered nothing" });
-      done({ prose, seconds: Math.round((Date.now() - started) / 100) / 10 });
-    });
-    child.stdin.end(packet);
-  });
-}
-
 // THE DRAFT WRITTEN to `draft.md` and its lines printed: its path, and its length where the plan names a limit.
 function writeDraft(folder, rp) {
   const path = join(draftDir(folder), "draft.md");
@@ -112,38 +83,61 @@ function saveChosen(folder, chosen) {
 async function writeLeg(binary, folder, rp, leg) {
   const chosen = readChosen(folder);
   const { packet, hashes } = packetOf(rp, folder, chosen, leg);
-  const got = await callWriter(binary, packet);
+  const got = await callModel(binary, SETTINGS, packet);
   if (got.died) return { died: `Leg ${leg.number} ${leg.id}: ${got.died}` };
   const k = (writingsOf(folder, leg.id).at(-1) ?? 0) + 1;
   const dir = writingDir(folder, leg.id, k);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "packet.md"), packet);
-  writeFileSync(join(dir, "prose.md"), got.prose);
+  writeFileSync(join(dir, "prose.md"), got.text);
   writeFileSync(join(dir, "call.yaml"), stringifyYaml({ model: SETTINGS.model, seconds: got.seconds, hashes }));
   saveChosen(folder, { ...readChosen(folder), [leg.id]: k });
   process.stdout.write(`written: Leg ${leg.number} ${leg.id}, writing ${k} (${got.seconds} s)\n`);
   return { k };
 }
 
-async function write(folder, rp, only) {
-  // AN UNFINISHED PLAN IS REFUSED BEFORE ANY CALL (kogaki#2103, kogaki#2134), one line for each thing it lacks.
-  const missing = missingOf(rp, only ? [only] : rp.legs);
+// THE READERPATH WITH ITS PASSAGES SELECTED (kogaki#2140): `rp` where they are the recorded selection, and otherwise
+// the plan read again after the step, whose lines are printed; or an exit with the step's refusal, or with the Passages
+// more Legs use than the plan allows.
+async function withPassagesSelected(folder, rp) {
+  let now = rp;
+  if (selectionFaults(rp, folder).length) {
+    const step = await selectPassages(folder, rp);
+    if (step.status) exit(1, step.lines);
+    for (const l of step.lines) process.stdout.write(`${l}\n`);
+    now = planOf(join(folder, DOCUMENT_PLAN_FILE)).rp;
+  }
+  const over = usesFaults(now);
+  if (over.length)
+    exit(
+      1,
+      over.map((o) => `refused: ${o}`),
+    );
+  return now;
+}
+
+async function write(folder, given, one) {
+  // AN UNFINISHED PLAN IS REFUSED BEFORE ANY CALL (kogaki#2103, kogaki#2134), one line for each thing it lacks. A Leg
+  // with no Passage is none of them: the step gives it one.
+  const missing = missingOf(given, one ? [one] : given.legs, { passages: false });
   if (missing.length)
     exit(
       1,
       missing.map((m) => `refused: ${m}`),
     );
-  const share = characterShare(rp);
+  const share = characterShare(given);
   if (share !== null && share < 1)
     exit(1, [
-      `refused: the \`character_limit\` of ${rp.character_limit} characters leaves no room for the Legs the Writer writes: the Draft holds ${unwrittenLength(rp)} without them`,
+      `refused: the \`character_limit\` of ${given.character_limit} characters leaves no room for the Legs the Writer writes: the Draft holds ${unwrittenLength(given)} without them`,
     ]);
+  const rp = await withPassagesSelected(folder, given);
+  const only = one && rp.legs.find((l) => l.id === one.id);
   const due = only
     ? [only]
     : legStates(rp, folder)
         .filter((s) => s.state === TO_BE_WRITTEN)
         .map((s) => s.leg);
-  const binary = resolveJudgeBinary(process.env.KOGAKI_JUDGE_CLI || "claude", process.env.PATH).path;
+  const binary = modelBinary();
   mkdirSync(draftDir(folder), { recursive: true });
   let died = [];
   if (only) {
@@ -186,7 +180,9 @@ async function main(argv) {
   if (verb === "check") {
     const lines = rp.tops.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
     const missing = missingOf(rp).map((m) => `missing: ${m}`);
-    return exit(missing.length ? 1 : 0, [...lines, ...missing, pageLine(folder)], process.stdout);
+    const selection = [...selectionFaults(rp, folder), ...usesFaults(rp)].map((f) => `selection: ${f}`);
+    const found = [...missing, ...selection];
+    return exit(found.length ? 1 : 0, [...lines, ...found, pageLine(folder)], process.stdout);
   }
   if (verb === "status") {
     const lines = legStates(rp, folder).map(

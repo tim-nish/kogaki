@@ -4,6 +4,7 @@
 // finished and a folder in the old form (kogaki#2134), a Leg naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130), a plan of a series (kogaki#2131)
 // and a plan that names a character limit (kogaki#2135). Run from the repository root; no model is called.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -90,17 +91,27 @@ const RS = {
   delta: rs(STATEMENTS.delta, ["reader", "keeper"], ["a note", "record"], "keeps"),
   echo: rs(STATEMENTS.echo, ["A page", "display"], ["the files", "store"], "shows"),
 };
+const GEOGRAPHY = "Mountains decide more than kings do.\n\nA river is a border before it is a road.";
+const OCEANS = "Two oceans keep a country safe.\n\nNo neighbour can march across water.";
+// Two texts under a slug for each Leg and one more, as a plan uses a Passage once (kogaki#2140).
 const PASSAGES = {
-  geography_first: "Mountains decide more than kings do.\n\nA river is a border before it is a road.",
-  oceans_protect: "Two oceans keep a country safe.\n\nNo neighbour can march across water.",
+  geography_first: GEOGRAPHY,
+  oceans_protect: OCEANS,
+  geography_second: GEOGRAPHY,
+  oceans_second: OCEANS,
+  geography_third: GEOGRAPHY,
+  geography_spare: GEOGRAPHY,
 };
+// A page with each slug written as the one its text stood under when the recorded page was drawn.
+const inRecordedSlugs = (page) =>
+  page.replace(/geography_(second|third)/g, "geography_first").replace(/oceans_second/g, "oceans_protect");
 const TITLES = ["First things", "Second things"];
 const PASSAGE_OF = {
   alpha: "geography_first",
   bravo: "oceans_protect",
-  charlie: "geography_first",
-  delta: "oceans_protect",
-  echo: "geography_first",
+  charlie: "geography_second",
+  delta: "oceans_second",
+  echo: "geography_third",
 };
 const SOURCE = "fixture_source";
 // A MoveSource no fixture plan names, holding a file of a slug the plan uses, with other text, and one of its own.
@@ -123,12 +134,28 @@ const readerPath = (over = {}) => ({
   })),
 });
 
+// The Passages of `doc` recorded as its selection (kogaki#2140), so that no act here has them selected.
+function recordSelection(folder, doc) {
+  const legsIn = (m) => (Array.isArray(m?.holds) ? m.holds.flatMap(legsIn) : [m]);
+  const legs = (doc.stretches ?? [])
+    .flatMap(legsIn)
+    .filter((l) => typeof l?.passage === "string" && typeof l.statement === "string")
+    .map((l) => ({
+      id: l.id,
+      statement: createHash("sha256").update(l.statement.trim()).digest("hex"),
+      passage: l.passage,
+      chosen_by: "selector",
+    }));
+  writeFileSync(join(folder, "passage-selection.yaml"), stringifyYaml({ legs }));
+}
+
 // The ReaderPath `doc` written into the plan's one file in `folder` (kogaki#2134), the RS part the file holds kept.
 function putPath(folder, doc) {
   const file = join(folder, "document-plan.yaml");
   const held = existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : {};
   const rsPart = Object.fromEntries(RS_KEYS.filter((k) => Object.hasOwn(held, k)).map((k) => [k, held[k]]));
   writeFileSync(file, stringifyYaml({ ...doc, ...rsPart }));
+  recordSelection(folder, doc);
 }
 
 // A FIXTURE ROOT: plans/001_fixture with its DocumentPlan and its rs/, and two folders under move-sources/.
@@ -524,7 +551,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   putPath(
     folder,
     readerPath({
-      bravo: { statement: "A check looks where it is told, and nowhere else.", passage: "geography_first" },
+      bravo: { statement: "A check looks where it is told, and nowhere else.", passage: "geography_spare" },
     }),
   );
   const out = run(r, ["write"]);
@@ -626,7 +653,10 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     `check over a plan with no RS part does not print what it printed at 7c1edc75: ${checked.stdout}`,
   );
   ok(textOf("draft", "draft.md") === recorded.draft, "the Draft of a plan with no RS part is not the one of 7c1edc75");
-  ok(partsOf(after) === recorded.page, "the page of a plan with no RS part does not hold the parts drawn at 7c1edc75");
+  ok(
+    inRecordedSlugs(partsOf(after)) === recorded.page,
+    "the page of a plan with no RS part does not hold the parts drawn at 7c1edc75",
+  );
   ok(
     projected.status === 0 && textOf("article.dev.to.md") === recorded.article,
     `the Article of a plan with no RS part is not the one of 7c1edc75: ${projected.stderr}`,
@@ -653,22 +683,22 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     checked.status === 1 &&
       checked.stdout.includes("4 delta") &&
       checked.stderr === "" &&
-      same(missingIn(checked), ["Leg 4 delta: no Passage is chosen; name one under `passage`"]),
+      same(missingIn(checked), ["Leg 4 delta: no Passage is chosen; `write` has one selected"]),
     `check does not name the one Leg with no Passage after the Legs and exit 1: ${checked.status} ${checked.stdout}${checked.stderr}`,
   );
-  const refused = run(r3, ["write", "--leg", "delta"]);
-  ok(
-    refused.status === 1 &&
-      refused.stderr.includes("Leg 4 delta") &&
-      refused.calls.length === 0 &&
-      !existsSync(join(f3, "draft", "legs", "delta")),
-    `write --leg for a Leg naming no Passage did not exit 1 naming it with no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
-  );
-  const all = run(r3, ["write"]);
-  ok(
-    all.status === 1 && all.stderr.includes("Leg 4 delta") && all.calls.length === 0,
-    `write over a ReaderPath with a Leg naming no Passage did not exit 1 naming it before any call: ${all.status} ${all.calls} ${all.stderr}`,
-  );
+  // `write` has the Passages selected first (kogaki#2140), and where that is refused, here for a MoveSource with no
+  // INDEX.md, it writes no Leg.
+  for (const args of [["write", "--leg", "delta"], ["write"]]) {
+    const refused = run(r3, args);
+    ok(
+      refused.status === 1 &&
+        refusedIn(refused).length === 1 &&
+        refused.stderr.includes("INDEX.md") &&
+        refused.calls.length === 0 &&
+        !existsSync(join(f3, "draft")),
+      `${args.join(" ")} over a Leg naming no Passage did not exit 1 with the refusal of the selection and no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
+    );
+  }
   ok(
     statusOf(run(r3, ["status"])).delta === "to be written (no Passage is chosen)",
     "status does not say of the Leg naming no Passage that no Passage is chosen",
@@ -686,7 +716,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   const lacks = [
     "the plan names no MoveSource; name one under `move_source`",
     "Leg 1 leg_1: no Statement is written; write one under `statement`",
-    "Leg 1 leg_1: no Passage is chosen; name one under `passage`",
+    "Leg 1 leg_1: no Passage is chosen; `write` has one selected",
   ];
   const checked = run(r9, ["check"]);
   ok(
@@ -701,10 +731,10 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     const refused = run(r9, args);
     ok(
       refused.status === 1 &&
-        same(refusedIn(refused), lacks) &&
+        same(refusedIn(refused), lacks.slice(0, 2)) &&
         refused.calls.length === 0 &&
         !existsSync(join(f9, "draft")),
-      `${args.join(" ")} over the plan create made does not print three refused: lines with no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
+      `${args.join(" ")} over the plan create made does not print two refused: lines with no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
     );
   }
   ok(
@@ -716,6 +746,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     .replace("move_source:", `move_source: ${SOURCE}`)
     .replace("statement:", "statement: A walker skips a file.\n        passage: geography_first");
   writeFileSync(file, filled);
+  recordSelection(f9, parseYaml(filled, file));
   const whole = run(r9, ["check"]);
   const wrote = run(r9, ["write"], { STANDIN_PLAIN: "1" });
   ok(
@@ -739,9 +770,9 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   );
   // `write --leg` ASKS FOR THAT LEG ALONE, and a fixed Leg for a Statement and no Passage.
   const two = readerPath();
-  delete two.stretches[0].holds[0].passage;
   two.stretches[1].holds[1] = { id: "echo", statement: null, fixed: true };
   writeFileSync(file, stringifyYaml(two));
+  recordSelection(f9, two);
   const other = run(r9, ["write", "--leg", "delta"]);
   const all = run(r9, ["write"]);
   ok(
@@ -751,11 +782,8 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   ok(
     all.status === 1 &&
       all.calls.length === 0 &&
-      same(refusedIn(all), [
-        "Leg 1 alpha: no Passage is chosen; name one under `passage`",
-        "Leg 5 echo: no Statement is written; write one under `statement`",
-      ]),
-    `write does not name each Leg that lacks something: ${all.status} ${all.stderr}`,
+      same(refusedIn(all), ["Leg 5 echo: no Statement is written; write one under `statement`"]),
+    `write does not name the Leg that lacks something: ${all.status} ${all.stderr}`,
   );
 }
 

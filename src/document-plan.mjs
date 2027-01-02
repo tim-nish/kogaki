@@ -2,7 +2,8 @@
 // kogaki#2134): `create` makes the plan's folder (kogaki#2069) and writes the file with nothing filled in; `share` adds
 // the shared Roles of its RS part (kogaki#1981) and `tree` the Role tree; `edit` applies lines of the Dossier's editor
 // to both (kogaki#2114). Each act given a plan that is not refused ends by drawing the plan's page again
-// (src/document-plan/page.mjs). It calls no model. The file's reader is src/document-plan/file.mjs.
+// (src/document-plan/page.mjs). `select-passages` selects the plan's Passages (kogaki#2140) and is the one act that calls
+// a model. The file's reader is src/document-plan/file.mjs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,10 +19,12 @@ import {
   plansDir,
   seriesRefusal,
 } from "./document-plan/place.mjs";
+import { selectPassages, setPassage } from "./document-plan/select-passages.mjs";
 import { applyRoleLine, planWithRoleState, roleDataOf, roleStateOf } from "./document-plan/role-lines.mjs";
 import { treeAttachments } from "./document-plan/role-tree-file.mjs";
 import { treeAdd, treeDetach, treeHeldRefusal, treeAttach, treeRemove } from "./document-plan/role-tree.mjs";
 import { membersRefusal, roles, rsRecord, share, unshare, writePlan } from "./document-plan/shared-roles.mjs";
+import { readReaderPath } from "./reader-path/file.mjs";
 import { SNAKE_WORD } from "./rs/file.mjs";
 import { relFromRepo } from "./workflow/run-record.mjs";
 
@@ -35,6 +38,7 @@ const USAGE =
   "       node src/document-plan.mjs tree attach --plan <number | series/number | file> --child <node> --parent <node>\n" +
   "       node src/document-plan.mjs tree detach --plan <number | series/number | file> --child <node>\n" +
   "       node src/document-plan.mjs edit --plan <number | series/number | file> --file <path>\n" +
+  "       node src/document-plan.mjs select-passages --plan <number | series/number | file> [--leg <id> --passage <slug>]\n" +
   "       node src/document-plan.mjs check [<file> ...]";
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
@@ -217,6 +221,28 @@ function editVerb(rest) {
   return over(path, edit({ path, at, file }));
 }
 
+// SELECT-PASSAGES (kogaki#2140): the step over the whole plan, or with --leg and --passage one Leg's Passage set.
+async function selectVerb(rest) {
+  const given = {};
+  let stray = null;
+  for (let i = 0; i < rest.length; i++) {
+    if (["--plan", "--leg", "--passage"].includes(rest[i])) given[rest[i]] = rest[++i] ?? "";
+    else stray ??= rest[i];
+  }
+  if (stray !== null) return refused(`the argument ${JSON.stringify(stray)} is not declared`);
+  if (!given["--plan"]) return refused("no --plan is given");
+  const [leg, passage] = [given["--leg"], given["--passage"]];
+  if ((leg === undefined) !== (passage === undefined)) return refused("--leg and --passage are given together");
+  const named = planPathOf(given["--plan"]);
+  if (named.error) return refused(named.error);
+  const { path } = named;
+  const folder = dirname(path);
+  const rp = readReaderPath(folder);
+  if (rp.absent) return refused(`${relFromRepo(path)} does not exist`);
+  if (rp.refusals) return refused(`${DOCUMENT_PLAN_FILE}: ${rp.refusals.join("; ")}`);
+  return over(path, leg === undefined ? await selectPassages(folder, rp) : setPassage(folder, rp, leg, passage));
+}
+
 function usage() {
   process.stderr.write(`${USAGE}\n`);
   process.exit(2);
@@ -233,13 +259,14 @@ function createVerb(rest) {
   return create({ label, series });
 }
 
-function main(argv) {
+async function main(argv) {
   const [verb, ...rest] = argv;
   let r;
   if (verb === "create") r = createVerb(rest);
   else if (verb === "share" || verb === "unshare" || verb === "roles") r = sharedVerb(verb, rest);
   else if (verb === "tree") r = treeVerb(rest[0], rest.slice(1));
   else if (verb === "edit") r = editVerb(rest);
+  else if (verb === "select-passages") r = await selectVerb(rest);
   else if (verb === "check") r = check(rest);
   else usage();
   // EVERY ACT GIVEN A PLAN, refused by none, draws the plan's page again (kogaki#2069).
@@ -248,4 +275,4 @@ function main(argv) {
   process.exit(r.status);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

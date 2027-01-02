@@ -4,6 +4,7 @@
 // written twice by a stand-in program in the Writer's place; then (8) a second plan built one command at a time, whose
 // page is refused until its initial state is whole. Run from the repository root; no model is called.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -96,16 +97,20 @@ const folder = join(r, "plans", "001_fixture");
 mkdirSync(join(folder, "rs"), { recursive: true });
 // Two MoveSources hold a Passage of one slug, each with its own text; the plan names the first (kogaki#2126).
 const SOURCE = "fixture_source";
+// Each Leg names a slug of its own holding the one text, as a plan uses a Passage once (kogaki#2140).
+const SLUG_OF = { alpha: "geography_first", bravo: "geography_second", charlie: "geography_third" };
+const inRecordedSlugs = (page) => page.replace(/geography_(second|third)/g, "geography_first");
 const PASSAGE_IN = {
   [SOURCE]: "Mountains decide more than kings do.",
   other_source: "A text of the other MoveSource.",
 };
 for (const [source, text] of Object.entries(PASSAGE_IN)) {
   mkdirSync(join(r, "move-sources", source), { recursive: true });
-  writeFileSync(
-    join(r, "move-sources", source, "geography_first.md"),
-    `slug: geography_first\nsection: a header\nsource: not given\n\n${text}\n`,
-  );
+  for (const slug of Object.values(SLUG_OF))
+    writeFileSync(
+      join(r, "move-sources", source, `${slug}.md`),
+      `slug: ${slug}\nsection: a header\nsource: not given\n\n${text}\n`,
+    );
 }
 for (const [id, record] of Object.entries(RS)) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(record));
 writeFileSync(
@@ -118,7 +123,7 @@ writeFileSync(
     ].map((s) => ({
       id: s.id,
       title: s.title,
-      holds: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: "geography_first" })),
+      holds: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: SLUG_OF[id] })),
     })),
     order: ["alpha", "bravo", "charlie"],
     connections: [
@@ -134,6 +139,18 @@ writeFileSync(
         ],
       },
     ],
+  }),
+);
+// The Passages recorded as the plan's selection (kogaki#2140), so that `write` has none selected.
+writeFileSync(
+  join(folder, "passage-selection.yaml"),
+  stringifyYaml({
+    legs: Object.entries(SLUG_OF).map(([id, passage]) => ({
+      id,
+      statement: createHash("sha256").update(STATEMENTS[id]).digest("hex"),
+      passage,
+      chosen_by: "selector",
+    })),
   }),
 );
 const env = {
@@ -187,7 +204,7 @@ try {
   // 0. THE PAGE IS THE PAGE KEPT BESIDE THE CASES: checks/fixtures/dossier/page.html is the page `show --plan 1` wrote
   // for this scratch plan once its plan held a shared Role (kogaki#2103).
   ok(
-    page === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
+    inRecordedSlugs(page) === readFileSync("checks/fixtures/dossier/page.html", "utf8"),
     "the page show --plan 1 writes is not, byte for byte, checks/fixtures/dossier/page.html",
   );
   // The Passage drawn is the one of the plan's MoveSource (kogaki#2126).

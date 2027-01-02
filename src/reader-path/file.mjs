@@ -4,8 +4,8 @@
 // MoveSource, the folder `move_source` names under `move-sources/` (kogaki#2103, kogaki#2126), or `fixed: true` in a
 // Passage's place (kogaki#2128). A Leg's number is its place in reading order through the whole file. The file may hold
 // `closing_note`, one line the Draft ends with (kogaki#2119), and `character_limit`, the characters the whole Draft may
-// hold (kogaki#2135). The MoveSource and a Statement may have no value yet
-// (kogaki#2134). The keys of the RS part are read by src/document-plan/file.mjs.
+// hold (kogaki#2135), and `passage_uses`, how many Legs may use one Passage (kogaki#2140). The MoveSource and a Statement
+// may have no value yet (kogaki#2134). The keys of the RS part are read by src/document-plan/file.mjs.
 // No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { parseYaml } from "../yaml.mjs";
 
 // The keys of a plan's RS part, in the order a command that adds one writes them.
 export const RS_KEYS = Object.freeze(["order", "connections", "shared_roles", "role_tree"]);
-const TOP_KEYS = ["move_source", "stretches", "closing_note", "character_limit", ...RS_KEYS];
+const TOP_KEYS = ["move_source", "stretches", "closing_note", "character_limit", "passage_uses", ...RS_KEYS];
 const MOVE_SOURCES = "move-sources";
 const STRETCH_KEYS = ["id", "title", "holds"];
 const LEG_KEYS = ["id", "statement", "passage", "fixed"];
@@ -38,6 +38,17 @@ export function rootOf(folder) {
 }
 // Where the Passage named by `slug` stands in the MoveSource named by `source`.
 export const passagePath = (root, source, slug) => join(root, MOVE_SOURCES, source, `${slug}.md`);
+// Where the table listing the Passages of the MoveSource named by `source` stands.
+export const indexPath = (root, source) => join(root, MOVE_SOURCES, source, "INDEX.md");
+// The rows of that table, `| <number> | <slug> | ... |`, in the order of their numbers.
+export function indexRows(text) {
+  const rows = [];
+  for (const line of text.split("\n")) {
+    const m = /^\|\s*(\d+)\s*\|\s*([^|\s]+)\s*\|/.exec(line);
+    if (m) rows.push({ number: Number(m[1]), slug: m[2] });
+  }
+  return rows.sort((a, b) => a.number - b.number);
+}
 // The names standing directly in a folder, none where it does not stand; a name with a path in it is never one.
 const namesIn = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 // The MoveSource `name` with the names of its files, or null where no folder directly under `move-sources/` has it.
@@ -132,6 +143,8 @@ function refusals(doc, root) {
     out.push("its `closing_note` is not one non-empty line of text");
   if (Object.hasOwn(doc, "character_limit") && !isCount(doc.character_limit))
     out.push("its `character_limit` is not a whole number above zero");
+  if (Object.hasOwn(doc, "passage_uses") && ![1, 2].includes(doc.passage_uses))
+    out.push("its `passage_uses` is not 1 or 2");
   const unnamed = moveSourceRefusal(doc, root);
   if (unnamed) out.push(unnamed);
   // With no MoveSource there is no folder to look a Passage up in.
@@ -180,12 +193,12 @@ export const allStretches = (stretches) =>
 export const legsUnder = (s) => s.members.flatMap((m) => (m.kind === "leg" ? [m] : legsUnder(m)));
 
 // THE READERPATH A PARSED PLAN FILE `doc` HOLDS, the plan's folder `folder`: `{ stretches, legs, tops, move_source,
-// closing_note, character_limit }`, where
+// closing_note, character_limit, passage_uses }`, where
 // `stretches` is the tree of Stretches and Legs, each Leg carrying its `number`, the `stretch` label it stands in directly, the index `top` of
 // its top-level Stretch, its Statement, "" where none is written, its Passage slug, null where none is chosen, and
 // whether it is `fixed`, and `tops` lists each top-level Stretch's id, its title and every Leg under it, `move_source`
 // is the MoveSource's name, null where none is given, and `closing_note` is that line and `character_limit` that number,
-// each null where the file holds none; or `{ refusals }`.
+// each null where the file holds none, and `passage_uses` is 1 where the file holds none; or `{ refusals }`.
 export function readerPathFrom(doc, folder) {
   const bad = refusals(doc, rootOf(folder));
   if (bad.length) return { refusals: bad };
@@ -195,7 +208,8 @@ export function readerPathFrom(doc, folder) {
   const closing_note = Object.hasOwn(doc, "closing_note") ? doc.closing_note.trim() : null;
   const move_source = isEmpty(doc.move_source) ? null : doc.move_source.trim();
   const character_limit = doc.character_limit ?? null;
-  return { stretches, legs, tops, move_source, closing_note, character_limit };
+  const passage_uses = doc.passage_uses ?? 1;
+  return { stretches, legs, tops, move_source, closing_note, character_limit, passage_uses };
 }
 
 // READ THE READERPATH of the plan whose folder is `folder`, as `readerPathFrom` answers; `{ absent: true }` where the
