@@ -3,10 +3,15 @@
   "note": [
     "THE WRITER OF A READERPATH (kogaki#2064): `node src/reader-path.mjs write` hands each Leg's Packet, as the whole",
     "stdin and with no tool, to the model named here, one call for each writing. `call_limit_s` bounds one call.",
+    "THE SELECTOR OF ITS PASSAGES (kogaki#2140): `select-passages` hands its one Prompt to the model in the same way.",
     "`KOGAKI_JUDGE_CLI` replaces the resolved binary FOR FIXTURES ONLY."
   ],
   "writer": {
     "model": "claude-fable-5-2",
+    "call_limit_s": 900
+  },
+  "selector": {
+    "model": "claude-opus-5-6",
     "call_limit_s": 900
   }
 }
