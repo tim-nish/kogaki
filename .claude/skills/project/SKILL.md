@@ -105,7 +105,7 @@ and `_`), each written as `key: <value as JSON>`. Its Article is
 `run` refuses a Japanese Draft whose headings, paragraphs under each heading
 or code blocks differ from the English Draft's. The Article is the front
 matter and the Japanese Draft byte for byte, and `verify` checks that.
-`propose` and `upload` are for `dev.to` only.
+`propose` and `upload` do not take this profile.
 
 The maintainer types the line that puts the article on Zenn:
 
@@ -115,3 +115,13 @@ It needs `articles_checkout` and `zenn_user` in the settings file. It commits
 `articles/<slug>.md` and the plan's files under `kogaki/<the plan's folder
 name>/` to the `articles` repository, pushes, and waits until the Zenn page
 answers.
+
+## The profile substack
+
+    [<reply JSON>]   | node src/project.mjs propose --plan <number | series/number> --profile substack
+                       node src/project.mjs cover   --plan <number | series/number> --profile substack
+                       node src/project.mjs run     --plan <number | series/number> --profile substack
+                       node src/project.mjs verify  --plan <number | series/number> --profile substack
+
+A Session shows what `run` prints, whole, in its message. The maintainer
+publishes on Substack by hand.
