@@ -308,7 +308,7 @@ const OF_THE_REPLY = {
   "a reply with words before the object": { reply: `Here it is: ${replyOf(CHOICE)}`, says: "not one JSON object" },
   "a reply with no list": { reply: "{}", says: "holds no list `passages`" },
   "a row with no reason": {
-    reply: JSON.stringify({ passages: rowsOf(CHOICE).map(({ why: _why, ...r }) => r) }),
+    reply: JSON.stringify({ passages: rowsOf(CHOICE).map((r) => ({ ...r, why: " " })) }),
     says: "row 1 of the reply has no text under `why`",
   },
   "a Leg left out": { reply: withoutLeg("charlie"), says: "leaves out the Leg charlie" },
