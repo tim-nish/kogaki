@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const OPENING = "A woman of 1917 answers a comment posted today.";
-const COMMENT = "I still get a smug glow.\n\nHe wheezed & I rode on.";
+const COMMENT = "I still get a <smug> glow.\n\nHe wheezed & I rode on.";
 const WRITTEN = ["The first written paragraph, with *tides*.", "The second written paragraph."];
 const CLOSING = "The speaker is rebuilt. Her Woman as Decoration (1917) treats dress as line.";
 const NOTE = "The prose was written by a program.";
@@ -24,11 +24,12 @@ const fieldText = (fields) => {
   const lines = Object.entries(fields).map(([k, v]) => `${k}: ${JSON.stringify(v)}\n`);
   return `---\n${lines.join("")}---\n`;
 };
-const WORDED = { title: "The Smug Glow", subtitle: "A subtitle" };
+const WORDED = { title: "The Smug Glow" };
 
 function substackCases({ ok, project, plans }) {
   const fieldsAt = (dir) => join(dir, "projection.substack.md");
   const articleAt = (dir) => join(dir, "article.substack.md");
+  const pageAt = (dir) => join(dir, "article.substack.html");
   const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const act = (name, n, input) => project([name, "--plan", String(n), "--profile", "substack"], input);
   const column = (n, { legs = LEGS, closing = true, fields = WORDED } = {}) => {
@@ -46,7 +47,7 @@ function substackCases({ ok, project, plans }) {
   const run = act("run", 900);
   const article = read(articleAt(dir));
   const record = read(fieldsAt(dir)).split("## Record")[1] ?? "";
-  const quoted = "> I still get a smug glow.\n> \n> He wheezed & I rode on.";
+  const quoted = "> I still get a <smug> glow.\n> \n> He wheezed & I rode on.";
   ok(
     article === `${quoted}\n\n${WRITTEN.join("\n\n")}\n\n---\n\n*${CLOSING}*\n`,
     `run with substack writes the quotation, the written paragraphs, the rule and the italics (got ${run.status}: ${run.stderr.trim()})`,
@@ -56,9 +57,10 @@ function substackCases({ ok, project, plans }) {
     "the opening line and the closing note stand under ## Record and nowhere in the Article",
   );
   ok(
-    run.stdout === `title: The Smug Glow\nsubtitle: A subtitle\ncover: not made\narticle:\n${article}`,
-    "run with substack prints its four labels in order, `cover: not made`, and the Article's whole text",
+    run.stdout === `title: The Smug Glow\nsubtitle: ${OPENING}\ncover: not made\npage: ${pageAt(dir)}\n`,
+    "run with substack prints its four labels in order, the opening line, `cover: not made` and the page's path",
   );
+  pageCases({ ok, page: read(pageAt(dir)) });
   ok(act("verify", 900).status === 0, "verify with substack passes over the Article run wrote");
   writeFileSync(articleAt(dir), article.replace("smug", "smog"));
   ok(isRefused(act("verify", 900)), "verify with substack refuses after one character of the Article is changed");
@@ -74,6 +76,11 @@ function substackCases({ ok, project, plans }) {
       read(articleAt(d)).endsWith(`\n\n---\n\n${want}\n`) && act("verify", n).status === 0,
       `with work_title ${JSON.stringify(work_title)} the closing paragraph is ${want} and verify passes`,
     );
+    const html = want.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    ok(
+      read(pageAt(d)).includes(`<hr>\n<p>${html}</p>\n</div>`),
+      `with work_title ${JSON.stringify(work_title)} the page's last paragraph is ${html}`,
+    );
   }
 
   const unfixed = (i) => LEGS.map((l, j) => (i === j ? { ...l, fixed: false } : l));
@@ -82,12 +89,13 @@ function substackCases({ ok, project, plans }) {
     [905, { legs: unfixed(1) }, "second Leg"],
     [906, { legs: unfixed(4) }, "last Leg"],
     [907, { closing: false }, "closing_note"],
-    [908, { fields: { title: "T" } }, "subtitle"],
+    [908, { fields: {} }, "title"],
+    [912, { fields: { ...WORDED, subtitle: "S" } }, "subtitle"],
   ]) {
     const d = column(n, opts);
     ok(
-      isRefused(act("run", n), word) && !existsSync(articleAt(d)),
-      `run with substack refuses in one line naming ${word}, with no Article written`,
+      isRefused(act("run", n), word) && !existsSync(articleAt(d)) && !existsSync(pageAt(d)),
+      `run with substack refuses in one line naming ${word}, with no Article and no page written`,
     );
   }
 
@@ -100,17 +108,21 @@ function substackCases({ ok, project, plans }) {
 
   const made = column(909, { fields: { cover_top: 7 } });
   ok(
-    act("propose", 909).stdout === `{"title": "...", "subtitle": "..."}\n\n${DRAFT}`,
+    act("propose", 909).stdout === `{"title": "..."}\n\n${DRAFT}`,
     "propose with substack and nothing piped in prints the schema and the Draft's body",
   );
   const reply = (r) => act("propose", 909, JSON.stringify(r));
-  const long = reply({ title: "t".repeat(81), subtitle: "S" });
+  const long = reply({ title: "t".repeat(81) });
   ok(isRefused(long, "title", "81"), "propose with substack refuses a title of 81 characters");
-  ok(isRefused(reply({ title: "T" }), "subtitle"), "propose with substack refuses a reply with no subtitle");
+  ok(isRefused(reply({}), "title"), "propose with substack refuses a reply with no title");
   ok(
-    reply({ title: "t".repeat(80), subtitle: "S" }).status === 0 &&
-      read(fieldsAt(made)) === fieldText({ title: "t".repeat(80), subtitle: "S", cover_top: 7 }),
-    "an accepted reply puts both fields in the field file and keeps the field it held",
+    isRefused(reply({ title: "T", subtitle: "S" }), "subtitle"),
+    "propose with substack refuses a reply holding subtitle, naming it",
+  );
+  ok(
+    reply({ title: "t".repeat(80) }).status === 0 &&
+      read(fieldsAt(made)) === fieldText({ title: "t".repeat(80), cover_top: 7 }),
+    "an accepted reply puts the title in the field file and keeps the field it held",
   );
 
   for (const name of ["upload", "publish"]) {
@@ -121,6 +133,31 @@ function substackCases({ ok, project, plans }) {
     "run --draft with the profile substack is refused, naming it",
   );
   coverCases({ ok, act, column, isRefused, fieldsAt, scratch: mkdtempSync(join(plans, "..", "cover-")) });
+}
+
+// The page `run` writes (kogaki#2143), over the plan whose comment holds `<` and `&` and whose prose holds `*tides*`.
+function pageCases({ ok, page }) {
+  const body = [
+    "<blockquote><p>I still get a &lt;smug&gt; glow.</p>\n<p>He wheezed &amp; I rode on.</p></blockquote>",
+    "<p>The first written paragraph, with <em>tides</em>.</p>",
+    "<p>The second written paragraph.</p>",
+    "<hr>",
+    `<p><em>${CLOSING}</em></p>`,
+  ].join("\n");
+  const boxes = [...page.matchAll(/<div class="label">(.*?)<\/div>\n<div class="box">\n(.*?)\n<\/div>/gs)];
+  ok(
+    JSON.stringify(boxes.map(([, label, html]) => [label, html])) ===
+      JSON.stringify([
+        ["Title", "<p>The Smug Glow</p>"],
+        ["Subtitle", `<p>${OPENING}</p>`],
+        ["Body", body],
+      ]),
+    "the page holds the title, the opening line and the formatted body in three labelled boxes, in order",
+  );
+  ok(
+    page !== "" && !/<(script|link|img)\b/i.test(page) && !page.includes(NOTE),
+    "the page holds no script, link or img element, and no closing note",
+  );
 }
 
 function coverCases({ ok, act, column, isRefused, fieldsAt, scratch }) {

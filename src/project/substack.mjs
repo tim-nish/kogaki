@@ -1,15 +1,16 @@
 // substack — the profile `substack` of Projection (kogaki#2142): a column's Draft in the form it is pasted into
-// Substack in, its fields in `projection.substack.md`, its Article `article.substack.md`, and its thumbnail
-// `images/cover.jpg`. Nothing here posts.
+// Substack in, its fields in `projection.substack.md`, its Article `article.substack.md`, the page it is copied from,
+// `article.substack.html` (kogaki#2143), and its thumbnail `images/cover.jpg`. Nothing here posts.
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 export const SUBSTACK_FIELD_FILE = "projection.substack.md";
 export const SUBSTACK_ARTICLE = "article.substack.md";
+export const SUBSTACK_PAGE = "article.substack.html";
 export const SUBSTACK_COVER = "images/cover.jpg";
-// The caps of the two fields a model words; they are not limits read from Substack.
-export const SUBSTACK_CAPS = { title: 80, subtitle: 160 };
+// The cap of the field a model words; it is not a limit read from Substack.
+const TITLE_CAP = 80;
 const COVER = { width: 1456, height: 1048 };
 const RULE = "\n\n---\n\n";
 
@@ -19,17 +20,28 @@ const refuse = (msg) => {
 };
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 
-// The title and the subtitle held by `given`, which `what` names in a refusal.
-export function wordedFields(given, what) {
-  const out = {};
-  for (const [key, cap] of Object.entries(SUBSTACK_CAPS)) {
-    const value = given[key];
-    if (!isText(value)) refuse(`${what} holds no \`${key}\``);
-    const length = [...value].length;
-    if (length > cap) refuse(`${what}'s \`${key}\` is ${length} characters long, over the cap of ${cap}`);
-    out[key] = value;
+// The title held by `given`, which `what` names in a refusal.
+function titleOf(given, what) {
+  const { title } = given;
+  if (!isText(title)) refuse(`${what} holds no \`title\``);
+  const length = [...title].length;
+  if (length > TITLE_CAP) refuse(`${what}'s \`title\` is ${length} characters long, over the cap of ${TITLE_CAP}`);
+  return title;
+}
+
+// The title a field file holds. The subtitle is the Draft's opening line, so a file that words one is refused.
+export function fieldTitle(fields, path) {
+  if (Object.hasOwn(fields, "subtitle")) {
+    refuse(`${path} holds \`subtitle\`; the subtitle is the Draft's opening line, so remove the key`);
   }
-  return out;
+  return titleOf(fields, path);
+}
+
+// The title a reply holds, and no other key.
+export function repliedTitle(reply) {
+  const other = Object.keys(reply).find((key) => key !== "title");
+  if (other !== undefined) refuse(`the reply holds \`${other}\`; it holds \`title\` and nothing else`);
+  return titleOf(reply, "the reply");
 }
 
 // The book's title the field file names, or null where it names none.
@@ -58,15 +70,16 @@ export function columnParts(rp, draft, planPath, draftPath) {
   return { opening, comment, written: draft.slice(head.length, -tail.length), closing, note };
 }
 
-// The closing paragraph in italics, the book's title outside them. Spaces and marks beside the title stay outside too:
-// an asterisk beside a space, or between a letter and a mark, opens and closes no italics in Markdown.
-function inItalics(text, title) {
+// The closing paragraph with `italic` applied around the book's title and `roman` to the title. Spaces and marks beside
+// the title stay outside the italics too: an asterisk beside a space, or between a letter and a mark, opens and closes
+// no italics in Markdown.
+function inItalics(text, title, italic = (s) => `*${s}*`, roman = (s) => s) {
   const at = title === null ? -1 : text.indexOf(title);
-  if (at === -1) return `*${text}*`;
-  const wrap = (s) => (s === "" ? "" : `*${s}*`);
+  if (at === -1) return italic(text);
+  const wrap = (s) => (s === "" ? "" : italic(s));
   const [, before, left] = text.slice(0, at).match(/^(.*?)(\s*[^\s\p{L}\p{N}*]*)$/su);
   const [, right, after] = text.slice(at + title.length).match(/^([^\s\p{L}\p{N}*]*\s*)(.*)$/su);
-  return wrap(before) + left + title + right + wrap(after);
+  return wrap(before) + roman(left + title + right) + wrap(after);
 }
 
 function outOfItalics(text, title) {
@@ -80,6 +93,37 @@ function outOfItalics(text, title) {
 export function substackArticle(parts, title) {
   const quoted = parts.comment.replace(/^/gm, "> ");
   return `${quoted}\n\n${parts.written}${RULE}${inItalics(parts.closing, title)}\n`;
+}
+
+const PAGE_STYLE = `
+  body { max-width: 680px; margin: 2rem auto; padding: 0 1rem; font: 18px/1.6 Georgia, serif; color: #222; }
+  .label { margin: 1.5rem 0 0.25rem; font: 14px system-ui, sans-serif; color: #666; }
+  .box { border: 1px solid #ccc; border-radius: 6px; padding: 0.5rem 1rem; }
+  blockquote { border-left: 3px solid #999; margin: 1rem 0; padding-left: 1rem; }
+`;
+const escaped = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const paragraphs = (text) => text.split(/\n{2,}/);
+const box = (label, html) => `<div class="label">${label}</div>\n<div class="box">\n${html}\n</div>\n`;
+const p = (html) => `<p>${html}</p>`;
+const em = (s) => `<em>${escaped(s)}</em>`;
+
+// THE PAGE the maintainer copies into Substack from: a box for each of its three fields. A browser copies a box with its
+// formatting, which Substack's editor keeps.
+export function substackPage(parts, title, work) {
+  const comment = paragraphs(parts.comment).map((t) => p(escaped(t)));
+  const written = paragraphs(parts.written).map((t) =>
+    p(escaped(t).replace(/(?<!\*)\*([^*\s]|[^*\s][^*]*[^*\s])\*(?!\*)/g, "<em>$1</em>")),
+  );
+  const closing = p(inItalics(parts.closing, work, em, escaped));
+  const body = [`<blockquote>${comment.join("\n")}</blockquote>`, ...written, "<hr>", closing].join("\n");
+  return (
+    `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${escaped(title)}</title>\n` +
+    `<style>${PAGE_STYLE}</style>\n</head>\n<body>\n` +
+    box("Title", p(escaped(title))) +
+    box("Subtitle", p(escaped(parts.opening))) +
+    box("Body", body) +
+    "</body>\n</html>\n"
+  );
 }
 
 // THE DRAFT AN ARTICLE CAME FROM: the quotation, the rule and the italics taken off, and the two recorded parts put

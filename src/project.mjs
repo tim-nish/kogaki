@@ -32,14 +32,17 @@ import {
   SUBSTACK_ARTICLE,
   SUBSTACK_COVER,
   SUBSTACK_FIELD_FILE,
+  SUBSTACK_PAGE,
   SubstackRefusal,
   columnParts,
   cutCover,
   draftFrom,
+  fieldTitle,
   recordedParts,
+  repliedTitle,
   substackArticle,
+  substackPage,
   substackRecord,
-  wordedFields,
   workTitle,
 } from "./project/substack.mjs";
 import {
@@ -929,8 +932,8 @@ async function zennPublishAct(args) {
 }
 
 // ---------------------------------------------------------------------------
-// THE PROFILE `substack` (kogaki#2142). Its source is a column's Draft; it posts nothing, and what `run` prints is what
-// the maintainer publishes by hand.
+// THE PROFILE `substack` (kogaki#2142). Its source is a column's Draft; it posts nothing, and the maintainer copies the
+// page `run` writes into Substack by hand (kogaki#2143).
 function refused(msg) {
   process.stderr.write(`refused: ${msg}\n`);
   process.exit(1);
@@ -961,17 +964,19 @@ function substackRun(plan) {
   if (rp.absent) refused(`${draft.plan} does not exist; nothing was written`);
   if (rp.refusals) refused(`${draft.plan}: ${rp.refusals.join("; ")}`);
   const parts = columnParts(rp, draft.body, draft.plan, draft.path);
-  const { title, subtitle } = wordedFields(prior.fields, fieldPath);
+  const title = fieldTitle(prior.fields, fieldPath);
   const work = workTitle(prior.fields, fieldPath);
   const text = substackArticle(parts, work);
   if (draftFrom(text, parts, work) !== draft.body) {
     refused(`the Draft ${draft.path} cannot be recovered from its Substack form; nothing was written`);
   }
   writeFileSync(outPath, text);
+  const page = join(draft.dir, SUBSTACK_PAGE);
+  writeFileSync(page, substackPage(parts, title, work));
   writeFieldFile(fieldPath, prior.fields, Object.keys(prior.fields), substackRecord(parts, draft.body_sha));
   const cover = join(draft.dir, SUBSTACK_COVER);
   process.stdout.write(
-    `title: ${title}\nsubtitle: ${subtitle}\ncover: ${existsSync(cover) ? cover : "not made"}\narticle:\n${text}`,
+    `title: ${title}\nsubtitle: ${parts.opening}\ncover: ${existsSync(cover) ? cover : "not made"}\npage: ${page}\n`,
   );
 }
 
@@ -989,7 +994,7 @@ function substackPropose(plan) {
   const { draft, fieldPath, prior } = substackSource(plan);
   const reply = readReply();
   if (reply.trim() === "") {
-    process.stdout.write(`{"title": "...", "subtitle": "..."}\n\n${draft.body}`);
+    process.stdout.write(`{"title": "..."}\n\n${draft.body}`);
     return;
   }
   let parsed;
@@ -999,10 +1004,11 @@ function substackPropose(plan) {
     refused(`the reply is not readable JSON (${e.message.split("\n")[0]})`);
   }
   if (parsed === null || typeof parsed !== "object") refused("the reply is not a JSON object");
-  const worded = wordedFields(parsed, "the reply");
-  const fields = { ...worded, ...prior.fields, ...worded };
+  const title = repliedTitle(parsed);
+  const fields = { title: "", ...prior.fields };
+  fields.title = title;
   writeFieldFile(fieldPath, fields, Object.keys(fields), prior.recordBody);
-  process.stdout.write(`${SUBSTACK_FIELD_FILE}: wrote title and subtitle to ${fieldPath}\n`);
+  process.stdout.write(`${SUBSTACK_FIELD_FILE}: wrote title to ${fieldPath}\n`);
 }
 
 function substackCover(plan) {

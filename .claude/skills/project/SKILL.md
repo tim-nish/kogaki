@@ -123,5 +123,5 @@ answers.
                        node src/project.mjs run     --plan <number | series/number> --profile substack
                        node src/project.mjs verify  --plan <number | series/number> --profile substack
 
-A Session shows what `run` prints, whole, in its message. The maintainer
-publishes on Substack by hand.
+A Session gives the maintainer the path `run` prints after `page:`. The
+maintainer opens the page in a browser and copies each box into Substack.
