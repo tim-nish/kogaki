@@ -31,6 +31,13 @@ makes it. Every command finds it by the plan's number and reads no label
 number two folders here carry is refused naming both. A Brief's runs stay in
 the lanes above.
 
+**A column's runs stand apart from the lanes too**, in one numbered folder for
+each run of `node src/column.mjs`, under the Package it reads:
+
+    runs/columns/<package>/<n>/                      one run: its replies, and `comment.md` where it plans an answer
+
+Nothing prunes them (kogaki#2141).
+
 `runs/project/<slug>/run.json` is Projection's own run record (`src/project.mjs`,
 kogaki#1149): the reviewed Draft's path, the profile, the Article it wrote,
 the source body sha, every converter that fired and its count, and whether
