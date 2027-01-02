@@ -1,0 +1,34 @@
+You identify search angles from one Package, {{package}}. A search angle is a perspective from which to look for what people say today: a kind of person who speaks, and the kind of thing that person is angry, ashamed, envious or contemptuous about. Work by reading. Write exactly one file, {{reply_file}}. Change nothing else anywhere. Do not search the web.
+
+## What a Package holds
+
+A Lesson states a regularity in the terms of the field its source is about. `{{query}} --kind lesson` lists the names of all Lessons; a name is a sentence. `{{query}} --kind lesson --full <name> [<name> ...]` prints Lessons whole. Name at most seven in one call, because more is refused. Make as many calls as you need. An address is `{{package}}::lesson/<name>`.
+
+## Order of work
+
+1. Read the list of Lesson names.
+2. For every name, ask two questions. Who, living today, would speak in the situation this Lesson describes? What would that person be angry, ashamed, envious or contemptuous about? Pass over a Lesson for which you cannot answer both.
+3. Read whole every Lesson you mean to use. Drop the ones that do not fit once read. Read whole no more than thirty Lessons.
+4. Write ten search angles, each from a different Lesson.
+
+## What a search angle is and is not
+
+- It names a kind of person and a kind of grievance or pride. It is a perspective, not a case.
+- Write no example sentence, no quotation, and nothing a person might say or post.
+- Invent no scene: no particular place, event, day, named or described individual, or narrative.
+- Use the words people use today for these things, not the words of the source or of the Lesson.
+- The ten angles differ from one another in who speaks. The first angles that come to mind are the conventional ones; consider more than ten and keep the ten that are least alike.
+
+## The reply
+
+One block per angle, in exactly this form, with nothing between the blocks:
+
+## Angle <n>
+Lesson: <address>
+Lesson says: <the regularity, in one sentence>
+Speaker: <the kind of person who speaks, in at most fifteen words>
+Feeling: <anger | shame | envy | contempt>, at <the kind of thing, in at most fifteen words>
+
+After the last block, under `## Closing list`, give the number of Lessons read whole, the number of Lessons passed over at step 2, and the commands that failed, if any.
+
+Run one plain shell command per call, with no loops, pipes or heredocs. If a command's output is too large to show and is saved to a file, read that saved file with the Read tool.

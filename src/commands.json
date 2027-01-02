@@ -5,7 +5,8 @@
     "src/reader-path.mjs",
     "src/dossier.mjs",
     "src/project.mjs",
-    "src/passage-source-text.mjs"
+    "src/passage-source-text.mjs",
+    "src/column.mjs"
   ],
   "started": ["src/rs/model-call.mjs"]
 }

@@ -1,0 +1,31 @@
+You plan a short column from one Package, {{package}}. The Package was built from one book. In the column a speaker rebuilt from that book answers one comment posted online today, speaking to its writer as "you". You write the plan of what the speaker says; another writer turns it into prose later. Write exactly one file, {{reply_file}}. Change nothing else anywhere. Do not search the web.
+
+## The comment
+
+{{comment}}
+
+## How to read the Package
+
+The Package holds Lessons, Maxims and Decisions. `{{query}} --kind lesson` lists the names of all Lessons, and `{{query}} --kind maxim` the names of all Maxims; a name is a sentence. `{{query}} --kind <kind> --full <name> [<name> ...]` prints Units whole. Name at most seven in one call, because more is refused. Make as many calls as you need. A Lesson has a corresponding Maxim that expresses it in generalised terms; a Maxim printed whole names the Lesson it was composed from. A Lesson or a Maxim printed whole lists the Decisions made in the same part of the book, and a Decision is printed whole by the last part of its address.
+
+## The work
+
+Read the lists. Read whole the Units that bear on the comment. Choose one Lesson as the central theme of the column: the Lesson from which the book would answer the writer of the comment. A column has one central theme, so the plan uses no other Lesson. Maxims and Decisions may be used beside it. Then decide what this book would say to the writer, and in what order it would say it: build the answer the way the book builds its own arguments, as you see it in the Units you read.
+
+A Statement is a single, short claim expressed in one sentence.
+
+## The reply
+
+## Sources
+- Central theme: <the address of the one Lesson, `{{package}}::lesson/<name>`>
+- Maxims and Decisions used: <their addresses, one per line, or `none`>
+
+## Statements
+<in the order the speaker says them, one per line, numbered>
+
+## How the book builds an argument
+<at most three sentences: the order you followed, and where in the sources you saw the book follow it.>
+
+No Statement names the book, its author or any other authority. The last Statement is about the matter of the comment itself. It does not say that both sides have a point. At the very end, give the number of Units read whole and the commands that failed, if any.
+
+Run one plain shell command per call, with no loops, pipes or heredocs. If a command's output is too large to show and is saved to a file, read that saved file with the Read tool in windows of 400 lines.

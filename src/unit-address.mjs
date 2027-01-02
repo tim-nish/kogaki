@@ -136,8 +136,9 @@ export function servedUnit(address, pkg) {
 // `{ ok: true, units }`, `units` a Map from an address to `{ hash, gloss, text }` that holds no entry for an address
 // the gateway does not serve, or `{ ok: false, reason }` where the read failed. `KOGAKI_RS_UNITS` names a file that
 // replaces the gateway FOR FIXTURES ONLY: an object from an address to `{ cite, text }`, as src/rs.mjs reads it.
-/** @param {string[]} addresses */
-export function unitTexts(addresses) {
+// `pkg` names the Package read where it is not the development Package (kogaki#2141).
+/** @param {string[]} addresses @param {{ pkg?: string }} [opts] */
+export function unitTexts(addresses, { pkg } = {}) {
   const file = process.env.KOGAKI_RS_UNITS;
   if (file) {
     let held;
@@ -156,7 +157,7 @@ export function unitTexts(addresses) {
       ),
     };
   }
-  const r = readUnits(addresses, { soft: true });
+  const r = readUnits(addresses, { soft: true, pkg });
   if (!r.ok) return { ok: false, reason: r.reason };
   return {
     ok: true,
