@@ -248,8 +248,8 @@ policy/shape.md
 # it and every Draft written from one. The maintainer's working files, never committed and never pruned.
 /plans/
 
-# Move-design Corpus: temporary, private, carries copyrighted source text (kogaki#1173)
-corpus/
+# Source text kept on the machine and never committed.
+/corpus/
 
 # MoveSources: one folder of Passages each, placed on the machine by hand, never committed (kogaki#2126)
 /move-sources/
