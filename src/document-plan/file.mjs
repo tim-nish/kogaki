@@ -47,6 +47,9 @@ export function readRsPart(path, at = path) {
   return { error: `${at} holds no \`order\`, the names of the plan's RS files in reading order` };
 }
 
+// The index of the last item `test` passes, or -1.
+const lastOf = (items, test) => items.reduce((at, item, i) => (test(item) ? i : at), -1);
+
 // A plan's text cut into its top-level keys, each `{ key, lines }`, and the comments and blank lines between them, whose
 // key is null.
 const KEY_LINE = /^(?:([^\s#"'-][^:]*?)|"([^"]*)"|'([^']*)')\s*:(?:\s|$)/;
@@ -58,7 +61,7 @@ function piecesOf(text) {
     else found.at(-1).lines.push(line);
   }
   return found.flatMap(({ key, lines }) => {
-    const end = key === null ? 0 : lines.findLastIndex((l) => l.trim() !== "" && !l.startsWith("#")) + 1;
+    const end = key === null ? 0 : lastOf(lines, (l) => l.trim() !== "" && !l.startsWith("#")) + 1;
     return [
       { key, lines: lines.slice(0, end) },
       { key: null, lines: lines.slice(end) },
@@ -81,7 +84,7 @@ export function planText(text, plan) {
             .trimEnd()
             .split("\n");
     if (at >= 0) pieces[at] = { key, lines };
-    else pieces.splice(pieces.findLastIndex((p) => RS_KEYS.slice(0, i).includes(p.key)) + 1, 0, { key, lines });
+    else pieces.splice(lastOf(pieces, (p) => RS_KEYS.slice(0, i).includes(p.key)) + 1, 0, { key, lines });
   }
   const next = pieces.flatMap((p) => p.lines).join("\n");
   if (!isDeepStrictEqual(parseYaml(next), plan))
