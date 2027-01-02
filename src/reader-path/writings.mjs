@@ -22,6 +22,7 @@ export const INPUTS = [
   ["passage", "its Passage's text changed"],
   ["prompt", "the prompt file changed"],
   ["section_prose", "the prose before it in its Stretch changed"],
+  ["character_share", "its share of the character limit changed"],
 ];
 export const NOT_CHOSEN = "no writing is chosen";
 export const BEFORE_IT = "a Leg before it in its Stretch is to be written";
@@ -81,6 +82,29 @@ export function statementsText(rp) {
     .join("\n\n");
 }
 
+// A text's length in characters, a character outside the basic plane counted once.
+export const lengthOf = (text) => [...text].length;
+
+// The Draft's text with no blank line at its end: each top-level Stretch's heading, then the texts `textsOf` gives for
+// its Legs in order, then the closing note between asterisks where the ReaderPath holds one (kogaki#2119).
+const assembled = (rp, textsOf) =>
+  rp.tops
+    .flatMap((s) => [...headingOf(s), ...textsOf(s.legs)])
+    .concat(rp.closing_note ? [`*${rp.closing_note}*`] : [])
+    .join("\n\n");
+
+// The length the Draft has with every written Leg left out: the fixed Legs, the headings and the closing note.
+export const unwrittenLength = (rp) =>
+  lengthOf(assembled(rp, (legs) => legs.filter((l) => l.fixed && l.statement).map((l) => l.statement)));
+
+// THE SHARE OF THE CHARACTER LIMIT each Leg the Writer writes is given (kogaki#2135), from the plan's file alone: below 1
+// where the limit leaves no room, null where the plan names no limit or the Writer writes none of its Legs.
+export function characterShare(rp) {
+  const written = rp.legs.filter((l) => !l.fixed).length;
+  if (rp.character_limit === null || !written) return null;
+  return Math.floor((rp.character_limit - unwrittenLength(rp)) / written) - "\n\n".length;
+}
+
 // The prose of each of `legs` that has one, in order: a fixed Leg's Statement, or the chosen writing's prose.
 const prosesOf = (folder, chosen, legs) =>
   legs
@@ -99,11 +123,13 @@ export function packetOf(rp, folder, chosen, leg) {
   const passage = passageText(passagePath(rootOf(folder), rp.move_source, leg.passage));
   const statements = statementsText(rp);
   const prose = sectionProse(rp, folder, chosen, leg);
+  const share = characterShare(rp);
   const packet = renderPromptFile(WRITER_PROMPT, {
     number: leg.number,
     passage,
     statements,
     section_prose: prose,
+    character_share: share,
   });
   const hashes = {
     statement: sha(leg.statement),
@@ -111,6 +137,7 @@ export function packetOf(rp, folder, chosen, leg) {
     prompt: sha(promptFileSource(WRITER_PROMPT)),
     section_prose: sha(prose),
     reader_path: sha(statements),
+    ...(share === null ? {} : { character_share: sha(String(share)) }),
   };
   return { packet, hashes };
 }
@@ -165,13 +192,8 @@ export function legStates(rp, folder) {
   return out;
 }
 
-// THE DRAFT: each top-level Stretch's heading, then the prose of its Legs in order, then the closing note between
-// asterisks where the ReaderPath holds one (kogaki#2119).
+// THE DRAFT, as `assembled` puts it together from the prose each Leg has.
 export function draftText(rp, folder) {
   const chosen = readChosen(folder);
-  return rp.tops
-    .flatMap((s) => [...headingOf(s), ...prosesOf(folder, chosen, s.legs)])
-    .concat(rp.closing_note ? [`*${rp.closing_note}*`] : [])
-    .join("\n\n")
-    .concat("\n");
+  return `${assembled(rp, (legs) => prosesOf(folder, chosen, legs))}\n`;
 }

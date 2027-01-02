@@ -1,8 +1,8 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
 // place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no RS part (kogaki#2123), a plan not
-// finished and a folder in the old form (kogaki#2134), a Leg naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130) and a plan of a series (kogaki#2131). Run from
-// the repository root; no model is called.
+// finished and a folder in the old form (kogaki#2134), a Leg naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130), a plan of a series (kogaki#2131)
+// and a plan that names a character limit (kogaki#2135). Run from the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -241,7 +241,7 @@ const statusOf = (out) =>
     listed,
     "Stretch 1 (first), member 2 (bravo): its `statement` is not non-empty text",
   );
-  bad("an eighth key", { ...readerPath(), corpus: SOURCE }, "`role_tree`: `corpus`");
+  bad("a ninth key", { ...readerPath(), corpus: SOURCE }, "`role_tree`: `corpus`");
   const twice = readerPath();
   twice.stretches[1].holds[1].id = "alpha";
   bad("an id found twice", twice, "the id alpha is found twice");
@@ -962,6 +962,123 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       `check refuses ${name}, naming the key: ${bad.status} ${bad.stderr}`,
     );
   }
+}
+
+// ---- a plan that names a character limit (kogaki#2135): the share each written Leg is given, and the Draft's length ----
+{
+  const { r: r9, folder: f9 } = root("limited");
+  const d9 = join(f9, "draft");
+  const { readReaderPath } = await load("src/reader-path/file.mjs");
+  const { characterShare, lengthOf, unwrittenLength } = await load("src/reader-path/writings.mjs");
+  const file = join(f9, "document-plan.yaml");
+  const SAID = "Write this part in at most 177 characters, spaces included.";
+  const FREE = "Write as many paragraphs as you need, at whatever length feels right.";
+  const FIXED = ["alpha", "last"];
+  const WRITTEN = ["bravo", "charlie", "delta", "echo"];
+  // A plan with no RS part whose two fixed Legs, two headings and closing note together hold 784 characters.
+  const planOf = (limit) => {
+    const doc = readerPath();
+    doc.stretches[0].holds[0] = { id: "alpha", statement: STATEMENTS.alpha, fixed: true };
+    doc.stretches[1].holds.push({ id: "last", statement: "A fixed Leg ends it.", fixed: true });
+    const texts = [`## ${TITLES[0]}`, STATEMENTS.alpha, `## ${TITLES[1]}`, "A fixed Leg ends it."];
+    const note = "n".repeat(784 - `${texts.join("\n\n")}\n\n**`.length);
+    return { ...doc, closing_note: note, ...(limit === undefined ? {} : { character_limit: limit }) };
+  };
+  const put = (limit) => writeFileSync(file, stringifyYaml(planOf(limit)));
+  const textOf = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+  const packetAt = (id, k = 1) => textOf(join(d9, "legs", id, String(k), "packet.md"));
+  const draftOf = () => textOf(join(d9, "draft.md"));
+  const shareAt = (limit) => {
+    put(limit);
+    return characterShare(readReaderPath(f9));
+  };
+  for (const value of [0, -5, 1.5, "many", "1500", null]) {
+    put(value);
+    const read = readReaderPath(f9).refusals ?? [];
+    ok(
+      read.length === 1 && read[0] === "its `character_limit` is not a whole number above zero",
+      `the reader does not refuse the character_limit ${JSON.stringify(value)}, naming the key: ${read}`,
+    );
+  }
+  ok(
+    shareAt(1500) === 177 && shareAt(undefined) === null && shareAt(795) === 0 && shareAt(796) === 1,
+    `the shares of 1500, no limit, 795 and 796 are not 177, null, 0 and 1: ${[1500, undefined, 795, 796].map(shareAt)}`,
+  );
+  ok(
+    unwrittenLength(readReaderPath(f9)) === 784 && lengthOf("a\u{1F600}") === 2,
+    `the fixed text is not 784 characters long, or an emoji is counted twice: ${unwrittenLength(readReaderPath(f9))}`,
+  );
+  const allFixed = planOf(1);
+  for (const s of allFixed.stretches) s.holds = s.holds.map((l) => ({ id: l.id, statement: l.statement, fixed: true }));
+  writeFileSync(file, stringifyYaml(allFixed));
+  ok(characterShare(readReaderPath(f9)) === null, "a plan whose every Leg is fixed gives a share to a Leg");
+  // A LIMIT THAT LEAVES NO ROOM: one line, no call and no file.
+  for (const [limit, args] of [
+    [700, ["write"]],
+    [700, ["write", "--leg", "bravo"]],
+    [795, ["write"]],
+  ]) {
+    put(limit);
+    const none = run(r9, args);
+    const said = refusedIn(none);
+    ok(
+      none.status === 1 &&
+        said.length === 1 &&
+        said[0].includes(`\`character_limit\` of ${limit} characters`) &&
+        said[0].includes("holds 784") &&
+        none.calls.length === 0 &&
+        !existsSync(d9),
+      `${args.join(" ")} under a limit of ${limit} is not refused in one line with no call: ${none.status} ${none.stderr}`,
+    );
+  }
+  put(1500);
+  const out = run(r9, ["write"]);
+  ok(
+    out.status === 0 &&
+      out.calls.length === 4 &&
+      WRITTEN.every((id) => packetAt(id).split(SAID).length === 2 && !packetAt(id).includes(FREE)),
+    `each of the four Packets does not hold the share of 177 once and in place of the open length: ${out.status} ${out.stderr}`,
+  );
+  ok(
+    packetAt("charlie").includes(readFileSync(join(d9, "legs", "bravo", "1", "prose.md"), "utf8").trim()),
+    "the Packet of a later Leg, holding the same share, does not hold the prose written before it",
+  );
+  const lengthLine = (limit) => `length: ${draftOf().length - 1} of ${limit} characters`;
+  const afterDraft = (o) => o.stdout.split("\n")[o.stdout.split("\n").findIndex((l) => l.startsWith("draft: ")) + 1];
+  ok(afterDraft(out) === lengthLine(1500), `write does not print the Draft's length after its path: ${out.stdout}`);
+  ok(
+    out.stdout.endsWith(`${join(f9, "dossier.html")}\n`),
+    `the page of a plan that names a limit is not drawn: ${out.stdout.slice(-200)}`,
+  );
+  const chosen = run(r9, ["choose", "--leg", "echo", "--writing", "1"]);
+  ok(
+    afterDraft(chosen) === lengthLine(1500),
+    `choose does not print the Draft's length after its path: ${chosen.stdout}`,
+  );
+  const states = () => statusOf(run(r9, ["status"]));
+  const before = states();
+  ok(
+    WRITTEN.every((id) => before[id] === "written") && FIXED.every((id) => before[id] === "fixed"),
+    `status after write under a limit: ${JSON.stringify(before)}`,
+  );
+  // A CHANGED LIMIT, AND ONE TAKEN AWAY: every Leg the Writer wrote is to be written.
+  for (const limit of [1600, undefined]) {
+    put(limit);
+    const s = states();
+    ok(
+      WRITTEN.every((id) => s[id].startsWith("to be written")) &&
+        FIXED.every((id) => s[id] === "fixed") &&
+        ["bravo", "delta"].every((id) => s[id].includes("its share of the character limit changed")),
+      `with the limit now ${limit} a written Leg is not to be written for its share: ${JSON.stringify(s)}`,
+    );
+  }
+  const free = run(r9, ["write"]);
+  ok(
+    free.status === 0 &&
+      !/^length:/m.test(free.stdout) &&
+      WRITTEN.every((id) => packetAt(id, 2).includes(FREE) && !packetAt(id, 2).includes("characters, spaces included")),
+    `with no limit write prints a length, or a Packet does not leave the length open: ${free.status} ${free.stdout}`,
+  );
 }
 
 // ---- a plan of a series (kogaki#2131): its Passages are found in the folder that holds the plans folder ----
