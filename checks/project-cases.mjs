@@ -1135,7 +1135,7 @@ async function zennCases() {
   writeFileSync(join(dir, "draft", "draft.md"), DRAFT);
   for (const act of ["propose", "upload"]) {
     const r = zenn(act, 40);
-    ok(r.status !== 0 && r.stderr.includes("dev.to only"), `${act} with zenn refuses, naming dev.to`);
+    ok(r.status !== 0 && r.stderr.includes("dev.to"), `${act} with zenn refuses, naming dev.to`);
   }
 
   // PUBLISH into a scratch articles checkout.

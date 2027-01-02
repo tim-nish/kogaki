@@ -29,6 +29,20 @@ import { readingReport } from "./project/reading.mjs";
 import { SiteRefusal, isSiteRecordLine, readSettings, slugOf, toWebsite } from "./project/site.mjs";
 import { structureDifference } from "./project/structure.mjs";
 import {
+  SUBSTACK_ARTICLE,
+  SUBSTACK_COVER,
+  SUBSTACK_FIELD_FILE,
+  SubstackRefusal,
+  columnParts,
+  cutCover,
+  draftFrom,
+  recordedParts,
+  substackArticle,
+  substackRecord,
+  wordedFields,
+  workTitle,
+} from "./project/substack.mjs";
+import {
   ZENN_ARTICLE,
   ZENN_DRAFT,
   ZENN_FIELD_FILE,
@@ -436,6 +450,8 @@ const PROFILES = {
   // THE PROFILE `zenn` (kogaki#2089): the Japanese Draft, no converter; its acts are `zennRun`, `zennVerify` and
   // `zennPublishAct`.
   zenn: { id: "zenn" },
+  // THE PROFILE `substack` (kogaki#2142): a column's Draft; its acts are `SUBSTACK_ACTS`.
+  substack: { id: "substack" },
 };
 
 // `--workspace` REDIRECTS THE LANE'S RUN, exactly the split `draft.mjs`'s
@@ -573,6 +589,7 @@ function cmdRun(args) {
   const usage = "usage: project.mjs run --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
   if (profile.id === "zenn") return zennRun(args);
+  if (profile.id === "substack") return substackAct(args, "run");
   const draft = readSource(args, usage);
   if (draft.plan) refuseNoClosingNote(draft.dir);
 
@@ -673,6 +690,7 @@ function cmdVerify(args) {
     "usage: project.mjs verify --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
   if (profile.id === "zenn") return zennVerify(args);
+  if (profile.id === "substack") return substackAct(args, "verify");
   const draft = readSource(args, usage);
   const given = draft.plan ? `--plan ${args.plan}` : `--draft ${args.draft}`;
 
@@ -709,7 +727,8 @@ function cmdPropose(args) {
   const usage =
     "usage: <reply JSON on stdin> | project.mjs propose --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
-  if (profile.id !== "dev.to") fail(`propose is declared for the profile dev.to only\n${usage}`);
+  if (profile.id === "substack") return substackAct(args, "propose");
+  if (profile.id !== "dev.to") fail(`propose is declared for the profiles dev.to and substack\n${usage}`);
   const draft = readSource(args, usage);
   const fieldPath = join(draft.dir, "projection.md");
 
@@ -764,6 +783,7 @@ function cmdPropose(args) {
 // it stands, so what is sent is what `run` wrote from the Draft.
 async function cmdDevto(args, act) {
   const usage = `usage: project.mjs ${act} --plan <number | series/number> --profile dev.to`;
+  if (args.profile === "substack") refused(`${act} does not take the profile substack, which posts nothing`);
   if (args.draft !== undefined) fail(`${act} takes --plan only\n${usage}`);
   const profile = profileFor(args);
   if (act === "publish" && profile.id === "zenn") return zennPublishAct(args);
@@ -908,6 +928,93 @@ async function zennPublishAct(args) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// THE PROFILE `substack` (kogaki#2142). Its source is a column's Draft; it posts nothing, and what `run` prints is what
+// the maintainer publishes by hand.
+function refused(msg) {
+  process.stderr.write(`refused: ${msg}\n`);
+  process.exit(1);
+}
+
+const SUBSTACK_ACTS = { run: substackRun, verify: substackVerify, propose: substackPropose, cover: substackCover };
+
+function substackAct(args, act) {
+  if (args.draft !== undefined) refused(`${act} with the profile substack takes --plan only`);
+  const plan = argString(args, "plan", `usage: project.mjs ${act} --plan <number | series/number> --profile substack`);
+  try {
+    SUBSTACK_ACTS[act](plan);
+  } catch (e) {
+    if (e instanceof SubstackRefusal) refused(e.message);
+    throw e;
+  }
+}
+
+function substackSource(plan) {
+  const draft = readPlanDraft(plan);
+  const fieldPath = join(draft.dir, SUBSTACK_FIELD_FILE);
+  return { draft, fieldPath, prior: readFieldFile(fieldPath), outPath: join(draft.dir, SUBSTACK_ARTICLE) };
+}
+
+function substackRun(plan) {
+  const { draft, fieldPath, prior, outPath } = substackSource(plan);
+  const rp = readReaderPath(draft.dir);
+  if (rp.absent) refused(`${draft.plan} does not exist; nothing was written`);
+  if (rp.refusals) refused(`${draft.plan}: ${rp.refusals.join("; ")}`);
+  const parts = columnParts(rp, draft.body, draft.plan, draft.path);
+  const { title, subtitle } = wordedFields(prior.fields, fieldPath);
+  const work = workTitle(prior.fields, fieldPath);
+  const text = substackArticle(parts, work);
+  if (draftFrom(text, parts, work) !== draft.body) {
+    refused(`the Draft ${draft.path} cannot be recovered from its Substack form; nothing was written`);
+  }
+  writeFileSync(outPath, text);
+  writeFieldFile(fieldPath, prior.fields, Object.keys(prior.fields), substackRecord(parts, draft.body_sha));
+  const cover = join(draft.dir, SUBSTACK_COVER);
+  process.stdout.write(
+    `title: ${title}\nsubtitle: ${subtitle}\ncover: ${existsSync(cover) ? cover : "not made"}\narticle:\n${text}`,
+  );
+}
+
+function substackVerify(plan) {
+  const { draft, fieldPath, prior, outPath } = substackSource(plan);
+  if (!existsSync(outPath)) refused(`no Article at ${outPath} — run \`run --plan ${plan} --profile substack\` first`);
+  const parts = recordedParts(prior.recordBody, fieldPath);
+  if (draftFrom(readFileSync(outPath, "utf8"), parts, workTitle(prior.fields, fieldPath)) !== draft.body) {
+    refused(`${outPath} does not recover ${draft.path} byte for byte`);
+  }
+  process.stdout.write(`ok: ${outPath} recovers ${draft.path} byte for byte\n`);
+}
+
+function substackPropose(plan) {
+  const { draft, fieldPath, prior } = substackSource(plan);
+  const reply = readReply();
+  if (reply.trim() === "") {
+    process.stdout.write(`{"title": "...", "subtitle": "..."}\n\n${draft.body}`);
+    return;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(reply);
+  } catch (e) {
+    refused(`the reply is not readable JSON (${e.message.split("\n")[0]})`);
+  }
+  if (parsed === null || typeof parsed !== "object") refused("the reply is not a JSON object");
+  const worded = wordedFields(parsed, "the reply");
+  const fields = { ...worded, ...prior.fields, ...worded };
+  writeFieldFile(fieldPath, fields, Object.keys(fields), prior.recordBody);
+  process.stdout.write(`${SUBSTACK_FIELD_FILE}: wrote title and subtitle to ${fieldPath}\n`);
+}
+
+function substackCover(plan) {
+  const named = planPathOf(plan);
+  if (named.error) refused(named.error);
+  const dir = dirname(named.path);
+  const fieldPath = join(dir, SUBSTACK_FIELD_FILE);
+  const out = join(dir, SUBSTACK_COVER);
+  cutCover(readFieldFile(fieldPath).fields, fieldPath, REPO, out);
+  process.stdout.write(`${out}\n`);
+}
+
 // The commit the Kogaki checkout stands at, for the website file's `generated_by`.
 function kogakiHead() {
   const r = spawnSync("git", ["-C", REPO, "rev-parse", "HEAD"], { encoding: "utf8" });
@@ -927,6 +1034,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     case "propose":
       cmdPropose(args);
       break;
+    case "cover":
+      if (profileFor(args).id !== "substack") fail("cover is declared for the profile substack only");
+      substackAct(args, "cover");
+      break;
     case "upload":
     case "publish":
       await cmdDevto(args, args._cmd);
@@ -935,7 +1046,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       fail(
         "usage: project.mjs run|verify|propose --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>\n" +
           "       project.mjs upload|publish --plan <number | series/number> --profile dev.to\n" +
-          "       project.mjs run|verify|publish --plan <number | series/number> --profile zenn",
+          "       project.mjs run|verify|publish --plan <number | series/number> --profile zenn\n" +
+          "       project.mjs run|verify|propose|cover --plan <number | series/number> --profile substack",
       );
   }
 }
