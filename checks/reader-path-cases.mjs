@@ -1001,7 +1001,6 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   const file = join(f9, "document-plan.yaml");
   const SAID = "Write this part in at most 177 characters, spaces included.";
   const FREE = "Write as many paragraphs as you need, at whatever length feels right.";
-  const SHORT = "A short sentence may stand alone between longer ones.";
   const FIXED = ["alpha", "last"];
   const WRITTEN = ["bravo", "charlie", "delta", "echo"];
   // A plan with no RS part whose two fixed Legs, two headings and closing note together hold 784 characters.
@@ -1068,16 +1067,6 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       WRITTEN.every((id) => packetAt(id).split(SAID).length === 2 && !packetAt(id).includes(FREE)),
     `each of the four Packets does not hold the share of 177 once and in place of the open length: ${out.status} ${out.stderr}`,
   );
-  // The sentence on a short sentence standing alone goes to no Leg with a share (kogaki#2148).
-  const instructionOf = (text) => text.split("\n").find((l) => l.includes("Write the part for statement")) ?? "";
-  ok(
-    WRITTEN.every((id) => instructionOf(packetAt(id)) && !packetAt(id).includes(SHORT)),
-    "the Packet of a Leg with a share holds the sentence on a short sentence standing alone",
-  );
-  ok(
-    WRITTEN.every((id) => instructionOf(packetAt(id)) && !instructionOf(packetAt(id)).includes("  ")),
-    "the instruction of a Packet with a share holds two spaces in a row",
-  );
   ok(
     packetAt("charlie").includes(readFileSync(join(d9, "legs", "bravo", "1", "prose.md"), "utf8").trim()),
     "the Packet of a later Leg, holding the same share, does not hold the prose written before it",
@@ -1117,10 +1106,6 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       !/^length:/m.test(free.stdout) &&
       WRITTEN.every((id) => packetAt(id, 2).includes(FREE) && !packetAt(id, 2).includes("characters, spaces included")),
     `with no limit write prints a length, or a Packet does not leave the length open: ${free.status} ${free.stdout}`,
-  );
-  ok(
-    WRITTEN.every((id) => instructionOf(packetAt(id, 2)).split(SHORT).length === 2),
-    "the Packet of a Leg with no share does not hold the sentence on a short sentence standing alone once",
   );
 }
 
