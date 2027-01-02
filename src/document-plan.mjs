@@ -26,6 +26,7 @@ import {
   planPathOf,
   planRsDir,
   plansDir,
+  seriesRefusal,
 } from "./document-plan/place.mjs";
 import { applyRoleLine, planWithRoleState, roleDataOf, roleStateOf } from "./document-plan/role-lines.mjs";
 import { treeAttachments } from "./document-plan/role-tree-file.mjs";
@@ -44,32 +45,35 @@ import { relFromRepo } from "./workflow/run-record.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
 const USAGE =
-  "usage: node src/document-plan.mjs open --label <label>\n" +
-  "       node src/document-plan.mjs create --plan <number> --order <rs>[,<rs> ...] " +
+  "usage: node src/document-plan.mjs open --label <label> [--series <name>]\n" +
+  "       node src/document-plan.mjs create --plan <number | series/number> --order <rs>[,<rs> ...] " +
   "--connect <satellite>:<relation>:<nucleus> [--connect ...]\n" +
-  "       node src/document-plan.mjs share --plan <number | file> --name <name> --member <rs>:<role id> --member ... \n" +
-  "       node src/document-plan.mjs unshare --plan <number | file> --name <name>\n" +
-  "       node src/document-plan.mjs roles --plan <number | file>\n" +
-  "       node src/document-plan.mjs tree add --plan <number | file> --name <name> [--mention <rs>:<words> ...]\n" +
-  "       node src/document-plan.mjs tree remove --plan <number | file> --name <name>\n" +
-  "       node src/document-plan.mjs tree attach --plan <number | file> --child <node> --parent <node>\n" +
-  "       node src/document-plan.mjs tree detach --plan <number | file> --child <node>\n" +
-  "       node src/document-plan.mjs edit --plan <number | file> --file <path>\n" +
+  "       node src/document-plan.mjs share --plan <number | series/number | file> --name <name> --member <rs>:<role id> --member ... \n" +
+  "       node src/document-plan.mjs unshare --plan <number | series/number | file> --name <name>\n" +
+  "       node src/document-plan.mjs roles --plan <number | series/number | file>\n" +
+  "       node src/document-plan.mjs tree add --plan <number | series/number | file> --name <name> [--mention <rs>:<words> ...]\n" +
+  "       node src/document-plan.mjs tree remove --plan <number | series/number | file> --name <name>\n" +
+  "       node src/document-plan.mjs tree attach --plan <number | series/number | file> --child <node> --parent <node>\n" +
+  "       node src/document-plan.mjs tree detach --plan <number | series/number | file> --child <node>\n" +
+  "       node src/document-plan.mjs edit --plan <number | series/number | file> --file <path>\n" +
   "       node src/document-plan.mjs check [<file> ...]";
 const CONNECT = /^([^:]+):([^:]+):([^:]+)$/;
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
 
 // OPEN (kogaki#2069): `{ status, lines, path }`; the folder of a new plan with an empty rs/ in it, before its first RS
-// file. The plan takes the next number under plans/ and the label given, which names a folder and is read by no
-// command afterwards. No plan file is written.
-export function open({ label }) {
+// file. The plan takes the next number under plans/, or under the folder of the series given (kogaki#2131), and the
+// label given, which names a folder and is read by no command afterwards. No plan file is written.
+export function open({ label, series = null }) {
   if (label === null) return refused("no --label is given");
   if (!SNAKE_WORD.test(label)) return refused(`--label ${JSON.stringify(label)} is not one snake_case word`);
-  const taken = planFolders().find((f) => f.label === label);
+  const badSeries = series === null ? null : seriesRefusal(series);
+  if (badSeries) return refused(`--series ${badSeries}`);
+  const at = series === null ? plansDir() : join(plansDir(), series);
+  const taken = planFolders(at).find((f) => f.label === label);
   if (taken) return refused(`the label ${label} is held by ${relFromRepo(taken.dir)}`);
-  const number = nextPlanNumber();
-  const folder = join(plansDir(), `${number}_${label}`);
+  const number = nextPlanNumber(at);
+  const folder = join(at, `${number}_${label}`);
   mkdirSync(join(folder, PLAN_RS_DIR), { recursive: true });
   return {
     status: 0,
@@ -275,12 +279,14 @@ function main(argv) {
   let r;
   if (verb === "open") {
     let label = null;
+    let series = null;
     let stray = null;
     for (let i = 0; i < rest.length; i++) {
       if (rest[i] === "--label") label = rest[++i] ?? "";
+      else if (rest[i] === "--series") series = rest[++i] ?? "";
       else stray ??= rest[i];
     }
-    r = stray !== null ? refused(`the argument ${JSON.stringify(stray)} is not declared`) : open({ label });
+    r = stray !== null ? refused(`the argument ${JSON.stringify(stray)} is not declared`) : open({ label, series });
   } else if (verb === "create") {
     let plan = null;
     let order = [];

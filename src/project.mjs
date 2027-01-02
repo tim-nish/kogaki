@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// project — Projection: theses/<slug>/draft.reviewed.md, or a plan's `draft/draft.md` named by `--plan <number>`
+// project — Projection: theses/<slug>/draft.reviewed.md, or a plan's `draft/draft.md` named by `--plan <number | series/number>`
 // (kogaki#2068), -> a platform Article (kogaki#1149; owner decision 2026-09-06, amended 2026-09-18).
 //
 // THE BOUNDARY, in the owner's words: "Projection is a content-neutral
@@ -316,7 +316,7 @@ function refuseRelativeImage(body, path) {
   }
 }
 
-// THE DRAFT AN ACT IS GIVEN: `--plan <number>` or `--draft <file>`, exactly one.
+// THE DRAFT AN ACT IS GIVEN: `--plan <number | series/number>` or `--draft <file>`, exactly one.
 function readSource(args, usage) {
   const hasPlan = args.plan !== undefined;
   const hasDraft = args.draft !== undefined;
@@ -570,7 +570,7 @@ function reverseArticleBody(profile, articleRaw, path, ctx) {
 
 // ---------------------------------------------------------------------------
 function cmdRun(args) {
-  const usage = "usage: project.mjs run --plan <number> | --draft <draft.reviewed.md> --profile <name>";
+  const usage = "usage: project.mjs run --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
   if (profile.id === "zenn") return zennRun(args);
   const draft = readSource(args, usage);
@@ -669,7 +669,8 @@ function cmdRun(args) {
 }
 
 function cmdVerify(args) {
-  const usage = "usage: project.mjs verify --plan <number> | --draft <draft.reviewed.md> --profile <name>";
+  const usage =
+    "usage: project.mjs verify --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
   if (profile.id === "zenn") return zennVerify(args);
   const draft = readSource(args, usage);
@@ -706,7 +707,7 @@ function cmdVerify(args) {
 // validation does, because they are the same rule applied at two doors.
 function cmdPropose(args) {
   const usage =
-    "usage: <reply JSON on stdin> | project.mjs propose --plan <number> | --draft <draft.reviewed.md> --profile <name>";
+    "usage: <reply JSON on stdin> | project.mjs propose --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>";
   const profile = profileFor(args);
   if (profile.id !== "dev.to") fail(`propose is declared for the profile dev.to only\n${usage}`);
   const draft = readSource(args, usage);
@@ -762,7 +763,7 @@ function cmdPropose(args) {
 // `upload` and `publish` (kogaki#2078): a plan's Article on Dev.to. Each first passes `verify` over the Article as
 // it stands, so what is sent is what `run` wrote from the Draft.
 async function cmdDevto(args, act) {
-  const usage = `usage: project.mjs ${act} --plan <number> --profile dev.to`;
+  const usage = `usage: project.mjs ${act} --plan <number | series/number> --profile dev.to`;
   if (args.draft !== undefined) fail(`${act} takes --plan only\n${usage}`);
   const profile = profileFor(args);
   if (act === "publish" && profile.id === "zenn") return zennPublishAct(args);
@@ -821,7 +822,7 @@ async function cmdDevto(args, act) {
 // THE PROFILE `zenn` (kogaki#2089). Its source is the plan's Japanese Draft, whose structure is matched against the
 // English Draft; the Article is the front matter and the Japanese Draft byte for byte.
 function zennSource(args, act) {
-  const usage = `usage: project.mjs ${act} --plan <number> --profile zenn`;
+  const usage = `usage: project.mjs ${act} --plan <number | series/number> --profile zenn`;
   if (args.draft !== undefined) fail(`${act} with the profile zenn takes --plan only\n${usage}`);
   const en = readPlanDraft(argString(args, "plan", usage));
   const jaPath = join(dirname(en.path), ZENN_DRAFT);
@@ -932,9 +933,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       break;
     default:
       fail(
-        "usage: project.mjs run|verify|propose --plan <number> | --draft <draft.reviewed.md> --profile <name>\n" +
-          "       project.mjs upload|publish --plan <number> --profile dev.to\n" +
-          "       project.mjs run|verify|publish --plan <number> --profile zenn",
+        "usage: project.mjs run|verify|propose --plan <number | series/number> | --draft <draft.reviewed.md> --profile <name>\n" +
+          "       project.mjs upload|publish --plan <number | series/number> --profile dev.to\n" +
+          "       project.mjs run|verify|publish --plan <number | series/number> --profile zenn",
       );
   }
 }

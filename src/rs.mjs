@@ -54,10 +54,10 @@ const STATEMENT_HEADER =
   "its Roles, with the statement's own words for them, and its Relations; `rests_on` cites the served Units the " +
   "statement rests on. Edited by hand; `node src/rs.mjs check` reads it.";
 const USAGE =
-  "usage: node src/rs.mjs create --plan <number> [--name <name>] <address> [<address> ...]\n" +
-  "       node src/rs.mjs create --plan <number> --statement <file> [--name <name>] [<address> ...]\n" +
-  "       node src/rs.mjs create --plan <number> --reading <stamp> --apex <n> [--name <name>]\n" +
-  "       node src/rs.mjs check --plan <number>\n" +
+  "usage: node src/rs.mjs create --plan <number | series/number> [--name <name>] <address> [<address> ...]\n" +
+  "       node src/rs.mjs create --plan <number | series/number> --statement <file> [--name <name>] [<address> ...]\n" +
+  "       node src/rs.mjs create --plan <number | series/number> --reading <stamp> --apex <n> [--name <name>]\n" +
+  "       node src/rs.mjs check --plan <number | series/number>\n" +
   "       node src/rs.mjs check <file> [<file> ...]";
 
 // A source as the file holds it: a statement's carries no cite (kogaki#1975).

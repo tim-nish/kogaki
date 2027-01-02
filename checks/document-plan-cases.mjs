@@ -3,7 +3,8 @@
 // (c) no model is called; (d) each refusal writes nothing; (e) `readDocumentPlan`; (f) the `check` verb; (g) the
 // relation list; (h) to (l) the shared Roles (kogaki#1981); (m) the plan's number and its label; (n) the RoleTree;
 // (o) `open` and (p) the page drawn again (kogaki#2069), only once the plan's initial state is whole (kogaki#2103);
-// (q) the connections confined to one Stretch of the plan's ReaderPath (kogaki#2104). The RS files are written into
+// (q) the connections confined to one Stretch of the plan's ReaderPath (kogaki#2104); (v) the plans of a series
+// (kogaki#2131). The RS files are written into
 // each plan's rs/, and its ReaderPath beside them, under a root of the cases' own.
 import {
   mkdirSync,
@@ -87,13 +88,13 @@ chmodSync(failing, 0o755);
 // page program's lines naming each part the plan lacks (kogaki#2103), `page`.
 const PAGE_LINE =
   /(^|\n)((page: not drawn[^\n]*)|([^\n]*dossier\.html)|((?:dossier: not drawn:[^\n]*\n)*dossier: not drawn:[^\n]*))\n$/;
-const run = (args) => {
+const run = (args, at = plansDir) => {
   const r = spawnSync(process.execPath, ["src/document-plan.mjs", ...args], {
     encoding: "utf8",
     timeout: 60000,
     env: {
       ...process.env,
-      KOGAKI_PLANS_DIR: plansDir,
+      KOGAKI_PLANS_DIR: at,
       KOGAKI_JUDGE_CLI: failing,
       KOGAKI_RS_UNITS: join(root, "no-units.json"),
     },
@@ -1024,6 +1025,101 @@ ok(
     checked.status === 0 && detached.status === 0 && !readFileSync(uPath, "utf8").includes("holds"),
     `(u) a file whose attachments carry holds is not read, or holds is written again: ${checked.status} ${checked.out} ${detached.status} ${detached.out}${detached.err} ${readFileSync(uPath, "utf8")}`,
   );
+}
+
+// (v) A SERIES IS A FOLDER OF PLANS WITH NUMBERS OF ITS OWN (kogaki#2131), over a plans folder of the case's own.
+{
+  const at = join(root, "series", "plans");
+  const columns = join(at, "columns");
+  const held = (dir) => (existsSync(dir) ? readdirSync(dir).sort() : []);
+  const act = (...args) => run(args, at);
+  act("open", "--label", "a");
+  act("open", "--label", "x");
+  const first = act("open", "--label", "a", "--series", "columns");
+  ok(
+    first.status === 0 &&
+      first.out.split("\n")[1] === "plan: 001" &&
+      isDeepStrictEqual(held(columns), ["001_a"]) &&
+      isDeepStrictEqual(held(join(columns, "001_a")), ["rs"]),
+    `(v) open in a series that does not stand did not make columns/001_a holding rs/: ${first.status} ${first.out}${first.err} ${held(columns)}`,
+  );
+  const second = act("open", "--series", "columns", "--label", "c");
+  ok(
+    second.status === 0 && isDeepStrictEqual(held(columns), ["001_a", "002_c"]),
+    `(v) a second open in the series did not make columns/002_c: ${second.status} ${second.out} ${held(columns)}`,
+  );
+  const again = act("open", "--label", "c", "--series", "columns");
+  ok(
+    again.status === 1 && again.out.includes("the label c is held by") && held(columns).length === 2,
+    `(v) a label a plan of the series holds was not refused: ${again.status} ${again.out} ${held(columns)}`,
+  );
+  act("open", "--label", "d", "--series", "columns");
+  const beside = act("open", "--label", "b");
+  ok(
+    beside.status === 0 && isDeepStrictEqual(held(at), ["001_a", "002_x", "003_b", "columns"]),
+    `(v) open with no --series beside a series of three plans did not make 003_b: ${beside.status} ${beside.out} ${held(at)}`,
+  );
+  for (const name of ["Columns", "1st", "a_b", "", "../out"]) {
+    const r = act("open", "--label", "z", "--series", name);
+    ok(
+      r.status === 1 && r.out.startsWith(`refused: --series ${JSON.stringify(name)} `) && held(at).length === 4,
+      `(v) --series ${JSON.stringify(name)} was not refused by its name with nothing made: ${r.status} ${r.out} ${held(at)}`,
+    );
+  }
+
+  // The plan 001 in the plans folder holds the Legs a, b and c, and the one in the series a and c alone.
+  for (const [folder, ids] of [
+    [join(at, "001_a"), ["a", "b", "c"]],
+    [join(columns, "001_a"), ["a", "c"]],
+  ]) {
+    mkdirSync(join(folder, "rs"), { recursive: true });
+    writeReaderPath(folder, ids);
+    for (const id of ids) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(rsFile(id, "check", "runner")));
+  }
+  mkdirSync(join(root, "series", "move-sources", SOURCE), { recursive: true });
+  const bare = act(
+    "create",
+    "--plan",
+    "1",
+    "--order",
+    "a,b,c",
+    "--connect",
+    "b:evidence:a",
+    "--connect",
+    "c:evidence:b",
+  );
+  const inSeries = act("create", "--plan", "columns/1", "--order", "a,c", "--connect", "c:evidence:a");
+  ok(
+    bare.status === 0 &&
+      inSeries.status === 0 &&
+      existsSync(join(at, "001_a", "document-plan.yaml")) &&
+      existsSync(join(columns, "001_a", "document-plan.yaml")),
+    `(v) create over 1 and over columns/1 did not write each plan's file: ${bare.status} ${bare.out} ${inSeries.status} ${inSeries.out}`,
+  );
+  const rolesOf = (plan) => act("roles", "--plan", plan);
+  const rows = (r) => r.out.trim().split("\n").length;
+  const short = rolesOf("columns/1");
+  ok(
+    short.status === 0 && rows(short) === 4 && rolesOf("columns/001").out === short.out,
+    `(v) columns/1 and columns/001 do not name the same plan: ${short.status} ${short.out} ${rolesOf("columns/001").out}`,
+  );
+  ok(rows(rolesOf("1")) === 6, `(v) 1 does not name the plan directly in the plans folder: ${rolesOf("1").out}`);
+  const byFile = rolesOf(join(columns, "001_a", "document-plan.yaml"));
+  ok(
+    byFile.status === 0 && byFile.out === short.out,
+    `(v) the plan's file in the series does not name it: ${byFile.status} ${byFile.out}`,
+  );
+  for (const [plan, looked] of [
+    ["nosuch/1", join(at, "nosuch")],
+    ["columns/9", columns],
+    ["Columns/1", '"Columns" is not a series\' name'],
+  ]) {
+    const r = rolesOf(plan);
+    ok(
+      r.status === 1 && r.out.startsWith("refused: ") && r.out.includes(looked),
+      `(v) --plan ${plan} was not refused naming ${looked}: ${r.status} ${r.out}`,
+    );
+  }
 }
 
 rmSync(root, { recursive: true, force: true });

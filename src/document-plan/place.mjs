@@ -1,7 +1,8 @@
 // document-plan/place — where a DocumentPlan stands, and where the files made from it stand beside it: the folder
 // `plans/<number>_<label>/` holds `rs/` with the plan's RS files, `document-plan.yaml`, the page `dossier.html`
 // (kogaki#2069), each `paragraph-plan-<n>.yaml` and each `draft-<n>.md`. The number names the plan and the label is
-// read by no command. No model call is made here.
+// read by no command. A series is a folder `plans/<series>/` of such folders, its plans named `<series>/<number>`
+// (kogaki#2131). No model call is made here.
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { REPO } from "../workflow/run-record.mjs";
@@ -11,10 +12,18 @@ export const DOCUMENT_PLAN_FILE = "document-plan.yaml";
 export const PLAN_RS_DIR = "rs";
 export const PAGE_FILE = "dossier.html";
 const FOLDER = /^(\d+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/;
+const SERIES = /^[a-z][a-z0-9-]*$/;
+const IN_SERIES = /^([^/]+)\/(\d+)$/;
 const PARAGRAPH_PLAN = /^paragraph-plan-([1-9]\d*)\.yaml$/;
 
 // `KOGAKI_PLANS_DIR` replaces plans/, FOR FIXTURES ONLY.
 export const plansDir = () => process.env.KOGAKI_PLANS_DIR || join(REPO, PLANS_DIR);
+
+// Why `name` is not a series' name, or null where it is one.
+export const seriesRefusal = (name) =>
+  SERIES.test(name)
+    ? null
+    : `${JSON.stringify(name)} is not a series' name, one word of lower-case letters, digits and hyphens that begins with a letter`;
 
 // A folder's name read as `{ number, label }`, or null where it is not `<number>_<label>`.
 export function planFolder(name) {
@@ -37,17 +46,28 @@ export function nextPlanNumber(dir = plansDir()) {
   return String(highest + 1).padStart(3, "0");
 }
 
-// THE PLAN A COMMAND IS GIVEN, its number alone or the path of its file: `{ path }`, or `{ error }` naming what was
-// given.
+// The plan numbered `number` among the plan folders of `dir`, as `planPathOf` answers.
+function numberedPlan(number, dir) {
+  const found = planFolders(dir).filter((f) => Number(f.number) === Number(number));
+  if (found.length === 1) return { path: join(found[0].dir, DOCUMENT_PLAN_FILE) };
+  return {
+    error: found.length
+      ? `the number ${number} names ${found.length} folders under ${dir}: ${found.map((f) => basename(f.dir)).join(", ")}`
+      : `no folder under ${dir} carries the number ${number}`,
+  };
+}
+
+// THE PLAN A COMMAND IS GIVEN, its number alone, `<series>/<number>` or the path of its file: `{ path }`, or `{ error }`
+// naming what was given.
 export function planPathOf(given, dir = plansDir()) {
-  if (/^\d+$/.test(given)) {
-    const found = planFolders(dir).filter((f) => Number(f.number) === Number(given));
-    if (found.length === 1) return { path: join(found[0].dir, DOCUMENT_PLAN_FILE) };
-    return {
-      error: found.length
-        ? `the number ${given} names ${found.length} folders under ${dir}: ${found.map((f) => basename(f.dir)).join(", ")}`
-        : `no folder under ${dir} carries the number ${given}`,
-    };
+  if (/^\d+$/.test(given)) return numberedPlan(given, dir);
+  const m = IN_SERIES.exec(given);
+  if (m) {
+    const [, series, number] = m;
+    const bad = seriesRefusal(series);
+    if (bad) return { error: bad };
+    const at = join(dir, series);
+    return existsSync(at) ? numberedPlan(number, at) : { error: `${given}: the series folder ${at} does not exist` };
   }
   const path = resolve(given);
   if (basename(path) !== DOCUMENT_PLAN_FILE || !planFolder(basename(dirname(path))))

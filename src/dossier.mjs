@@ -23,7 +23,14 @@ import { roleTreeHeldRefusal } from "./document-plan/role-tree-file.mjs";
 import { PAGE_FILE, PLAN_RS_DIR, planPathOf } from "./document-plan/place.mjs";
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "./rs/file.mjs";
 import { unitTexts } from "./unit-address.mjs";
-import { allStretches, passagePath, passageText, READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
+import {
+  allStretches,
+  passagePath,
+  passageText,
+  READER_PATH_FILE,
+  readReaderPath,
+  rootOf,
+} from "./reader-path/file.mjs";
 import { check as checkDocumentPlan } from "./document-plan.mjs";
 import {
   draftDir,
@@ -970,11 +977,12 @@ function initialStateGaps(abs, at) {
   return gaps;
 }
 
-// `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number or by
-// that path, its ReaderPath and its RS files in the `rs/` of the plan's folder, the page written as `dossier.html` in
-// the plan's folder (kogaki#2069) and titled by the folder's name. A plan whose initial state is not whole gets no page
-// and one line for each part it lacks (kogaki#2103); that and every other refusal exit 1 before anything is written.
-// The Units the RS files cite are read through the gateway for the Units part; no model is called.
+// `show --plan` (kogaki#1977): the plan at `<root>/plans/<number>_<label>/document-plan.yaml`, named by its number, by
+// `<series>/<number>` in a series (kogaki#2131) or by that path, its ReaderPath and its RS files in the `rs/` of the
+// plan's folder, the page written as `dossier.html` in the plan's folder (kogaki#2069) and titled by the folder's name.
+// A plan whose initial state is not whole gets no page and one line for each part it lacks (kogaki#2103); that and
+// every other refusal exit 1 before anything is written. The Units the RS files cite are read through the gateway for
+// the Units part; no model is called.
 function showPlanMain(planPath) {
   const named = planPathOf(planPath);
   if (named.error) {
@@ -982,7 +990,7 @@ function showPlanMain(planPath) {
     process.exit(2);
   }
   const abs = named.path;
-  const root = dirname(dirname(dirname(abs)));
+  const root = rootOf(dirname(abs));
   const at = (p) => relative(root, p).split("\\").join("/");
   // A plan with a whole ReaderPath and no DocumentPlan gets the page drawn from them alone (kogaki#2123).
   const bareRp = existsSync(abs) ? null : readReaderPath(dirname(abs));
@@ -1023,7 +1031,8 @@ function writePlanPage(abs, html) {
   writeFileSync(out, html);
   process.stdout.write(`${pathToFileURL(out).href}\n`);
 }
-const USAGE = "usage: node src/dossier.mjs show --plan <number | plans/<number>_<label>/document-plan.yaml>";
+const USAGE =
+  "usage: node src/dossier.mjs show --plan <number | series/number | plans/<number>_<label>/document-plan.yaml>";
 // THE FORMS OF THE BRIEF PAGE, removed with it (kogaki#2085): a line naming one is refused with the form that stays.
 const BRIEF_FORM_REFUSAL =
   "dossier: the page of a Brief is no longer drawn; draw a plan's page with `node src/dossier.mjs show --plan <number>`";
