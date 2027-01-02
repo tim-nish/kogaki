@@ -91,6 +91,13 @@ function substackCases({ ok, project, plans }) {
     );
   }
 
+  const bare = column(911);
+  rmSync(join(bare, "document-plan.yaml"));
+  ok(
+    isRefused(act("run", 911), "document-plan.yaml") && !existsSync(articleAt(bare)),
+    "run with substack refuses in one line a folder with no document-plan.yaml, naming it",
+  );
+
   const made = column(909, { fields: { cover_top: 7 } });
   ok(
     act("propose", 909).stdout === `{"title": "...", "subtitle": "..."}\n\n${DRAFT}`,

@@ -958,6 +958,7 @@ function substackSource(plan) {
 function substackRun(plan) {
   const { draft, fieldPath, prior, outPath } = substackSource(plan);
   const rp = readReaderPath(draft.dir);
+  if (rp.absent) refused(`${draft.plan} does not exist; nothing was written`);
   if (rp.refusals) refused(`${draft.plan}: ${rp.refusals.join("; ")}`);
   const parts = columnParts(rp, draft.body, draft.plan, draft.path);
   const { title, subtitle } = wordedFields(prior.fields, fieldPath);
