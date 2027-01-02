@@ -1,7 +1,8 @@
 // reader-path — the one command that writes a Draft from a plan's ReaderPath (kogaki#2064): `check`, `status`, `write`
 // and `choose`, over `document-plan.yaml` in the plan's folder, each writing left under `draft/` there. The Writer is
 // called once for each writing, the Packet its whole input, with no tool; `check`, `status` and `choose` make no call.
-// `write` refuses a plan that is not finished, and `check` names what it would refuse (kogaki#2134).
+// `write` refuses a plan that is not finished, and `check` names what it would refuse (kogaki#2134). Over a plan that
+// names a character limit, `write` and `choose` print the Draft's length against it (kogaki#2135).
 // Each verb, once it is past its refusals, ends by drawing the plan's page again (src/document-plan/page.mjs,
 // kogaki#2069).
 import { spawn } from "node:child_process";
@@ -13,14 +14,17 @@ import { redrawPage } from "./document-plan/page.mjs";
 import { DOCUMENT_PLAN_FILE, planPathOf } from "./document-plan/place.mjs";
 import { readReaderPath } from "./reader-path/file.mjs";
 import {
+  characterShare,
   draftDir,
   draftText,
   legStates,
+  lengthOf,
   missingOf,
   packetOf,
   readChosen,
   stateText,
   TO_BE_WRITTEN,
+  unwrittenLength,
   writingDir,
   writingsOf,
 } from "./reader-path/writings.mjs";
@@ -88,11 +92,14 @@ function callWriter(binary, packet) {
   });
 }
 
+// THE DRAFT WRITTEN to `draft.md` and its lines printed: its path, and its length where the plan names a limit.
 function writeDraft(folder, rp) {
   const path = join(draftDir(folder), "draft.md");
   const text = draftText(rp, folder);
   if (!existsSync(path) || readFileSync(path, "utf8") !== text) writeFileSync(path, text);
-  return path;
+  process.stdout.write(`draft: ${path}\n`);
+  if (rp.character_limit !== null)
+    process.stdout.write(`length: ${lengthOf(text.slice(0, -1))} of ${rp.character_limit} characters\n`);
 }
 
 function saveChosen(folder, chosen) {
@@ -126,6 +133,11 @@ async function write(folder, rp, only) {
       1,
       missing.map((m) => `refused: ${m}`),
     );
+  const share = characterShare(rp);
+  if (share !== null && share < 1)
+    exit(1, [
+      `refused: the \`character_limit\` of ${rp.character_limit} characters leaves no room for the Legs the Writer writes: the Draft holds ${unwrittenLength(rp)} without them`,
+    ]);
   const due = only
     ? [only]
     : legStates(rp, folder)
@@ -149,7 +161,7 @@ async function write(folder, rp, only) {
     });
     died = (await Promise.all(runs)).filter(Boolean);
   }
-  process.stdout.write(`draft: ${writeDraft(folder, rp)}\n`);
+  writeDraft(folder, rp);
   redraw(folder);
   if (died.length)
     exit(
@@ -188,7 +200,7 @@ async function main(argv) {
     exit(1, [`refused: choose needs --leg <id> and --writing <k> naming a writing that Leg has`]);
   saveChosen(folder, { ...readChosen(folder), [leg.id]: k });
   process.stdout.write(`chosen: Leg ${leg.number} ${leg.id}, writing ${k}\n`);
-  process.stdout.write(`draft: ${writeDraft(folder, rp)}\n`);
+  writeDraft(folder, rp);
   redraw(folder);
 }
 
