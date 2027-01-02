@@ -1,11 +1,11 @@
 // The cases of checks/check-document-plan.sh (kogaki#1976), each stated in that member's `contract` in
-// checks/registry.json: (a) `create` over three RS files writes one DocumentPlan; (b) the file holds two keys alone;
-// (c) no model is called; (d) each refusal writes nothing; (e) `readDocumentPlan`; (f) the `check` verb; (g) the
-// relation list; (h) to (l) the shared Roles (kogaki#1981); (m) the plan's number and its label; (n) the RoleTree;
-// (o) `open` and (p) the page drawn again (kogaki#2069), only once the plan's initial state is whole (kogaki#2103);
-// (q) the connections confined to one Stretch of the plan's ReaderPath (kogaki#2104); (v) the plans of a series
-// (kogaki#2131). The RS files are written into
-// each plan's rs/, and its ReaderPath beside them, under a root of the cases' own.
+// checks/registry.json: (a) `create` makes a plan with nothing filled in (kogaki#2134); (c) no model is called; (d)
+// each refusal of a plan file; (e) `readDocumentPlan`; (f) the `check` verb; (g) the relation list; (h) to (l) the
+// shared Roles (kogaki#1981); (m) the plan's number and its label; (n) the RoleTree; (p) the page drawn again
+// (kogaki#2069), only once the plan's initial state is whole (kogaki#2103); (q) the connections confined to one Stretch
+// of the plan's ReaderPath (kogaki#2104); (v) the plans of a series (kogaki#2131); (w) the lines an act leaves as they
+// stand, (x) a plan with no RS part and (y) a folder in the old form (kogaki#2134). The RS files are written into each
+// plan's rs/, and its plan file by hand, under a root of the cases' own.
 import {
   mkdirSync,
   mkdtempSync,
@@ -35,9 +35,7 @@ const ok = (cond, msg) => {
   if (!cond) fails.push(msg);
 };
 const { parseYaml, stringifyYaml } = await import(pathToFileURL(join(repo, "src/yaml.mjs")).href);
-const { planInFileOrder, readDocumentPlan } = await import(
-  pathToFileURL(join(repo, "src/document-plan/file.mjs")).href
-);
+const { planText, readDocumentPlan } = await import(pathToFileURL(join(repo, "src/document-plan/file.mjs")).href);
 const root = mkdtempSync(join(tmpdir(), "document-plan-"));
 const plansDir = join(root, "plans");
 const pFile = join(plansDir, "001_p", "document-plan.yaml");
@@ -69,10 +67,24 @@ const legOf = (id) => ({ id, statement: `The ${id} holds.` });
 // The MoveSource every fixture ReaderPath names (kogaki#2126), a folder no Leg names a Passage of.
 const SOURCE = "fixture_source";
 mkdirSync(join(root, "move-sources", SOURCE), { recursive: true });
-const writeReaderPath = (dir, ids = ["a", "b", "c"], stretches = [{ id: "s", title: "S", holds: ids.map(legOf) }]) =>
-  writeFileSync(join(dir, "reader-path.yaml"), stringifyYaml({ move_source: SOURCE, stretches }));
+const stretchOf = (ids) => [{ id: "s", title: "S", holds: ids.map(legOf) }];
+const ABC = ["a", "b", "c"];
+// A PLAN FILE AS A PERSON WRITES IT (kogaki#2134): its ReaderPath, then its RS part, `connect` holding each connection as
+// `<satellite>:<relation>:<nucleus>`.
+const joinOf = (given) => {
+  const [satellite, relation, nucleus] = given.split(":");
+  return { satellite, relation, nucleus };
+};
+const planOf = ({ ids = ABC, stretches = stretchOf(ids), order = ids, connect }) => ({
+  move_source: SOURCE,
+  stretches,
+  order,
+  connections: connect.map(joinOf),
+});
+const writePlan = (dir, plan) => writeFileSync(join(dir, "document-plan.yaml"), stringifyYaml(planOf(plan)));
+const CHAIN = { connect: ["b:evidence:a", "c:background:b"] };
 const writeRs = (folder) => {
-  writeReaderPath(join(plansDir, folder));
+  mkdirSync(rsOf(folder), { recursive: true });
   writeFileSync(join(rsOf(folder), "a.yaml"), stringifyYaml(rsFile("a", "check", "runner")));
   writeFileSync(join(rsOf(folder), "b.yaml"), stringifyYaml(rsFile("b", "suite", "team")));
   writeFileSync(join(rsOf(folder), "c.yaml"), stringifyYaml(rsFile("c", "budget", "hour")));
@@ -106,216 +118,150 @@ const run = (args, at = plansDir) => {
 const plans = () => (existsSync(plansDir) ? readdirSync(plansDir).sort() : []);
 const pageOf = (folder) => join(plansDir, folder, "dossier.html");
 
-// (o) OPEN MAKES A PLAN'S FOLDER BEFORE ITS FIRST RS FILE (kogaki#2069): the folder 001_p holding an empty rs/ and no
-// plan file, its number printed, no page drawn and the act saying so; a label a folder holds, and a label that is not
-// one snake_case word, are refused.
-const o = run(["open", "--label", "p"]);
+// (a) CREATE MAKES A PLAN WITH NOTHING FILLED IN (kogaki#2134): the folder 001_p holding the plan's file and its page,
+// the folder, the number and the page printed; the file names no MoveSource and holds one Stretch of one Leg with no
+// Statement, and is the same whatever the label; a label a folder holds and one that is not one snake_case word are
+// refused; `--order` and the verb `open` give the usage lines. Nothing is made by any of these.
+const a = run(["create", "--label", "p"]);
 ok(
-  o.status === 0 &&
-    o.out.split("\n")[1] === "plan: 001" &&
-    isDeepStrictEqual(plans(), ["001_p"]) &&
-    isDeepStrictEqual(readdirSync(join(plansDir, "001_p")), ["rs"]) &&
-    readdirSync(rsOf("001_p")).length === 0,
-  `(o) open --label p did not make 001_p holding an empty rs/ alone and print its number: ${o.status} ${o.out}${o.err} ${plans()}`,
+  a.status === 0 &&
+    a.out.split("\n")[0].startsWith("created: ") &&
+    a.out.split("\n")[0].endsWith("001_p") &&
+    a.out.split("\n")[1] === "plan: 001" &&
+    a.page === pageOf("001_p"),
+  `(a) create --label p did not print the folder, its number and its page: ${a.status} ${a.out}${a.err} ${a.page}`,
 );
-ok(
-  o.page?.startsWith("page: not drawn") && o.page.includes("document-plan.yaml") && !existsSync(pageOf("001_p")),
-  `(o) open drew a page, or did not say why none was drawn: ${o.page}`,
-);
-for (const [label, given, found] of [
-  ["a label a folder holds", "p", "the label p is held"],
-  ["a label that is not one snake_case word", "Bad-P", "Bad-P"],
-]) {
-  const r = run(["open", "--label", given]);
-  ok(
-    r.status === 1 && r.out.startsWith("refused: ") && r.out.includes(found) && isDeepStrictEqual(plans(), ["001_p"]),
-    `(o) open over ${label} did not exit 1 naming ${JSON.stringify(found)} with nothing made: ${r.status} ${r.out}`,
-  );
-}
-writeRs("001_p");
-
-// (a) THREE RS FILES, TWO CONNECTIONS: one file in the folder 001_p, `a` the top Nucleus, and no page beside it, as the
-// plan has no shared Role: the line naming it is the last printed (kogaki#2103).
-const a = run([
-  "create",
-  "--plan",
-  "1",
-  "--order",
-  "a,b,c",
-  "--connect",
-  "b:evidence:a",
-  "--connect",
-  "c:background:b",
-]);
-ok(a.status === 0, `(a) create exited ${a.status}: ${a.out}${a.err}`);
 ok(
   isDeepStrictEqual(plans(), ["001_p"]) &&
-    isDeepStrictEqual(readdirSync(join(plansDir, "001_p")).sort(), ["document-plan.yaml", "reader-path.yaml", "rs"]),
-  `(a) plans/ does not hold the folder 001_p alone, holding document-plan.yaml, reader-path.yaml and rs: ${plans()}`,
+    isDeepStrictEqual(readdirSync(join(plansDir, "001_p")).sort(), ["document-plan.yaml", "dossier.html"]),
+  `(a) plans/ does not hold the folder 001_p alone, holding the plan's file and its page: ${plans()}`,
 );
 ok(
-  a.page?.split("\n").length === 1 && a.page.includes("shared Role") && !existsSync(pageOf("001_p")),
-  `(a) create drew a page, or did not end with the line naming what the plan lacks: ${a.page}`,
+  isDeepStrictEqual(parseYaml(readFileSync(pFile, "utf8"), "p"), {
+    move_source: null,
+    stretches: [{ id: "stretch_1", holds: [{ id: "leg_1", statement: null }] }],
+  }),
+  `(a) the file is not one Stretch of one Leg with no MoveSource and no Statement: ${readFileSync(pFile, "utf8")}`,
 );
-const p = existsSync(pFile) ? parseYaml(readFileSync(pFile, "utf8"), "p") : {};
-ok(isDeepStrictEqual(p.order, ["a", "b", "c"]), `(a) the order is not a, b, c: ${JSON.stringify(p.order)}`);
+run(["create", "--label", "q"]);
 ok(
-  isDeepStrictEqual(p.connections, [
-    { satellite: "b", relation: "evidence", nucleus: "a" },
-    { satellite: "c", relation: "background", nucleus: "b" },
-  ]),
-  `(a) the connections are not the two given in order: ${JSON.stringify(p.connections)}`,
+  readFileSync(join(plansDir, "002_q", "document-plan.yaml")).equals(readFileSync(pFile)),
+  "(a) a second create with another label does not write the same file byte for byte",
 );
-const lines = a.out.trim().split("\n");
-ok(
-  lines[0]?.startsWith("written: ") && lines[0].endsWith("001_p/document-plan.yaml"),
-  `(a) no written: line first: ${a.out}`,
-);
-ok(
-  lines[1] === "top nucleus: a The check meets the runner.",
-  `(a) the top nucleus line is not a with its sentence: ${a.out}`,
-);
-ok(
-  lines[2] === "rs: 3" && lines[3] === "connections: 2" && lines.length === 4,
-  `(a) the counts are not printed: ${a.out}`,
-);
-
-// (b) THE FILE HOLDS TWO KEYS ALONE.
-ok(
-  isDeepStrictEqual(Object.keys(p), ["order", "connections"]),
-  `(b) the file does not hold order and connections alone: ${Object.keys(p)}`,
-);
-
-// (c) NO MODEL IS CALLED: the failing binary was never run.
-ok(!a.err.includes("called"), `(c) create ran the model binary: ${a.err}`);
-
-// (d) EACH REFUSAL EXITS 1, NAMES WHAT IT FOUND, AND WRITES NOTHING: over a second plan opened with the same RS
-// files, and over the first, which holds its plan file.
-run(["open", "--label", "q"]);
-writeRs("002_q");
 for (const [label, args, found] of [
-  [
-    "a plan that holds its plan file",
-    ["--plan", "1", "--order", "a,b", "--connect", "b:evidence:a"],
-    "001_p/document-plan.yaml exists",
-  ],
-  ["no --plan", ["--order", "a,b", "--connect", "b:evidence:a"], "no --plan is given"],
-  ["a number no folder carries", ["--plan", "9", "--order", "a,b", "--connect", "b:evidence:a"], "the number 9"],
-  ["an RS with no file", ["--plan", "2", "--order", "a,zed", "--connect", "zed:evidence:a"], "zed"],
-  ["an RS file readRs refuses", ["--plan", "2", "--order", "a,broken", "--connect", "broken:evidence:a"], "broken"],
-  [
-    "an order naming one RS twice",
-    ["--plan", "2", "--order", "a,b,a", "--connect", "b:evidence:a"],
-    '`order` holds "a" twice',
-  ],
-  ["a relation that is not listed", ["--plan", "2", "--order", "a,b", "--connect", "b:contrast:a"], "contrast"],
-  [
-    "a connection naming no Leg and no Stretch",
-    ["--plan", "2", "--order", "a,b", "--connect", "zz:evidence:a"],
-    "zz is no Leg and no Stretch of the ReaderPath",
-  ],
-  [
-    "a Satellite that is its own Nucleus",
-    ["--plan", "2", "--order", "a,b", "--connect", "a:evidence:a"],
-    "own Nucleus",
-  ],
-  [
-    "c the Satellite of two connections",
-    [
-      "--plan",
-      "2",
-      "--order",
-      "a,b,c",
-      "--connect",
-      "b:evidence:a",
-      "--connect",
-      "c:evidence:a",
-      "--connect",
-      "c:background:b",
-    ],
-    "c is the Satellite of two",
-  ],
-  ["a and c the Satellite of none", ["--plan", "2", "--order", "a,b,c", "--connect", "b:evidence:a"], "a, c"],
-  [
-    "a:evidence:b beside b:evidence:a",
-    ["--plan", "2", "--order", "a,b,c", "--connect", "a:evidence:b", "--connect", "b:evidence:a"],
-    "return to",
-  ],
+  ["a label a folder holds", ["--label", "p"], "the label p is held"],
+  ["a label that is not one snake_case word", ["--label", "Bad-P"], "Bad-P"],
+  ["no label", [], "no --label is given"],
 ]) {
   const r = run(["create", ...args]);
   ok(
-    r.status === 1 &&
-      r.out.startsWith("refused: ") &&
-      r.out.includes(found) &&
-      isDeepStrictEqual(plans(), ["001_p", "002_q"]) &&
-      isDeepStrictEqual(readdirSync(join(plansDir, "002_q")).sort(), ["reader-path.yaml", "rs"]),
-    `(d) ${label}: did not exit 1 naming ${JSON.stringify(found)} with nothing written: ${r.status} ${r.out}${r.err} ${plans()}`,
+    r.status === 1 && r.out.startsWith("refused: ") && r.out.includes(found) && plans().length === 2,
+    `(a) create over ${label} did not exit 1 naming ${JSON.stringify(found)} with nothing made: ${r.status} ${r.out}`,
+  );
+}
+for (const args of [
+  ["create", "--label", "z", "--order", "a,b"],
+  ["open", "--label", "z"],
+]) {
+  const r = run(args);
+  ok(
+    r.status === 2 && r.out === "" && r.err.startsWith("usage: ") && plans().length === 2,
+    `(a) ${args.join(" ")} did not exit 2 with the usage lines and nothing made: ${r.status} ${r.out}${r.err} ${plans()}`,
+  );
+}
+// (c) NO MODEL IS CALLED: the failing binary was never run.
+ok(!a.err.includes("called"), `(c) create ran the model binary: ${a.err}`);
+
+// THE PLAN 001_p of a, b and c, `a` its top Nucleus, with no shared Role: no page is drawn over it, and the line naming
+// that is the last an act prints (kogaki#2103).
+writeRs("001_p");
+writePlan(join(plansDir, "001_p"), CHAIN);
+rmSync(pageOf("001_p"));
+const p = parseYaml(readFileSync(pFile, "utf8"), "p");
+const bareRoles = run(["roles", "--plan", "1"]);
+ok(
+  bareRoles.status === 0 &&
+    bareRoles.page?.split("\n").length === 1 &&
+    bareRoles.page.includes("shared Role") &&
+    !existsSync(pageOf("001_p")),
+  `(p) an act over a plan with no shared Role drew a page, or did not end with the line naming it: ${bareRoles.page}`,
+);
+
+// (d) EACH REFUSAL OF A PLAN FILE: `check` exits 1 naming what it found.
+writeRs("002_q");
+const q = join(plansDir, "002_q");
+const qFile = join(q, "document-plan.yaml");
+for (const [label, plan, found] of [
+  ["an order naming one RS twice", { order: ["a", "b", "a"], connect: ["b:evidence:a"] }, '`order` holds "a" twice'],
+  ["a relation that is not listed", { connect: ["b:contrast:a"] }, "contrast"],
+  [
+    "a connection naming no Leg and no Stretch",
+    { connect: ["zz:evidence:a"] },
+    "zz is no Leg and no Stretch of the ReaderPath",
+  ],
+  ["a Satellite that is its own Nucleus", { connect: ["a:evidence:a"] }, "own Nucleus"],
+  [
+    "c the Satellite of two connections",
+    { connect: ["b:evidence:a", "c:evidence:a", "c:background:b"] },
+    "c is the Satellite of two",
+  ],
+  ["a and c the Satellite of none", { connect: ["b:evidence:a"] }, "a, c"],
+  ["a:evidence:b beside b:evidence:a", { connect: ["a:evidence:b", "b:evidence:a"] }, "return to"],
+]) {
+  writePlan(q, plan);
+  const r = run(["check", qFile]);
+  ok(
+    r.status === 1 && r.out.startsWith("refused: ") && r.out.includes(found),
+    `(d) ${label}: check did not exit 1 naming ${JSON.stringify(found)}: ${r.status} ${r.out}${r.err}`,
   );
 }
 
-ok(!existsSync(pageOf("001_p")), "(d) a refused create drew the first plan's page");
-
-// (q) A CONNECTION JOINS TWO MEMBERS OF ONE STRETCH, OR TWO TOP-LEVEL STRETCHES (kogaki#2104): over 002_q's ReaderPath
-// rewritten as `top_one` holding a and b, and `top_two` holding c and the Stretches `two_a` and `two_b`.
+// (q) A CONNECTION JOINS TWO MEMBERS OF ONE STRETCH, OR TWO TOP-LEVEL STRETCHES (kogaki#2104): over a ReaderPath of
+// `top_one` holding a and b, and `top_two` holding c and the Stretches `two_a` and `two_b`.
 {
-  const q = join(plansDir, "002_q");
-  const qFile = join(q, "document-plan.yaml");
-  writeReaderPath(
-    q,
-    [],
-    [
-      { id: "top_one", title: "One", holds: [legOf("a"), legOf("b")] },
-      {
-        id: "top_two",
-        title: "Two",
-        holds: [
-          legOf("c"),
-          { id: "two_a", title: "Two a", holds: [legOf("d")] },
-          { id: "two_b", title: "Two b", holds: [legOf("e")] },
-        ],
-      },
-    ],
-  );
-  const base = ["create", "--plan", "2", "--order", "a,b,c", "--connect", "b:evidence:a"];
-  const across = run([...base, "--connect", "c:evidence:a"]);
+  const stretches = [
+    { id: "top_one", title: "One", holds: [legOf("a"), legOf("b")] },
+    {
+      id: "top_two",
+      title: "Two",
+      holds: [
+        legOf("c"),
+        { id: "two_a", title: "Two a", holds: [legOf("d")] },
+        { id: "two_b", title: "Two b", holds: [legOf("e")] },
+      ],
+    },
+  ];
+  const checked = (...connect) => {
+    writePlan(q, { stretches, connect: ["b:evidence:a", ...connect] });
+    return run(["check", qFile]);
+  };
+  const across = checked("c:evidence:a");
   ok(
-    across.status === 1 &&
-      across.out.includes("c stands in Stretch 2 (top_two) and a in Stretch 1 (top_one)") &&
-      !existsSync(qFile),
+    across.status === 1 && across.out.includes("c stands in Stretch 2 (top_two) and a in Stretch 1 (top_one)"),
     `(q) a connection whose ends stand in two Stretches was not refused naming both ends and both: ${across.out}`,
   );
-  const unjoined = run([...base, "--connect", "two_a:elaboration:c", "--connect", "top_two:background:top_one"]);
+  const unjoined = checked("two_a:elaboration:c", "top_two:background:top_one");
   ok(
     unjoined.status === 1 &&
-      unjoined.out.includes("in Stretch 2 (top_two) the members c, two_b are each the Satellite of no connection") &&
-      !existsSync(qFile),
+      unjoined.out.includes("in Stretch 2 (top_two) the members c, two_b are each the Satellite of no connection"),
     `(q) a Stretch whose two members no connection joins was not refused: ${unjoined.out}`,
   );
-  const joined = run([
-    ...base,
-    "--connect",
-    "two_a:elaboration:c",
-    "--connect",
-    "two_b:elaboration:c",
-    "--connect",
-    "top_two:background:top_one",
-  ]);
+  const joined = checked("two_a:elaboration:c", "two_b:elaboration:c", "top_two:background:top_one");
   ok(
-    joined.status === 0 && joined.out.includes("top nucleus: a ") && existsSync(qFile),
+    joined.status === 0 && joined.out.includes("top nucleus a\t"),
     `(q) connections between a Leg and a Stretch of one Stretch, and between two top-level Stretches, were refused: ${joined.out}`,
   );
-  rmSync(qFile, { force: true });
-  rmSync(pageOf("002_q"), { force: true });
-  writeReaderPath(q, ["a", "c"]);
 }
+writePlan(q, { ids: ["a", "c"], connect: ["c:evidence:a"] });
+// AN ORDER NAMING AN RS FILE that stands only in another plan's rs/ is refused by the act that reads the files.
 writeFileSync(join(rsOf("001_p"), "only_here.yaml"), stringifyYaml(rsFile("only_here", "lamp", "desk")));
-const elsewhere = run(["create", "--plan", "2", "--order", "a,only_here", "--connect", "only_here:evidence:a"]);
+writePlan(q, { ids: ["a", "only_here"], connect: ["only_here:evidence:a"] });
+const elsewhere = run(["roles", "--plan", "2"]);
 ok(
-  elsewhere.status === 1 &&
-    elsewhere.out.includes("002_q/rs/only_here.yaml") &&
-    !existsSync(join(plansDir, "002_q", "document-plan.yaml")),
+  elsewhere.status === 1 && elsewhere.out.includes("002_q/rs/only_here.yaml"),
   `(d) an order naming an RS file that stands only in another plan's rs/ was not refused: ${elsewhere.status} ${elsewhere.out}`,
 );
+rmSync(qFile);
 
 // (e) THE READER: the written file, and two files it refuses.
 const read = readDocumentPlan(pFile, "p");
@@ -326,10 +272,9 @@ ok(
     read.top === "a",
   `(e) readDocumentPlan does not answer the order, the connections and the top Nucleus a: ${JSON.stringify(read)}`,
 );
-// The edited files stand in one folder, beside a ReaderPath of a, b and c (kogaki#2104).
+// The edited files stand in one folder.
 const editedDir = join(root, "edited", "001_e");
 mkdirSync(editedDir, { recursive: true });
-writeReaderPath(editedDir);
 const edited = (label, mutate) => {
   const f = structuredClone(p);
   mutate(f);
@@ -341,7 +286,7 @@ const third = readDocumentPlan(
   edited("third", (f) => (f.title = "x")),
   "third",
 );
-ok(third.error?.includes("`title`"), `(e) a file with a third key is not refused: ${JSON.stringify(third)}`);
+ok(third.error?.includes("`title`"), `(e) a file with an eighth key is not refused: ${JSON.stringify(third)}`);
 const lacks = readDocumentPlan(
   edited("lacks", (f) => delete f.connections[0].relation),
   "lacks",
@@ -398,7 +343,7 @@ ok(
 // (h) SHARE (kogaki#1981): `a:r_1` and `b:r_1` are one shared Role, `reader`.
 const pPath = pFile;
 const pText = () => readFileSync(pPath, "utf8");
-ok(!Object.hasOwn(p, "shared_roles"), `(h) a plan written by create carries shared_roles: ${Object.keys(p)}`);
+ok(!Object.hasOwn(p, "shared_roles"), `(h) a plan written with no shared Role carries shared_roles: ${Object.keys(p)}`);
 const sharedRuns = [];
 const shared = (args) => {
   const r = run(args);
@@ -409,7 +354,7 @@ const h = shared(["share", "--plan", pPath, "--name", "reader", "--member", "a:r
 ok(h.status === 0, `(h) share exited ${h.status}: ${h.out}${h.err}`);
 const ph = parseYaml(pText(), "p");
 ok(
-  isDeepStrictEqual(Object.keys(ph), ["order", "connections", "shared_roles"]) &&
+  isDeepStrictEqual(Object.keys(ph), ["move_source", "stretches", "order", "connections", "shared_roles"]) &&
     isDeepStrictEqual(ph.shared_roles, [
       {
         name: "reader",
@@ -520,7 +465,8 @@ ok(
 // (l) UNSHARE removes the key with its last shared Role; `check` finds a member its RS file no longer holds.
 const u = shared(["unshare", "--plan", pPath, "--name", "reader"]);
 ok(
-  u.status === 0 && isDeepStrictEqual(Object.keys(parseYaml(pText(), "p")), ["order", "connections"]),
+  u.status === 0 &&
+    isDeepStrictEqual(Object.keys(parseYaml(pText(), "p")), ["move_source", "stretches", "order", "connections"]),
   `(l) unshare does not leave order and connections alone: ${u.status} ${u.out} ${pText()}`,
 );
 shared(["share", "--plan", pPath, "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"]);
@@ -545,11 +491,7 @@ ok(
 // (m) THE NUMBER NAMES THE PLAN, AND ITS LABEL IS READ BY NO COMMAND: a second plan takes the next number, a verb
 // given that number reads it, the same verb reads it after its folder's label is changed, and a number no folder
 // carries and a path that is no plan's file are refused.
-const m = run(["create", "--plan", "2", "--order", "a,c", "--connect", "c:evidence:a"]);
-ok(
-  m.status === 0 && isDeepStrictEqual(plans(), ["001_p", "002_q"]) && m.out.includes("002_q/document-plan.yaml"),
-  `(m) a second create did not write the folder 002_q: ${m.status} ${m.out}${m.err} ${plans()}`,
-);
+writePlan(q, { ids: ["a", "c"], connect: ["c:evidence:a"] });
 const byNumber = run(["roles", "--plan", "2"]);
 ok(
   byNumber.status === 0 && byNumber.out.trim().split("\n").length === 4 && byNumber.out.startsWith("a\tr_1\tcheck\t"),
@@ -571,21 +513,21 @@ ok(
   noPlan.status === 1 && noPlan.out.includes("is not a plan's number or a plans/<number>_<label>/document-plan.yaml"),
   `(m) roles over a file that is no plan's document-plan.yaml was not refused: ${noPlan.status} ${noPlan.out}`,
 );
-const opened = run(["open", "--label", "r"]);
+const thirdPlan = run(["create", "--label", "r"]);
 writeRs("003_r");
-writeReaderPath(join(plansDir, "003_r"), ["a", "c"]);
-const next = run(["create", "--plan", "3", "--order", "a,c", "--connect", "c:evidence:a"]);
+writePlan(join(plansDir, "003_r"), { ids: ["a", "c"], connect: ["c:evidence:a"] });
 ok(
-  opened.out.includes("plan: 003") && next.status === 0 && plans().includes("003_r"),
-  `(m) a third open did not take the number after the highest standing: ${opened.out} ${next.status} ${next.out} ${plans()}`,
+  thirdPlan.out.includes("plan: 003") && plans().includes("003_r"),
+  `(m) a third create did not take the number after the highest standing: ${thirdPlan.out} ${plans()}`,
 );
 
 // (n) THE ROLE TREE: `tree add`, `tree attach`, `tree detach` and `tree remove` over a fourth plan of a, b and c whose shared
 // Role `reader` holds a:r_1 and b:r_1; `tree add` under the name `reader` records where c mentions the shared Role;
 // each refusal leaves the file as it was, and the last detach and remove leave no `role_tree`.
-run(["open", "--label", "t"]);
+run(["create", "--label", "t"]);
 writeRs("004_t");
-run(["create", "--plan", "4", "--order", "a,b,c", "--connect", "b:evidence:a", "--connect", "c:background:b"]);
+writePlan(join(plansDir, "004_t"), CHAIN);
+rmSync(pageOf("004_t"));
 const tPath = join(plansDir, "004_t", "document-plan.yaml");
 const tText = () => readFileSync(tPath, "utf8");
 const tPlan = () => parseYaml(tText(), "t");
@@ -605,7 +547,14 @@ ok(
   nAdd.status === 0 &&
     nAdd.out === "added: host\n" &&
     isDeepStrictEqual(tPlan().role_tree, { roles: [{ name: "host", mentions: [] }] }) &&
-    isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles", "role_tree"]),
+    isDeepStrictEqual(Object.keys(tPlan()), [
+      "move_source",
+      "stretches",
+      "order",
+      "connections",
+      "shared_roles",
+      "role_tree",
+    ]),
   `(n) tree add with no mention does not write host in no text, role_tree last: ${nAdd.status} ${nAdd.out}${nAdd.err} ${tText()}`,
 );
 tree(["tree", "add", "--name", "setting", "--mention", "a:check item"]);
@@ -760,7 +709,15 @@ ok(
 );
 const nShare = tree(["share", "--name", "clock", "--member", "a:r_2", "--member", "b:r_2"]);
 ok(
-  nShare.status === 0 && isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles", "role_tree"]),
+  nShare.status === 0 &&
+    isDeepStrictEqual(Object.keys(tPlan()), [
+      "move_source",
+      "stretches",
+      "order",
+      "connections",
+      "shared_roles",
+      "role_tree",
+    ]),
   `(n) a share after the tree does not leave role_tree last: ${nShare.status} ${nShare.out} ${Object.keys(tPlan())}`,
 );
 const nDetachs = [
@@ -773,13 +730,17 @@ ok(
   isDeepStrictEqual(
     nDetachs.map((r) => r.out),
     ["detach: c:r_2 from reader\n", "detach: reader from host\n", "removed: setting\n", "removed: host\n"],
-  ) && isDeepStrictEqual(Object.keys(tPlan()), ["order", "connections", "shared_roles"]),
+  ) && isDeepStrictEqual(Object.keys(tPlan()), ["move_source", "stretches", "order", "connections", "shared_roles"]),
   `(n) the last detach and remove do not leave the plan with no role_tree: ${nDetachs.map((r) => r.out + r.err)} ${tText()}`,
 );
-const nKept = planInFileOrder({ later: 1, role_tree: 2, order: 3 });
+const nKept = planText("# head\nrole_tree: 2\n# about later\nlater: 1\norder: 3\n", {
+  role_tree: 2,
+  later: 1,
+  order: 5,
+});
 ok(
-  isDeepStrictEqual(Object.keys(nKept), ["order", "role_tree", "later"]) && nKept.later === 1,
-  `(n) planInFileOrder does not carry a key it does not name, after the keys it orders: ${JSON.stringify(nKept)}`,
+  nKept === "# head\nrole_tree: 2\n# about later\nlater: 1\norder: 5\n",
+  `(n) the one changed key is not the one key written again: ${nKept}`,
 );
 tree(["tree", "add", "--name", "reader", "--mention", "c:The budget item"]);
 const nHeldText = tText();
@@ -803,18 +764,11 @@ ok(
   `(n) a tree verb ran the model binary: ${treeRuns.map((r) => r.err).join("")}`,
 );
 
-// (p) EVERY ACT OVER A PLAN DRAWS ITS PAGE AGAIN (kogaki#2069): with its ReaderPath file written, `share` draws the page
+// (p) EVERY ACT OVER A PLAN DRAWS ITS PAGE AGAIN (kogaki#2069): `share` draws the page
 // and `tree add` leaves it newer than it was, each printing its path last; a refused act leaves its bytes as they were.
 {
   const page = pageOf("004_t");
   const past = new Date(2000, 0, 1);
-  writeFileSync(
-    join(plansDir, "004_t", "reader-path.yaml"),
-    stringifyYaml({
-      move_source: SOURCE,
-      stretches: [{ id: "only", title: "Only", holds: ["a", "b", "c"].map(legOf) }],
-    }),
-  );
   for (const args of [
     ["share", "--plan", "4", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"],
     ["tree", "add", "--plan", "4", "--name", "host"],
@@ -963,9 +917,9 @@ ok(
     pathToFileURL(join(repo, "src/document-plan/role-lines.mjs")).href
   );
   const { rsRecord } = await import(pathToFileURL(join(repo, "src/document-plan/shared-roles.mjs")).href);
-  run(["open", "--label", "e"]);
+  run(["create", "--label", "e"]);
   writeRs("005_e");
-  run(["create", "--plan", "5", "--order", "a,b,c", "--connect", "b:evidence:a", "--connect", "c:background:b"]);
+  writePlan(join(plansDir, "005_e"), CHAIN);
   const ePath = join(plansDir, "005_e", "document-plan.yaml");
   const eText = () => readFileSync(ePath, "utf8");
   run(["share", "--plan", "5", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"]);
@@ -1022,7 +976,7 @@ ok(
   const checked = run(["check", uPath]);
   const detached = run(["tree", "detach", "--plan", "5", "--child", old.role_tree.attachments[0].child]);
   ok(
-    checked.status === 0 && detached.status === 0 && !readFileSync(uPath, "utf8").includes("holds"),
+    checked.status === 0 && detached.status === 0 && !readFileSync(uPath, "utf8").includes("It stands under it."),
     `(u) a file whose attachments carry holds is not read, or holds is written again: ${checked.status} ${checked.out} ${detached.status} ${detached.out}${detached.err} ${readFileSync(uPath, "utf8")}`,
   );
 }
@@ -1033,34 +987,34 @@ ok(
   const columns = join(at, "columns");
   const held = (dir) => (existsSync(dir) ? readdirSync(dir).sort() : []);
   const act = (...args) => run(args, at);
-  act("open", "--label", "a");
-  act("open", "--label", "x");
-  const first = act("open", "--label", "a", "--series", "columns");
+  act("create", "--label", "a");
+  act("create", "--label", "x");
+  const first = act("create", "--label", "a", "--series", "columns");
   ok(
     first.status === 0 &&
       first.out.split("\n")[1] === "plan: 001" &&
       isDeepStrictEqual(held(columns), ["001_a"]) &&
-      isDeepStrictEqual(held(join(columns, "001_a")), ["rs"]),
-    `(v) open in a series that does not stand did not make columns/001_a holding rs/: ${first.status} ${first.out}${first.err} ${held(columns)}`,
+      isDeepStrictEqual(held(join(columns, "001_a")), ["document-plan.yaml", "dossier.html"]),
+    `(v) create in a series that does not stand did not make columns/001_a holding its file and its page: ${first.status} ${first.out}${first.err} ${held(columns)}`,
   );
-  const second = act("open", "--series", "columns", "--label", "c");
+  const second = act("create", "--series", "columns", "--label", "c");
   ok(
     second.status === 0 && isDeepStrictEqual(held(columns), ["001_a", "002_c"]),
-    `(v) a second open in the series did not make columns/002_c: ${second.status} ${second.out} ${held(columns)}`,
+    `(v) a second create in the series did not make columns/002_c: ${second.status} ${second.out} ${held(columns)}`,
   );
-  const again = act("open", "--label", "c", "--series", "columns");
+  const again = act("create", "--label", "c", "--series", "columns");
   ok(
     again.status === 1 && again.out.includes("the label c is held by") && held(columns).length === 2,
     `(v) a label a plan of the series holds was not refused: ${again.status} ${again.out} ${held(columns)}`,
   );
-  act("open", "--label", "d", "--series", "columns");
-  const beside = act("open", "--label", "b");
+  act("create", "--label", "d", "--series", "columns");
+  const beside = act("create", "--label", "b");
   ok(
     beside.status === 0 && isDeepStrictEqual(held(at), ["001_a", "002_x", "003_b", "columns"]),
-    `(v) open with no --series beside a series of three plans did not make 003_b: ${beside.status} ${beside.out} ${held(at)}`,
+    `(v) create with no --series beside a series of three plans did not make 003_b: ${beside.status} ${beside.out} ${held(at)}`,
   );
   for (const name of ["Columns", "1st", "a_b", "", "../out"]) {
-    const r = act("open", "--label", "z", "--series", name);
+    const r = act("create", "--label", "z", "--series", name);
     ok(
       r.status === 1 && r.out.startsWith(`refused: --series ${JSON.stringify(name)} `) && held(at).length === 4,
       `(v) --series ${JSON.stringify(name)} was not refused by its name with nothing made: ${r.status} ${r.out} ${held(at)}`,
@@ -1073,29 +1027,10 @@ ok(
     [join(columns, "001_a"), ["a", "c"]],
   ]) {
     mkdirSync(join(folder, "rs"), { recursive: true });
-    writeReaderPath(folder, ids);
+    writePlan(folder, { ids, connect: ids.slice(1).map((id, i) => `${id}:evidence:${ids[i]}`) });
     for (const id of ids) writeFileSync(join(folder, "rs", `${id}.yaml`), stringifyYaml(rsFile(id, "check", "runner")));
   }
   mkdirSync(join(root, "series", "move-sources", SOURCE), { recursive: true });
-  const bare = act(
-    "create",
-    "--plan",
-    "1",
-    "--order",
-    "a,b,c",
-    "--connect",
-    "b:evidence:a",
-    "--connect",
-    "c:evidence:b",
-  );
-  const inSeries = act("create", "--plan", "columns/1", "--order", "a,c", "--connect", "c:evidence:a");
-  ok(
-    bare.status === 0 &&
-      inSeries.status === 0 &&
-      existsSync(join(at, "001_a", "document-plan.yaml")) &&
-      existsSync(join(columns, "001_a", "document-plan.yaml")),
-    `(v) create over 1 and over columns/1 did not write each plan's file: ${bare.status} ${bare.out} ${inSeries.status} ${inSeries.out}`,
-  );
   const rolesOf = (plan) => act("roles", "--plan", plan);
   const rows = (r) => r.out.trim().split("\n").length;
   const short = rolesOf("columns/1");
@@ -1120,6 +1055,166 @@ ok(
       `(v) --plan ${plan} was not refused naming ${looked}: ${r.status} ${r.out}`,
     );
   }
+}
+
+// (w) EVERY LINE OF A KEY AN ACT DOES NOT CHANGE STAYS BYTE FOR BYTE (kogaki#2134): over a sixth plan written by hand with
+// comments, a folded Statement and quotes, its RS part between its other keys, `share`, `tree add` and `edit` leave each
+// line that was there; taking the two added keys away gives back the file as it was.
+{
+  run(["create", "--label", "w"]);
+  writeRs("006_w");
+  const wPath = join(plansDir, "006_w", "document-plan.yaml");
+  const text = `# A plan written by hand.
+move_source: '${SOURCE}'   # the MoveSource
+
+# The RS part.
+order: [a, b]
+connections:
+  - satellite: b   # the second
+    relation: evidence
+    nucleus: a
+# The ReaderPath.
+stretches:
+  - id: "s"
+    title: 'S: one'
+    holds:
+      # The first Leg.
+      - id: a
+        statement: >-
+          The a
+          holds.
+      - id: b
+        statement: "The b holds."
+closing_note: "A note."   # the last line
+`;
+  writeFileSync(wPath, text);
+  const now = () => readFileSync(wPath, "utf8");
+  const kept = () => {
+    const held = now().split("\n");
+    return text.split("\n").every((l) => {
+      const at = held.indexOf(l);
+      if (at >= 0) held.splice(0, at + 1);
+      return at >= 0;
+    });
+  };
+  const linesFile = join(root, "w-lines.txt");
+  writeFileSync(linesFile, "reader: runner\n");
+  for (const args of [
+    ["share", "--plan", "6", "--name", "reader", "--member", "a:r_1", "--member", "b:r_1"],
+    ["tree", "add", "--plan", "6", "--name", "host"],
+    ["edit", "--plan", "6", "--file", linesFile],
+  ]) {
+    const r = run(args);
+    ok(
+      r.status === 0 && kept() && now() !== text,
+      `(w) ${args.slice(0, 2).join(" ")} did not leave each line of the file as it was: ${r.status} ${r.out}${r.err}\n${now()}`,
+    );
+  }
+  const keys = Object.keys(parseYaml(now(), "w"));
+  ok(
+    keys.join() === "move_source,order,connections,shared_roles,role_tree,stretches,closing_note",
+    `(w) the two added keys do not follow the RS part they belong to: ${keys}`,
+  );
+  const last = [
+    run(["tree", "detach", "--plan", "6", "--child", "a:r_2"]),
+    run(["tree", "remove", "--plan", "6", "--name", "host"]),
+    run(["unshare", "--plan", "6", "--name", "reader"]),
+  ];
+  ok(
+    last.every((r) => r.status === 0) && now() === text,
+    `(w) with the added keys taken away the file is not as it was: ${last.map((r) => r.out + r.err)}\n${now()}`,
+  );
+}
+
+// (x) A PLAN WITH NO RS PART IS WHOLE (kogaki#2134): `check` passes it, and each act over the RS part is refused naming
+// `order`; a shared Role or a connection beside no `order` is refused.
+{
+  run(["create", "--label", "x"]);
+  const xPath = join(plansDir, "007_x", "document-plan.yaml");
+  const before = readFileSync(xPath, "utf8");
+  const checked = run(["check", xPath]);
+  ok(
+    checked.status === 0 && checked.out.includes("007_x/document-plan.yaml\tlegs 1\tno `order`"),
+    `(x) check does not pass the plan create made: ${checked.status} ${checked.out}`,
+  );
+  const linesFile = join(root, "x-lines.txt");
+  writeFileSync(linesFile, "a: b\n");
+  for (const args of [
+    ["share", "--name", "n", "--member", "a:r_1", "--member", "b:r_1"],
+    ["unshare", "--name", "n"],
+    ["roles"],
+    ["tree", "add", "--name", "n"],
+    ["tree", "remove", "--name", "n"],
+    ["tree", "attach", "--child", "n", "--parent", "m"],
+    ["tree", "detach", "--child", "n"],
+    ["edit", "--file", linesFile],
+  ]) {
+    const r = run([...args, "--plan", "7"]);
+    ok(
+      r.status === 1 &&
+        r.out.startsWith("refused: ") &&
+        r.out.includes("holds no `order`") &&
+        readFileSync(xPath, "utf8") === before,
+      `(x) ${args.slice(0, 2).join(" ")} over a plan with no order was not refused naming it: ${r.status} ${r.out}${r.err}`,
+    );
+  }
+  const noOrder = planOf(CHAIN);
+  delete noOrder.order;
+  writeFileSync(xPath, stringifyYaml(noOrder));
+  const half = run(["check", xPath]);
+  ok(
+    half.status === 1 && half.out.includes("carries `connections` and no `order`"),
+    `(x) check passes a file with connections and no order: ${half.status} ${half.out}`,
+  );
+  writeFileSync(xPath, before);
+}
+
+// (y) A FOLDER IN THE FORM BEFORE kogaki#2134 is refused in one line naming both files, by an act over the plan, by
+// `check` of its file and by `check` of every folder, where it holds no document-plan.yaml too.
+{
+  const at = join(root, "old", "plans");
+  const folder = join(at, "001_o");
+  mkdirSync(folder, { recursive: true });
+  const old = join(folder, "reader-path.yaml");
+  writeFileSync(old, stringifyYaml({ move_source: SOURCE, stretches: stretchOf(["a"]) }));
+  const said = `refused: the keys of ${old} now stand in document-plan.yaml\n`;
+  const file = join(folder, "document-plan.yaml");
+  const alone = run(["check"], at);
+  writePlan(folder, CHAIN);
+  for (const [label, r] of [
+    ["check of every folder, the old file alone", alone],
+    ["check of every folder", run(["check"], at)],
+    ["check of its file", run(["check", file], at)],
+    ["roles", run(["roles", "--plan", "1"], at)],
+  ])
+    ok(r.status === 1 && r.out === said, `(y) ${label} did not refuse the old form in one line: ${r.status} ${r.out}`);
+}
+
+// (z) WHAT THE REPOSITORY HOLDS (kogaki#2134): of a MoveSource's folder git tracks `.gitkeep` and ignores a Passage file,
+// and no file under src/ names reader-path.yaml but the one line refusing the old form.
+{
+  // The pattern of .gitignore that decides a path: one opening `!` keeps it. git before 2.26 exits 0 for both.
+  const decides = (path) =>
+    spawnSync("git", ["check-ignore", "-v", "--no-index", path], { encoding: "utf8" })
+      .stdout.split("\t")[0]
+      .replace(/^.*?:\d+:/, "");
+  ok(
+    decides("move-sources/geopolitics/x.md") === "/move-sources/*/*" &&
+      decides("move-sources/geopolitics/.gitkeep") === "!/move-sources/*/.gitkeep",
+    "(z) git does not ignore a Passage file of a MoveSource, or ignores the .gitkeep of its folder",
+  );
+  const naming = readdirSync("src", { recursive: true })
+    .filter((f) => /\.(mjs|js|json)$/.test(f))
+    .flatMap((f) =>
+      readFileSync(join("src", f), "utf8")
+        .split("\n")
+        .filter((l) => l.includes("reader-path.yaml"))
+        .map(() => f),
+    );
+  ok(
+    naming.join() === "document-plan/place.mjs",
+    `(z) reader-path.yaml stands in more than one line of src/: ${naming}`,
+  );
 }
 
 rmSync(root, { recursive: true, force: true });

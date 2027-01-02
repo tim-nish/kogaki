@@ -36,6 +36,7 @@ const TYPES = {
 export const WORDING = Object.freeze({
   type: (e) => `is not ${TYPES[e.schema] ?? `of the type ${e.schema}`}`,
   required: (e) => `carries no \`${e.params.missingProperty}\``,
+  dependentRequired: (e) => `carries \`${e.params.property}\` and no \`${e.params.missingProperty}\``,
   additionalProperties: (e) => `carries the key \`${e.params.additionalProperty}\`, which it does not declare`,
   minProperties: () => "carries no key",
   minItems: (e) =>

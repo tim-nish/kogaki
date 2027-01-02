@@ -20,9 +20,9 @@ import { resolve, dirname, basename, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { planPathOf } from "./document-plan/place.mjs";
+import { DOCUMENT_PLAN_FILE, planPathOf } from "./document-plan/place.mjs";
 import { planRunsDir } from "./document-plan/runs.mjs";
-import { READER_PATH_FILE, readReaderPath } from "./reader-path/file.mjs";
+import { readReaderPath } from "./reader-path/file.mjs";
 import { draftDir } from "./reader-path/writings.mjs";
 import { DevtoRefusal, articleFields, isDevtoRecordLine, upload, publish } from "./project/devto.mjs";
 import { readingReport } from "./project/reading.mjs";
@@ -298,7 +298,7 @@ function readPlanDraft(given) {
 
 // A PLAN WHOSE READERPATH NAMES NO CLOSING NOTE is refused by `run` and `upload` (kogaki#2119).
 function refuseNoClosingNote(dir) {
-  const path = join(dir, READER_PATH_FILE);
+  const path = join(dir, DOCUMENT_PLAN_FILE);
   const rp = readReaderPath(dir);
   if (rp.absent) fail(`${path} does not exist, so the plan names no \`closing_note\`; nothing was written`);
   if (rp.refusals) fail(`${path} is refused: ${rp.refusals.join("; ")}; nothing was written`);

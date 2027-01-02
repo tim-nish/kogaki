@@ -1,6 +1,7 @@
 // reader-path — the one command that writes a Draft from a plan's ReaderPath (kogaki#2064): `check`, `status`, `write`
-// and `choose`, over `reader-path.yaml` in the plan's folder, each writing left under `draft/` there. The Writer is
+// and `choose`, over `document-plan.yaml` in the plan's folder, each writing left under `draft/` there. The Writer is
 // called once for each writing, the Packet its whole input, with no tool; `check`, `status` and `choose` make no call.
+// `write` refuses a plan that is not finished, and `check` names what it would refuse (kogaki#2134).
 // Each verb, once it is past its refusals, ends by drawing the plan's page again (src/document-plan/page.mjs,
 // kogaki#2069).
 import { spawn } from "node:child_process";
@@ -15,7 +16,7 @@ import {
   draftDir,
   draftText,
   legStates,
-  NO_PASSAGE,
+  missingOf,
   packetOf,
   readChosen,
   stateText,
@@ -49,11 +50,11 @@ function planOf(given) {
   if (named.error) exit(2, [`reader-path: ${named.error}`]);
   const folder = dirname(named.path);
   const rp = readReaderPath(folder);
-  if (rp.absent) exit(1, [`refused: ${join(folder, "reader-path.yaml")} does not exist`]);
+  if (rp.absent) exit(1, [`refused: ${named.path} does not exist`]);
   if (rp.refusals)
     exit(
       1,
-      rp.refusals.map((r) => `refused: reader-path.yaml: ${r}`),
+      rp.refusals.map((r) => `refused: ${DOCUMENT_PLAN_FILE}: ${r}`),
     );
   return { folder, rp };
 }
@@ -118,18 +119,18 @@ async function writeLeg(binary, folder, rp, leg) {
 }
 
 async function write(folder, rp, only) {
-  // A LEG WITH NO PASSAGE IS REFUSED BEFORE ANY CALL (kogaki#2103), each such Leg named.
+  // AN UNFINISHED PLAN IS REFUSED BEFORE ANY CALL (kogaki#2103, kogaki#2134), one line for each thing it lacks.
+  const missing = missingOf(rp, only ? [only] : rp.legs);
+  if (missing.length)
+    exit(
+      1,
+      missing.map((m) => `refused: ${m}`),
+    );
   const due = only
     ? [only]
     : legStates(rp, folder)
         .filter((s) => s.state === TO_BE_WRITTEN)
         .map((s) => s.leg);
-  const bare = due.filter((l) => !l.passage);
-  if (bare.length)
-    exit(
-      1,
-      bare.map((l) => `refused: Leg ${l.number} ${l.id}: ${NO_PASSAGE}; name one under \`passage\``),
-    );
   const binary = resolveJudgeBinary(process.env.KOGAKI_JUDGE_CLI || "claude", process.env.PATH).path;
   mkdirSync(draftDir(folder), { recursive: true });
   let died = [];
@@ -172,7 +173,8 @@ async function main(argv) {
     exit(1, [`refused: Leg ${leg.number} ${leg.id} is fixed: its Statement is its prose`]);
   if (verb === "check") {
     const lines = rp.tops.flatMap((s) => [s.title, ...s.legs.map((l) => `  ${l.number} ${l.id}`)]);
-    return exit(0, [...lines, pageLine(folder)], process.stdout);
+    const missing = missingOf(rp).map((m) => `missing: ${m}`);
+    return exit(missing.length ? 1 : 0, [...lines, ...missing, pageLine(folder)], process.stdout);
   }
   if (verb === "status") {
     const lines = legStates(rp, folder).map(
