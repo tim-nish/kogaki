@@ -1,7 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
 // place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no DocumentPlan (kogaki#2123) and a Leg
-// naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128) and a Stretch with no title (kogaki#2130). Run from
+// naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130) and a plan of a series (kogaki#2131). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -29,6 +30,7 @@ const ok = (cond, msg) => {
 const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
 const { stringifyYaml } = await load("src/yaml.mjs");
 const sheet = await load("src/dossier.mjs");
+const { rootOf } = await load("src/reader-path/file.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "reader-path-"));
 // No file stands here, so the page reads no Unit and no gateway is called.
@@ -162,9 +164,9 @@ function root(name) {
 }
 
 const calls = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean) : []);
-function run(r, args, extra = {}) {
+function run(r, args, extra = {}, plan = "1") {
   rmSync(LOG, { force: true });
-  const out = spawnSync(process.execPath, ["src/reader-path.mjs", ...args, "--plan", "1"], {
+  const out = spawnSync(process.execPath, ["src/reader-path.mjs", ...args, "--plan", plan], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -827,6 +829,63 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
       `check refuses ${name}, naming the key: ${bad.status} ${bad.stderr}`,
     );
   }
+}
+
+// ---- a plan of a series (kogaki#2131): its Passages are found in the folder that holds the plans folder ----
+{
+  const { r, folder } = root("series");
+  const columns = join(r, "plans", "columns");
+  mkdirSync(columns);
+  renameSync(folder, join(columns, "001_fixture"));
+  const at = join(columns, "001_fixture");
+  const textOf = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+  const checked = run(r, ["check"], {}, "columns/1");
+  ok(
+    checked.status === 0 &&
+      checked.stdout.includes("alpha") &&
+      checked.stdout.endsWith(`${join(at, "dossier.html")}\n`),
+    `check over columns/1 finds its Passages and draws its page: ${checked.status} ${checked.stdout}${checked.stderr}`,
+  );
+  ok(
+    textOf(join(at, "dossier.html")).includes("Mountains decide more than kings do."),
+    "the page of a plan of a series holds the text of a Passage",
+  );
+  const wrote = run(r, ["write", "--leg", "alpha"], {}, "columns/1");
+  ok(
+    wrote.status === 0 &&
+      textOf(join(at, "draft", "legs", "alpha", "1", "packet.md")).includes(PASSAGES.geography_first),
+    `write over columns/1 puts the Passage's text into the Packet: ${wrote.status} ${wrote.stderr}`,
+  );
+  const bare = run(r, ["check"]);
+  ok(
+    bare.status === 2 && bare.stderr.includes("carries the number 1"),
+    `a bare number reaches no plan of a series: ${bare.status} ${bare.stderr}`,
+  );
+  // With no KOGAKI_PLANS_DIR the plan is named by its file, and the folder named plans holds the series.
+  const env = { ...process.env, KOGAKI_RS_UNITS: NO_UNITS };
+  delete env.KOGAKI_PLANS_DIR;
+  const file = join(at, "document-plan.yaml");
+  const byFile = spawnSync(process.execPath, ["src/reader-path.mjs", "check", "--plan", file], {
+    encoding: "utf8",
+    env,
+  });
+  const before = process.env.KOGAKI_PLANS_DIR;
+  for (const [plans, folder, holder] of [
+    ["/x/plans", "/x/plans/001_a", "/x"],
+    ["/x/plans", "/x/plans/columns/001_a", "/x"],
+    ["/x/plans", "/x/plans/plans/001_a", "/x"],
+    ["/x/stock", "/x/stock/columns/001_a", "/x"],
+    ["/x/plans/stock", "/x/plans/stock/001_a", "/x/plans"],
+    [null, "/x/plans/001_a", "/x"],
+    [null, "/x/plans/columns/001_a", "/x"],
+  ]) {
+    if (plans === null) delete process.env.KOGAKI_PLANS_DIR;
+    else process.env.KOGAKI_PLANS_DIR = plans;
+    ok(rootOf(folder) === holder, `over the plans folder ${plans}, ${folder} is held by ${holder}: ${rootOf(folder)}`);
+  }
+  if (before === undefined) delete process.env.KOGAKI_PLANS_DIR;
+  else process.env.KOGAKI_PLANS_DIR = before;
+  ok(byFile.status === 0, `check over the file of a plan of a series finds its Passages: ${byFile.stderr}`);
 }
 
 rmSync(base, { recursive: true, force: true });

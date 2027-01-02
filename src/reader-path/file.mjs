@@ -6,7 +6,8 @@
 // with (kogaki#2119).
 // No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { PLANS_DIR, plansDir } from "../document-plan/place.mjs";
 import { parseYaml } from "../yaml.mjs";
 
 export const READER_PATH_FILE = "reader-path.yaml";
@@ -21,8 +22,15 @@ const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isLine = (v) => isText(v) && !v.trim().includes("\n");
 
-// The folder `plans/` stands in, read from a plan's folder.
-export const rootOf = (folder) => dirname(dirname(folder));
+// The folder that holds the plans folder, read from a plan's folder in the plans folder or in a series of it.
+export function rootOf(folder) {
+  const above = dirname(folder);
+  const isPlans = (dir) => resolve(dir) === resolve(plansDir());
+  const inSeries =
+    !isPlans(above) &&
+    (isPlans(dirname(above)) || (basename(above) !== PLANS_DIR && basename(dirname(above)) === PLANS_DIR));
+  return dirname(inSeries ? dirname(above) : above);
+}
 // Where the Passage named by `slug` stands in the MoveSource named by `source`.
 export const passagePath = (root, source, slug) => join(root, MOVE_SOURCES, source, `${slug}.md`);
 // The names standing directly in a folder, none where it does not stand; a name with a path in it is never one.

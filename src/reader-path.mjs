@@ -28,10 +28,10 @@ import { stringifyYaml } from "./yaml.mjs";
 
 const SETTINGS = JSON.parse(readFileSync(new URL("./reader-path-workflow.json", import.meta.url), "utf8")).writer;
 const USAGE =
-  "usage: node src/reader-path.mjs check --plan <number>\n" +
-  "       node src/reader-path.mjs status --plan <number>\n" +
-  "       node src/reader-path.mjs write --plan <number> [--leg <id>]\n" +
-  "       node src/reader-path.mjs choose --plan <number> --leg <id> --writing <k>";
+  "usage: node src/reader-path.mjs check --plan <number | series/number>\n" +
+  "       node src/reader-path.mjs status --plan <number | series/number>\n" +
+  "       node src/reader-path.mjs write --plan <number | series/number> [--leg <id>]\n" +
+  "       node src/reader-path.mjs choose --plan <number | series/number> --leg <id> --writing <k>";
 
 /** @param {number} code @param {string[]} lines @param {NodeJS.WritableStream} [stream] */
 function exit(code, lines, stream = process.stderr) {
