@@ -1,7 +1,7 @@
 // The cases of checks/check-reader-path.sh (kogaki#2064): `node src/reader-path.mjs` over a fixture plan folder of
 // two Stretches (kogaki#2104), three Legs and two, with fixture Passage files, one shared Role and a stand-in program in the Writer's
-// place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no DocumentPlan (kogaki#2123) and a Leg
-// naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130) and a plan of a series (kogaki#2131). Run from
+// place, and the plan's page drawn by `dossier.mjs show --plan`; then a plan with no RS part (kogaki#2123), a plan not
+// finished and a folder in the old form (kogaki#2134), a Leg naming no Passage (kogaki#2103), a fixed Leg (kogaki#2128), a Stretch with no title (kogaki#2130) and a plan of a series (kogaki#2131). Run from
 // the repository root; no model is called.
 import { spawnSync } from "node:child_process";
 import {
@@ -28,9 +28,9 @@ const ok = (cond, msg) => {
   if (!cond) fails.push(msg);
 };
 const load = (p) => import(pathToFileURL(join(resolve("."), p)).href);
-const { stringifyYaml } = await load("src/yaml.mjs");
+const { parseYaml, stringifyYaml } = await load("src/yaml.mjs");
 const sheet = await load("src/dossier.mjs");
-const { rootOf } = await load("src/reader-path/file.mjs");
+const { rootOf, RS_KEYS } = await load("src/reader-path/file.mjs");
 
 const base = mkdtempSync(join(tmpdir(), "reader-path-"));
 // No file stands here, so the page reads no Unit and no gateway is called.
@@ -123,7 +123,15 @@ const readerPath = (over = {}) => ({
   })),
 });
 
-// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan, its ReaderPath and its rs/, and two folders under move-sources/.
+// The ReaderPath `doc` written into the plan's one file in `folder` (kogaki#2134), the RS part the file holds kept.
+function putPath(folder, doc) {
+  const file = join(folder, "document-plan.yaml");
+  const held = existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : {};
+  const rsPart = Object.fromEntries(RS_KEYS.filter((k) => Object.hasOwn(held, k)).map((k) => [k, held[k]]));
+  writeFileSync(file, stringifyYaml({ ...doc, ...rsPart }));
+}
+
+// A FIXTURE ROOT: plans/001_fixture with its DocumentPlan and its rs/, and two folders under move-sources/.
 function root(name) {
   const r = join(base, name);
   const folder = join(r, "plans", "001_fixture");
@@ -159,7 +167,7 @@ function root(name) {
     ],
   };
   writeFileSync(join(folder, "document-plan.yaml"), stringifyYaml(plan));
-  writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(readerPath()));
+  putPath(folder, readerPath());
   return { r, folder };
 }
 
@@ -195,6 +203,13 @@ function snapshot(dir) {
 const only = (snap, prefixes) =>
   Object.fromEntries(Object.entries(snap).filter(([k]) => prefixes.some((p) => k.startsWith(p))));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const linesOf = (text, mark) =>
+  text
+    .split("\n")
+    .filter((l) => l.startsWith(mark))
+    .map((l) => l.slice(mark.length));
+const missingIn = (out) => linesOf(out.stdout, "missing: ");
+const refusedIn = (out) => linesOf(out.stderr, "refused: ");
 const statusOf = (out) =>
   Object.fromEntries(
     out.stdout
@@ -209,7 +224,7 @@ const statusOf = (out) =>
 {
   const { r, folder } = root("refusals");
   const bad = (name, doc, reason) => {
-    writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(doc));
+    putPath(folder, doc);
     const out = run(r, ["check"]);
     ok(out.status === 1 && out.stderr.includes(reason), `check refuses ${name} saying "${reason}": ${out.stderr}`);
   };
@@ -219,9 +234,14 @@ const statusOf = (out) =>
     { ...doc, stretches: [doc.stretches[0], { id: "empty", title: "Empty", holds: [] }] },
     "Stretch 2 (empty) holds no Leg and no Stretch",
   );
-  const noStatement = readerPath();
-  delete noStatement.stretches[0].holds[1].statement;
-  bad("a Leg with no statement", noStatement, "Stretch 1 (first), member 2 (bravo) has no `statement`");
+  const listed = readerPath();
+  listed.stretches[0].holds[1].statement = ["A list."];
+  bad(
+    "a statement that is a list",
+    listed,
+    "Stretch 1 (first), member 2 (bravo): its `statement` is not non-empty text",
+  );
+  bad("an eighth key", { ...readerPath(), corpus: SOURCE }, "`role_tree`: `corpus`");
   const twice = readerPath();
   twice.stretches[1].holds[1].id = "alpha";
   bad("an id found twice", twice, "the id alpha is found twice");
@@ -239,12 +259,8 @@ const statusOf = (out) =>
     readerPath({ echo: { passage: "no_such_passage" } }),
     "the passage no_such_passage names no file under move-sources/fixture_source/",
   );
-  // THE MOVESOURCE (kogaki#2126): missing, not one line, naming no folder, and a Passage standing only in another one.
-  const unnamed = readerPath();
-  delete unnamed.move_source;
-  bad("a file with no move_source", unnamed, "the file has no `move_source`");
+  // THE MOVESOURCE (kogaki#2126): not one line, naming no folder, and a Passage standing only in another one.
   for (const [name, value] of [
-    ["an empty move_source", ""],
     ["a move_source of two lines", "one\ntwo"],
     ["a move_source that is a list", [SOURCE]],
   ])
@@ -261,7 +277,7 @@ const statusOf = (out) =>
       readerPath({ echo: { passage: slug } }),
       `the passage ${slug} names no file under move-sources/fixture_source/`,
     );
-  writeFileSync(join(folder, "reader-path.yaml"), stringifyYaml(readerPath()));
+  putPath(folder, readerPath());
   const good = run(r, ["check"]);
   ok(
     good.status === 0 &&
@@ -274,25 +290,22 @@ const statusOf = (out) =>
 {
   const { folder: f4 } = root("nested");
   const leg = (id) => ({ id, statement: STATEMENTS[id] });
-  writeFileSync(
-    join(f4, "reader-path.yaml"),
-    stringifyYaml({
-      move_source: SOURCE,
-      stretches: [
-        { id: "one", title: "One", holds: [leg("alpha")] },
-        {
-          id: "two",
-          title: "Two",
-          holds: [
-            leg("bravo"),
-            { id: "two_a", title: "Two a", holds: [leg("charlie")] },
-            leg("delta"),
-            { id: "two_b", title: "Two b", holds: [{ id: "deep", title: "Deep", holds: [leg("echo")] }] },
-          ],
-        },
-      ],
-    }),
-  );
+  putPath(f4, {
+    move_source: SOURCE,
+    stretches: [
+      { id: "one", title: "One", holds: [leg("alpha")] },
+      {
+        id: "two",
+        title: "Two",
+        holds: [
+          leg("bravo"),
+          { id: "two_a", title: "Two a", holds: [leg("charlie")] },
+          leg("delta"),
+          { id: "two_b", title: "Two b", holds: [{ id: "deep", title: "Deep", holds: [leg("echo")] }] },
+        ],
+      },
+    ],
+  });
   const { readReaderPath, allStretches } = await load("src/reader-path/file.mjs");
   const read = readReaderPath(f4);
   const numbers = (read.legs || []).map((l) => `${l.number}${l.id}${l.stretch}`).join(" ");
@@ -411,10 +424,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
 }
 {
   const before = snapshot(draft);
-  writeFileSync(
-    join(folder, "reader-path.yaml"),
-    stringifyYaml(readerPath({ bravo: { statement: "A check looks where it is told, and nowhere else." } })),
-  );
+  putPath(folder, readerPath({ bravo: { statement: "A check looks where it is told, and nowhere else." } }));
   const s = statusOf(run(r, ["status"]));
   ok(
     s.bravo?.startsWith("to be written") && s.charlie?.startsWith("to be written"),
@@ -511,13 +521,11 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   );
 }
 {
-  writeFileSync(
-    join(folder, "reader-path.yaml"),
-    stringifyYaml(
-      readerPath({
-        bravo: { statement: "A check looks where it is told, and nowhere else.", passage: "geography_first" },
-      }),
-    ),
+  putPath(
+    folder,
+    readerPath({
+      bravo: { statement: "A check looks where it is told, and nowhere else.", passage: "geography_first" },
+    }),
   );
   const out = run(r, ["write"]);
   ok(
@@ -569,22 +577,23 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   );
 }
 
-// ---- a plan with a ReaderPath and no DocumentPlan (kogaki#2123): its page is drawn from the ReaderPath and the Draft ----
+// ---- a plan with no RS part (kogaki#2123, kogaki#2134): its page is drawn from the ReaderPath and the Draft ----
 {
   const { r: r6, folder: f6 } = root("bare-plan");
-  rmSync(join(f6, "document-plan.yaml"));
+  const NOTE6 = "A closing note no Leg holds.";
+  writeFileSync(join(f6, "document-plan.yaml"), stringifyYaml({ ...readerPath(), closing_note: NOTE6 }));
   rmSync(join(f6, "rs"), { recursive: true, force: true });
   const dossier = join(f6, "dossier.html");
   const checked = run(r6, ["check"]);
   ok(
     checked.status === 0 && checked.stdout.trim().split("\n").at(-1) === dossier && existsSync(dossier),
-    `check over a plan with no document-plan.yaml and no rs/ did not draw the page and print its path last: ${checked.status} ${checked.stdout}${checked.stderr}`,
+    `check over a plan with no order and no rs/ did not draw the page and print its path last: ${checked.status} ${checked.stdout}${checked.stderr}`,
   );
   const page = existsSync(dossier) ? readFileSync(dossier, "utf8") : "";
   const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   ok(
     Object.values(STATEMENTS).every((t) => page.includes(esc(t))) && page.includes(sheet.COPY_LABEL),
-    "the page of a plan with no DocumentPlan holds each Leg's Statement and the copy control",
+    "the page of a plan with no RS part holds each Leg's Statement and the copy control",
   );
   const nodes = new Set([...page.matchAll(/click (l\d+) href/g)].map((m) => m[1]));
   ok(nodes.size === 5, `the ReaderPath graph holds one node for each of the five Legs: ${[...nodes]}`);
@@ -592,25 +601,44 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     !['id="roletree"', 'id="roles"', 'id="units"', "<h4>Roles</h4>", "<h4>Relations</h4>"].some((t) =>
       page.includes(t),
     ) && !page.includes(esc(sheet.NO_RS_LINE)),
-    "the page of a plan with no DocumentPlan holds no RoleTree, Roles or Units part, no RS card and no line about a missing RS file",
+    "the page of a plan with no RS part holds no RoleTree, Roles or Units part, no RS card and no line about a missing RS file",
   );
-  const written = run(r6, ["write"]);
+  const written = run(r6, ["write"], { STANDIN_PLAIN: "1" });
   const after = existsSync(dossier) ? readFileSync(dossier, "utf8") : "";
   ok(
     written.status === 0 &&
       Object.keys(STATEMENTS).every((id) =>
         after.includes(esc(readFileSync(join(f6, "draft", "legs", id, "1", "prose.md"), "utf8").trim())),
       ),
-    `after write the page of a plan with no DocumentPlan holds the prose of the Draft: ${written.status} ${written.stderr}`,
+    `after write the page of a plan with no RS part holds the prose of the Draft: ${written.status} ${written.stderr}`,
   );
-  // A FOLDER WITH NEITHER FILE has no page, and the line says so.
+  // THE OUTPUT OF THE SAME PLAN AT 7c1edc75, where a file `reader-path.yaml` held it alone (kogaki#2134).
+  const recorded = JSON.parse(readFileSync("checks/fixtures/reader-path/no-rs-part-7c1edc75.json", "utf8"));
+  writeFileSync(join(f6, "projection.md"), recorded.fields);
+  const projected = spawnSync(process.execPath, ["src/project.mjs", "run", "--plan", "1", "--profile", "dev.to"], {
+    encoding: "utf8",
+    env: { ...process.env, KOGAKI_PLANS_DIR: join(r6, "plans") },
+  });
+  const textOf = (...at) => (existsSync(join(f6, ...at)) ? readFileSync(join(f6, ...at), "utf8") : "");
+  const partsOf = (html) => html.slice(html.indexOf("<body>"), html.indexOf("<script>", html.indexOf("<body>")));
+  ok(
+    checked.stdout.replace(f6, "") === recorded.check && checked.stderr === "",
+    `check over a plan with no RS part does not print what it printed at 7c1edc75: ${checked.stdout}`,
+  );
+  ok(textOf("draft", "draft.md") === recorded.draft, "the Draft of a plan with no RS part is not the one of 7c1edc75");
+  ok(partsOf(after) === recorded.page, "the page of a plan with no RS part does not hold the parts drawn at 7c1edc75");
+  ok(
+    projected.status === 0 && textOf("article.dev.to.md") === recorded.article,
+    `the Article of a plan with no RS part is not the one of 7c1edc75: ${projected.stderr}`,
+  );
+  // A FOLDER WITH NO PLAN FILE has no page, and the line says so.
   const { redrawPage } = await load("src/document-plan/page.mjs");
   const empty = join(base, "neither", "plans", "009_empty");
   mkdirSync(empty, { recursive: true });
   const said = redrawPage(join(empty, "document-plan.yaml"));
   ok(
     said.startsWith("page: not drawn") && !existsSync(join(empty, "dossier.html")),
-    `a folder with neither document-plan.yaml nor reader-path.yaml did not end with the line that no page was drawn: ${said}`,
+    `a folder with no document-plan.yaml did not end with the line that no page was drawn: ${said}`,
   );
 }
 
@@ -619,11 +647,14 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   const { r: r3, folder: f3 } = root("bare");
   const doc = readerPath();
   delete doc.stretches[1].holds[0].passage;
-  writeFileSync(join(f3, "reader-path.yaml"), stringifyYaml(doc));
+  putPath(f3, doc);
   const checked = run(r3, ["check"]);
   ok(
-    checked.status === 0 && checked.stdout.includes("4 delta"),
-    `check refuses a ReaderPath whose Leg names no passage: ${checked.status} ${checked.stdout}${checked.stderr}`,
+    checked.status === 1 &&
+      checked.stdout.includes("4 delta") &&
+      checked.stderr === "" &&
+      same(missingIn(checked), ["Leg 4 delta: no Passage is chosen; name one under `passage`"]),
+    `check does not name the one Leg with no Passage after the Legs and exit 1: ${checked.status} ${checked.stdout}${checked.stderr}`,
   );
   const refused = run(r3, ["write", "--leg", "delta"]);
   ok(
@@ -644,6 +675,108 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
   );
 }
 
+// ---- a plan not finished (kogaki#2134): `check` names what `write` refuses, one line for each thing ----
+{
+  const { r: r9, folder: f9 } = root("unfinished");
+  rmSync(f9, { recursive: true, force: true });
+  const env = { ...process.env, KOGAKI_PLANS_DIR: join(r9, "plans") };
+  const act = (...args) => spawnSync(process.execPath, args, { encoding: "utf8", env });
+  const made = act("src/document-plan.mjs", "create", "--label", "fixture");
+  const file = join(f9, "document-plan.yaml");
+  const lacks = [
+    "the plan names no MoveSource; name one under `move_source`",
+    "Leg 1 leg_1: no Statement is written; write one under `statement`",
+    "Leg 1 leg_1: no Passage is chosen; name one under `passage`",
+  ];
+  const checked = run(r9, ["check"]);
+  ok(
+    made.status === 0 &&
+      checked.status === 1 &&
+      checked.stdout.includes("  1 leg_1\nmissing: ") &&
+      same(missingIn(checked), lacks) &&
+      checked.stdout.endsWith(`${join(f9, "dossier.html")}\n`),
+    `check over the plan create made does not print its Leg and three missing: lines and exit 1: ${made.stdout}${checked.status} ${checked.stdout}${checked.stderr}`,
+  );
+  for (const args of [["write"], ["write", "--leg", "leg_1"]]) {
+    const refused = run(r9, args);
+    ok(
+      refused.status === 1 &&
+        same(refusedIn(refused), lacks) &&
+        refused.calls.length === 0 &&
+        !existsSync(join(f9, "draft")),
+      `${args.join(" ")} over the plan create made does not print three refused: lines with no call: ${refused.status} ${refused.calls} ${refused.stderr}`,
+    );
+  }
+  ok(
+    statusOf(run(r9, ["status"])).leg_1 === "to be written (no Passage is chosen)",
+    "status does not read the plan create made",
+  );
+  // THE THREE FILLED IN by hand, in the lines `create` wrote.
+  const filled = readFileSync(file, "utf8")
+    .replace("move_source:", `move_source: ${SOURCE}`)
+    .replace("statement:", "statement: A walker skips a file.\n        passage: geography_first");
+  writeFileSync(file, filled);
+  const whole = run(r9, ["check"]);
+  const wrote = run(r9, ["write"], { STANDIN_PLAIN: "1" });
+  ok(
+    whole.status === 0 && missingIn(whole).length === 0,
+    `check over the plan filled in does not exit 0 with no missing: line: ${whole.status} ${whole.stdout}${whole.stderr}`,
+  );
+  ok(
+    wrote.status === 0 &&
+      same(wrote.calls, ["1"]) &&
+      readFileSync(join(f9, "draft", "draft.md"), "utf8") === "Prose 1: A walker skips a file.\n",
+    `write over the plan filled in does not write its Draft: ${wrote.status} ${wrote.stderr}`,
+  );
+  // THE MOVESOURCE TAKEN AWAY from a written plan: read by every verb, and refused by `write` alone.
+  writeFileSync(file, filled.replace(`move_source: ${SOURCE}`, 'move_source: ""'));
+  const again = run(r9, ["check"]);
+  ok(
+    same(missingIn(again), lacks.slice(0, 1)) &&
+      again.stdout.endsWith("dossier.html\n") &&
+      statusOf(run(r9, ["status"])).leg_1 === "to be written (the plan names no MoveSource)",
+    `a written plan whose MoveSource is taken away is not read and drawn: ${again.status} ${again.stdout}${again.stderr}`,
+  );
+  // `write --leg` ASKS FOR THAT LEG ALONE, and a fixed Leg for a Statement and no Passage.
+  const two = readerPath();
+  delete two.stretches[0].holds[0].passage;
+  two.stretches[1].holds[1] = { id: "echo", statement: null, fixed: true };
+  writeFileSync(file, stringifyYaml(two));
+  const other = run(r9, ["write", "--leg", "delta"]);
+  const all = run(r9, ["write"]);
+  ok(
+    other.status === 0 && same(other.calls, ["4"]),
+    `write --leg is refused for what another Leg lacks: ${other.status} ${other.stderr}`,
+  );
+  ok(
+    all.status === 1 &&
+      all.calls.length === 0 &&
+      same(refusedIn(all), [
+        "Leg 1 alpha: no Passage is chosen; name one under `passage`",
+        "Leg 5 echo: no Statement is written; write one under `statement`",
+      ]),
+    `write does not name each Leg that lacks something: ${all.status} ${all.stderr}`,
+  );
+}
+
+// ---- a folder in the form before kogaki#2134 is refused, the line naming both files ----
+{
+  const { r: r10, folder: f10 } = root("old-form");
+  writeFileSync(join(f10, "reader-path.yaml"), stringifyYaml(readerPath()));
+  const before = snapshot(f10);
+  for (const verb of ["check", "status", "write"]) {
+    const out = run(r10, [verb]);
+    ok(
+      out.status !== 0 &&
+        out.stderr.trim().split("\n").length === 1 &&
+        out.stderr.includes(`${join(f10, "reader-path.yaml")} now stand in document-plan.yaml`) &&
+        out.calls.length === 0 &&
+        same(before, snapshot(f10)),
+      `${verb} over a folder holding reader-path.yaml is not refused in one line naming both files: ${out.status} ${out.stdout}${out.stderr}`,
+    );
+  }
+}
+
 // ---- a fixed Leg (kogaki#2128): its Statement is its prose, and the Writer is not called for it ----
 {
   const { r: r7, folder: f7 } = root("fixed");
@@ -654,7 +787,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     doc.stretches[0].holds[0] = { id: "alpha", statement, fixed: true, ...over };
     return doc;
   };
-  const put = (doc) => writeFileSync(join(f7, "reader-path.yaml"), stringifyYaml(doc));
+  const put = (doc) => putPath(f7, doc);
   const draftOf = () => (existsSync(join(d7, "draft.md")) ? readFileSync(join(d7, "draft.md"), "utf8") : "");
   for (const [name, over, reason] of [
     ["fixed: false", { fixed: false }, "its `fixed` is not `true`"],
@@ -726,7 +859,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
 {
   const { r: r8, folder: f8 } = root("untitled");
   const d8 = join(f8, "draft");
-  const put = (doc) => writeFileSync(join(f8, "reader-path.yaml"), stringifyYaml(doc));
+  const put = (doc) => putPath(f8, doc);
   const ids = Object.keys(STATEMENTS);
   const proseOf = (id) => readFileSync(join(d8, "legs", id, "1", "prose.md"), "utf8").trim();
   const packetOf = (id) => readFileSync(join(d8, "legs", id, "1", "packet.md"), "utf8");
@@ -793,7 +926,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
 {
   const { r: r5, folder: f5 } = root("closing");
   const NOTE = "A closing note no Leg holds.";
-  writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml({ ...readerPath(), closing_note: NOTE }));
+  putPath(f5, { ...readerPath(), closing_note: NOTE });
   const out = run(r5, ["write"]);
   const d5 = join(f5, "draft");
   const text = existsSync(join(d5, "draft.md")) ? readFileSync(join(d5, "draft.md"), "utf8") : "";
@@ -810,7 +943,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     ),
     "no Packet and no prose file of a Leg holds the closing note",
   );
-  writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml(readerPath()));
+  putPath(f5, readerPath());
   run(r5, ["choose", "--leg", "echo", "--writing", "1"]);
   const plain = readFileSync(join(d5, "draft.md"), "utf8");
   ok(
@@ -822,7 +955,7 @@ const prose = (id, k = 1) => readFileSync(join(draft, "legs", id, String(k), "pr
     ["a note of two lines", "One line.\nAnother line."],
     ["a note that is a list", ["One line."]],
   ]) {
-    writeFileSync(join(f5, "reader-path.yaml"), stringifyYaml({ ...readerPath(), closing_note: value }));
+    putPath(f5, { ...readerPath(), closing_note: value });
     const bad = run(r5, ["check"]);
     ok(
       bad.status === 1 && bad.stderr.includes("`closing_note` is not one non-empty line of text"),

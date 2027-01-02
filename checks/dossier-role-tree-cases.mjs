@@ -498,16 +498,13 @@ const held = structuredClone(FILES);
 held.b.roles.pop();
 for (const [n, record] of Object.entries(held))
   writeFileSync(join(root, "plans", "001_p", "rs", `${n}.yaml`), stringifyYaml(record));
-writeFileSync(
-  join(root, "plans", "001_p", "reader-path.yaml"),
-  stringifyYaml({
-    move_source: "fixture_source",
-    stretches: [{ id: "only", title: "Only", holds: legs.map((l) => ({ id: l.id, statement: l.statement })) }],
-  }),
-);
+const readerPath = {
+  move_source: "fixture_source",
+  stretches: [{ id: "only", title: "Only", holds: legs.map((l) => ({ id: l.id, statement: l.statement })) }],
+};
 const planFile = join(root, "plans", "001_p", "document-plan.yaml");
 const show = (plan) => {
-  writeFileSync(planFile, stringifyYaml(plan));
+  writeFileSync(planFile, stringifyYaml({ ...readerPath, ...plan }));
   return spawnSync(process.execPath, ["src/dossier.mjs", "show", "--plan", planFile], {
     encoding: "utf8",
     timeout: 60000,

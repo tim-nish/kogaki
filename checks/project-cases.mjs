@@ -56,8 +56,7 @@ const readerPath = (closing) => READER_PATH + (closing ? 'closing_note: "A closi
 function plan(number, label, { draft = null, fields = null, closing = true } = {}) {
   const dir = join(PLANS, `${number}_${label}`);
   mkdirSync(join(dir, "draft"), { recursive: true });
-  writeFileSync(join(dir, "document-plan.yaml"), "title: A plan\n");
-  writeFileSync(join(dir, "reader-path.yaml"), readerPath(closing));
+  writeFileSync(join(dir, "document-plan.yaml"), readerPath(closing));
   if (draft !== null) writeFileSync(join(dir, "draft", "draft.md"), draft);
   if (fields !== null) writeFileSync(join(dir, "projection.md"), fields);
   return dir;
@@ -261,7 +260,7 @@ async function devtoCases() {
   // UPLOAD of a plan whose ReaderPath holds no closing_note (kogaki#2119) is refused and sends nothing.
   const unnoted = plan("061", "noclosingupload", { draft: DRAFT, fields: FIELDS });
   runPlan(61);
-  writeFileSync(join(unnoted, "reader-path.yaml"), readerPath(false));
+  writeFileSync(join(unnoted, "document-plan.yaml"), readerPath(false));
   reset();
   const noNote = await act("upload", 61);
   ok(
@@ -912,8 +911,7 @@ async function readingCases() {
   const make = (name) => {
     const dir = join(root, name);
     mkdirSync(join(dir, "draft"), { recursive: true });
-    writeFileSync(join(dir, "document-plan.yaml"), "title: A plan\n");
-    writeFileSync(join(dir, "reader-path.yaml"), readerPath(true));
+    writeFileSync(join(dir, "document-plan.yaml"), readerPath(true));
     writeFileSync(join(dir, "draft", "draft.md"), DRAFT);
     writeFileSync(join(dir, "projection.md"), FIELDS);
     return dir;
@@ -1252,16 +1250,27 @@ try {
   const unnoted = project(["run", "--plan", "60", "--profile", "dev.to"]);
   ok(
     unnoted.status !== 0 &&
-      unnoted.stderr.includes(join(bare, "reader-path.yaml")) &&
+      unnoted.stderr.includes(join(bare, "document-plan.yaml")) &&
       unnoted.stderr.includes("`closing_note`") &&
       !existsSync(join(bare, "article.dev.to.md")),
     `run --plan on a plan whose ReaderPath holds no closing_note is refused naming the file and the key, and writes no Article (got ${unnoted.status}: ${unnoted.stderr.trim()})`,
   );
-  rmSync(join(bare, "reader-path.yaml"));
+  rmSync(join(bare, "document-plan.yaml"));
   const nofile = project(["run", "--plan", "60", "--profile", "dev.to"]);
   ok(
     nofile.status !== 0 && nofile.stderr.includes("`closing_note`") && !existsSync(join(bare, "article.dev.to.md")),
-    `run --plan on a plan with no ReaderPath file is refused and writes no Article (got ${nofile.status}: ${nofile.stderr.trim()})`,
+    `run --plan on a plan with no plan file is refused and writes no Article (got ${nofile.status}: ${nofile.stderr.trim()})`,
+  );
+
+  // THE FOLDER IN THE OLD FORM (kogaki#2134): `run` is refused in one line naming both files, and writes no Article.
+  const old = plan("062", "oldform", { draft: DRAFT, fields: FIELDS });
+  writeFileSync(join(old, "reader-path.yaml"), readerPath(true));
+  const oldForm = project(["run", "--plan", "62", "--profile", "dev.to"]);
+  ok(
+    oldForm.status !== 0 &&
+      oldForm.stderr.includes(`${join(old, "reader-path.yaml")} now stand in document-plan.yaml`) &&
+      !existsSync(join(old, "article.dev.to.md")),
+    `run --plan on a folder holding reader-path.yaml is refused naming both files, and writes no Article (got ${oldForm.status}: ${oldForm.stderr.trim()})`,
   );
 
   // A RELATIVE IMAGE LINK.

@@ -2,11 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "document-plan",
   "title": "DocumentPlan",
-  "description": "plans/<number>_<label>/document-plan.yaml: the RSs of one article in reading order, the connections attaching each Satellite to its Nucleus, the shared Roles and the RoleTree. document-plan.rules.json names what this schema does not state.",
+  "description": "plans/<number>_<label>/document-plan.yaml: the MoveSource, the ReaderPath and the closing note, whose form src/reader-path/file.mjs reads, and the RS part a plan may hold: the RSs of one article in reading order, the connections attaching each Satellite to its Nucleus, the shared Roles and the RoleTree. document-plan.rules.json names what this schema does not state.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["order", "connections"],
+  "dependentRequired": {
+    "order": ["connections"],
+    "connections": ["order"],
+    "shared_roles": ["order"],
+    "role_tree": ["order"]
+  },
   "properties": {
+    "move_source": {},
+    "stretches": {},
+    "closing_note": {},
     "order": {
       "$ref": "#/$defs/order"
     },

@@ -15,6 +15,8 @@ their policy pins, and are re-checked against the served surface at pickup.
 quoted from served renderings at pins. Kogaki
 guarantees citations; the substrate guarantees facts.
 
+**Plan.** A plan has one file, `document-plan.yaml`, in its folder under `plans/`. `node src/document-plan.mjs create --label <label>` makes the folder and writes the file with nothing filled in.
+
 **Dossier.** The maintainer reads a plan in the browser as its Dossier, the file `dossier.html` in the plan's folder under `plans/`. Every command over a plan redraws it. The maintainer never writes the page. The session opens the browser only when the maintainer asks.
 
 ## Compact Instructions

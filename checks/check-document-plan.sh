@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check-document-plan -- the DocumentPlans under plans/ (kogaki#1976): the `create` verb of
-# src/document-plan.mjs over RS files of the cases' own, its refusals, the reader, the `check` verb and the relation
-# list. The cases are checks/document-plan-cases.mjs, with no model call; this member compares their count with its
+# src/document-plan.mjs, which makes a plan with nothing filled in (kogaki#2134), the acts over a plan's RS part, the
+# refusals, the reader, the `check` verb and the relation list. The cases are checks/document-plan-cases.mjs, with no model call; this member compares their count with its
 # `case_floor` in both directions (kogaki#661, kogaki#970).
 set -u
 cd "$(dirname "$0")/.."

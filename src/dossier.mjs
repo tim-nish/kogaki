@@ -20,17 +20,10 @@ import {
 import { applyRoleLine, roleDataOf, roleNodesOf, roleStateOf } from "./document-plan/role-lines.mjs";
 import { nucleusPath, readDocumentPlan } from "./document-plan/file.mjs";
 import { roleTreeHeldRefusal } from "./document-plan/role-tree-file.mjs";
-import { PAGE_FILE, PLAN_RS_DIR, planPathOf } from "./document-plan/place.mjs";
+import { DOCUMENT_PLAN_FILE, PAGE_FILE, PLAN_RS_DIR, planPathOf } from "./document-plan/place.mjs";
 import { DISCARDED, nameOf, readRs, RESTS_ON } from "./rs/file.mjs";
 import { unitTexts } from "./unit-address.mjs";
-import {
-  allStretches,
-  passagePath,
-  passageText,
-  READER_PATH_FILE,
-  readReaderPath,
-  rootOf,
-} from "./reader-path/file.mjs";
+import { allStretches, passagePath, passageText, readReaderPath, rootOf } from "./reader-path/file.mjs";
 import { check as checkDocumentPlan } from "./document-plan.mjs";
 import {
   draftDir,
@@ -514,7 +507,7 @@ function roleTreePart(rp, records, shared, tree) {
 
 // ---- A PLAN'S PAGE OVER ITS READERPATH (kogaki#2064): the Legs in the ReaderPath's order, each Stretch under its
 // title, each Leg's card carrying its Statement, Passage, Packet and Prose, then its RS file where it has one ----
-export const ORDER_LINE = "document-plan.yaml orders the Legs otherwise; this page follows reader-path.yaml.";
+export const ORDER_LINE = "`order` in document-plan.yaml orders the Legs otherwise; this page follows `stretches`.";
 export const OTHER_WORDING_LINE = "The RS file was read from another wording than the Statement.";
 export const NO_RS_LINE = "No RS was read for this Leg.";
 export const NO_WRITING_LINE = "No writing is chosen.";
@@ -735,7 +728,9 @@ function legCard(d, rs, join, shared, served, labelOf, bare = false) {
     (leg.fixed
       ? line(FIXED_LINE)
       : heading(4, "Passage") +
-        (leg.passage ? line(leg.passage) + folded("The Passage's text", d.passage) : line(NO_PASSAGE_LINE, "muted")) +
+        (leg.passage
+          ? line(leg.passage) + (d.passage === null ? "" : folded("The Passage's text", d.passage))
+          : line(NO_PASSAGE_LINE, "muted")) +
         heading(4, "Packet") +
         (d.chosen ? folded(d.packet.split("\n")[0], d.packet) : line(NO_WRITING_LINE, "muted")) +
         heading(4, "Prose") +
@@ -793,8 +788,8 @@ function japanesePart({ en, ja }) {
 
 // `legs` holds, for each Leg in the ReaderPath's order, the Leg and what `legCard` draws; `records` maps a Leg's id,
 // and each RS the DocumentPlan orders, to what readRs returned where its file exists; `missing` names the first RS
-// the DocumentPlan orders that has no file, or null. A null `plan` draws the page of a plan with no DocumentPlan
-// (kogaki#2123): from the ReaderPath and the Draft alone, with no part and no line that reads an RS file.
+// the DocumentPlan orders that has no file, or null. A null `plan` draws the page of a plan with no `order`
+// (kogaki#2123, kogaki#2134): from the ReaderPath and the Draft alone, with no part and no line that reads an RS file.
 export function renderReaderPathPage({ name, plan: given, rp, legs, records, missing, served, japanese = null }) {
   const bare = !given;
   const plan = given ?? { order: rp.legs.map((l) => l.id), connections: [], shared_roles: [] };
@@ -932,7 +927,7 @@ function legsOf(rp, folder, root) {
       state: s.state,
       reason: s.reason,
       chosen: s.chosen,
-      passage: s.leg.passage ? passageText(passagePath(root, rp.move_source, s.leg.passage)) : null,
+      passage: s.leg.passage && rp.move_source ? passageText(passagePath(root, rp.move_source, s.leg.passage)) : null,
       packet: dir ? readFileSync(join(dir, "packet.md"), "utf8") : null,
       prose: s.state === FIXED ? s.leg.statement : dir ? proseOf(folder, s.leg.id, s.chosen) : null,
     };
@@ -952,28 +947,24 @@ function japaneseOf(folder) {
 export const NOT_DRAWN = "dossier: not drawn:";
 
 // WHAT THE PLAN'S INITIAL STATE LACKS (kogaki#2103), one line for each missing part, none where it is whole: the plan's
-// file passing `document-plan.mjs check`, its ReaderPath passing its reader, an RS file for every Leg, and a shared
-// Role. No Passage and no Draft is asked for.
+// file passing `document-plan.mjs check` and, where it holds an `order` (kogaki#2134), an RS file for every Leg and a
+// shared Role. No Statement, no Passage and no Draft is asked for.
 function initialStateGaps(abs, at) {
   const folder = dirname(abs);
-  const gaps = [];
   const rp = readReaderPath(folder);
-  // The plan's file is read against its ReaderPath (kogaki#2104), so it is checked only beside a whole one.
-  const plan = !existsSync(abs)
-    ? { status: 1, lines: [`${at(abs)} does not exist`] }
-    : rp.absent || rp.refusals
-      ? { status: 0, lines: [], unread: true }
-      : checkDocumentPlan([abs]);
-  if (plan.status !== 0) gaps.push(...plan.lines.map((l) => l.replace(/^refused: /, "")));
-  else if (!plan.unread && !(readDocumentPlan(abs, at(abs)).plan.shared_roles || []).length)
+  if (rp.absent) return [`${at(abs)} does not exist`];
+  if (rp.refusals) return rp.refusals.map((r) => `${DOCUMENT_PLAN_FILE}: ${r}`);
+  const gaps = [];
+  const checked = checkDocumentPlan([abs]);
+  const plan = checked.status === 0 ? readDocumentPlan(abs, at(abs)).plan : null;
+  if (!plan) gaps.push(...checked.lines.map((l) => l.replace(/^refused: /, "")));
+  else if (!plan.order) return [];
+  else if (!(plan.shared_roles || []).length)
     gaps.push(`${at(abs)} holds no shared Role; \`node src/document-plan.mjs share\` adds one`);
-  if (rp.absent) gaps.push(`${at(join(folder, READER_PATH_FILE))} does not exist`);
-  else if (rp.refusals) gaps.push(...rp.refusals.map((r) => `${READER_PATH_FILE}: ${r}`));
-  else
-    for (const leg of rp.legs) {
-      const file = join(folder, PLAN_RS_DIR, `${leg.id}.yaml`);
-      if (!existsSync(file)) gaps.push(`the Leg ${leg.number} ${leg.id} has no RS file ${at(file)}`);
-    }
+  for (const leg of rp.legs) {
+    const file = join(folder, PLAN_RS_DIR, `${leg.id}.yaml`);
+    if (!existsSync(file)) gaps.push(`the Leg ${leg.number} ${leg.id} has no RS file ${at(file)}`);
+  }
   return gaps;
 }
 
@@ -992,16 +983,21 @@ function showPlanMain(planPath) {
   const abs = named.path;
   const root = rootOf(dirname(abs));
   const at = (p) => relative(root, p).split("\\").join("/");
-  // A plan with a whole ReaderPath and no DocumentPlan gets the page drawn from them alone (kogaki#2123).
-  const bareRp = existsSync(abs) ? null : readReaderPath(dirname(abs));
-  if (bareRp && !bareRp.absent && !bareRp.refusals) {
-    const folder = dirname(abs);
-    const legs = legsOf(bareRp, folder, root);
+  const gaps = initialStateGaps(abs, at);
+  if (gaps.length) {
+    for (const g of gaps) process.stderr.write(`${NOT_DRAWN} ${g}\n`);
+    process.exit(1);
+  }
+  const { plan, rp } = readDocumentPlan(abs, at(abs));
+  const folder = dirname(abs);
+  const name = basename(folder);
+  // A plan with no `order` gets the page drawn from its ReaderPath and its Draft alone (kogaki#2123, kogaki#2134).
+  if (!plan.order) {
     const html = renderReaderPathPage({
-      name: basename(folder),
+      name,
       plan: null,
-      rp: bareRp,
-      legs,
+      rp,
+      legs: legsOf(rp, folder, root),
       records: new Map(),
       missing: null,
       served: { ok: true, units: new Map() },
@@ -1009,15 +1005,7 @@ function showPlanMain(planPath) {
     });
     return writePlanPage(abs, html);
   }
-  const gaps = initialStateGaps(abs, at);
-  if (gaps.length) {
-    for (const g of gaps) process.stderr.write(`${NOT_DRAWN} ${g}\n`);
-    process.exit(1);
-  }
-  const read = readDocumentPlan(abs, at(abs));
-  const rp = readReaderPath(dirname(abs));
-  const name = basename(dirname(abs));
-  const page = readerPathPage({ name, plan: read.plan, rp, folder: dirname(abs), root, at });
+  const page = readerPathPage({ name, plan, rp, folder, root, at });
   if (page.error) {
     process.stderr.write(`dossier: ${page.error}\n`);
     process.exit(1);

@@ -89,7 +89,13 @@ const worded = new Set();
 for (const [keyword, record, change, said] of [
   ["type", "document-plan", (r) => (r.connections = "none"), "f: `connections` is not a list"],
   ["type", "document-plan", (r) => (r.connections[1] = "b:evidence:a"), "f: the `connections` entry 2 is not a record"],
-  ["required", "document-plan", (r) => delete r.order, "f carries no `order`"],
+  [
+    "required",
+    "document-plan",
+    (r) => delete r.connections[1].nucleus,
+    "f: the `connections` entry 2 carries no `nucleus`",
+  ],
+  ["dependentRequired", "document-plan", (r) => delete r.order, "f carries `connections` and no `order`"],
   [
     "additionalProperties",
     "document-plan",

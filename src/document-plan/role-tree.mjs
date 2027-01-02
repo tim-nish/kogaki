@@ -1,7 +1,7 @@
 // document-plan/role-tree — the verbs `tree add`, `tree remove`, `tree attach` and `tree detach` of src/document-plan.mjs
 // and the tree's read of `check`: which Role of a DocumentPlan stands under which. No RS file is rewritten and no model
 // is called; what is added and attached is passed by the Session.
-import { documentPlanRefusal, readDocumentPlan, readerPathOf } from "./file.mjs";
+import { documentPlanRefusal, readRsPart } from "./file.mjs";
 import { ROLE_TREE, roleTreeHeldRefusal, sharedMentions, treeAttachments, treeRoles } from "./role-tree-file.mjs";
 import { rsRecord, writePlan } from "./shared-roles.mjs";
 
@@ -29,7 +29,7 @@ function withTree(plan, roles, attachments) {
 
 // The plan is rewritten only where neither the plan's own refusal nor the RS files' meets the tree.
 function written({ path, at, rsDir }, next, lines) {
-  const refusal = documentPlanRefusal(next, at, readerPathOf(path, at).rp) ?? treeHeldRefusal(next, at, rsDir);
+  const refusal = documentPlanRefusal(next, at, readRsPart(path, at).rp) ?? treeHeldRefusal(next, at, rsDir);
   if (refusal) return refused(refusal);
   writePlan(path, next);
   return { status: 0, lines };
@@ -39,7 +39,7 @@ function written({ path, at, rsDir }, next, lines) {
 // mentions. With no `--mention` the Role stands in no text. Under a shared Role's name it adds no Role: it records
 // the places that mention the shared Role in RS files holding no member of it.
 export function treeAdd({ path, at, name, mentions, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   if (name === null) return refused("no --name is given");
@@ -60,7 +60,7 @@ export function treeAdd({ path, at, name, mentions, rsDir }) {
 // TREE REMOVE: refused while an attachment names the Role. Under a shared Role's name it removes that Role's mentions alone,
 // whatever attachments name the shared Role.
 export function treeRemove({ path, at, name, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   if (name === null) return refused("no --name is given");
@@ -77,7 +77,7 @@ export function treeRemove({ path, at, name, rsDir }) {
 // TREE ATTACH: one Role put under another; refused where the child stands under a Role already. A connection carries no
 // sentence (kogaki#2114).
 export function treeAttach({ path, at, child, parent, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   const missing = [
@@ -93,7 +93,7 @@ export function treeAttach({ path, at, child, parent, rsDir }) {
 
 // TREE DETACH: the attachment that puts the child under its parent is removed.
 export function treeDetach({ path, at, child, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   if (child === null) return refused("no --child is given");

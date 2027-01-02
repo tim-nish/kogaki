@@ -57,9 +57,21 @@ function numberedPlan(number, dir) {
   };
 }
 
+// Why the plan's folder `folder` is refused in the form before kogaki#2134, or null where it is not in it.
+export function oldFormRefusal(folder) {
+  const old = join(folder, "reader-path.yaml");
+  return existsSync(old) ? `the keys of ${old} now stand in ${DOCUMENT_PLAN_FILE}` : null;
+}
+
 // THE PLAN A COMMAND IS GIVEN, its number alone, `<series>/<number>` or the path of its file: `{ path }`, or `{ error }`
-// naming what was given.
+// naming what was given, or the file of a folder in the old form.
 export function planPathOf(given, dir = plansDir()) {
+  const named = planNamed(given, dir);
+  const old = named.error ? null : oldFormRefusal(dirname(named.path));
+  return old ? { error: old } : named;
+}
+
+function planNamed(given, dir) {
   if (/^\d+$/.test(given)) return numberedPlan(given, dir);
   const m = IN_SERIES.exec(given);
   if (m) {

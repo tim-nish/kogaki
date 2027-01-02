@@ -11,13 +11,13 @@ Each article has a folder of its own, `plans/<number>_<label>/`, on the maintain
 | Command | What it does |
 |---|---|
 | `node src/rs.mjs` | Reads one statement of the article, with the records it rests on, into a file of the plan. |
-| `node src/document-plan.mjs` | Joins those files into the plan of the article and checks it. |
+| `node src/document-plan.mjs` | Makes an article's folder with its one plan file, nothing filled in, and checks a plan. |
 | `node src/reader-path.mjs` | Has a model write the Draft, one part of the plan at a time, and keeps every writing. |
 | `node src/dossier.mjs` | Draws the plan and its Draft as one page, `dossier.html`, for the maintainer to read. |
 | `node src/project.mjs` | Turns the Draft into the article for Dev.to or Zenn, checks that the Draft can be recovered from it, and publishes it. |
 | `node src/passage-source-text.mjs` | Collects example passages into one file of source text. |
 
-The page has one form, and it is drawn only once the plan's first parts are in place: a file giving the order in which the reader meets the statements, a file for each statement, the plan itself, and at least one role that two statements share. Until then each command still does its own work and prints one line for each part that is missing. The example passage each statement is written after is chosen later, and the page says which statements have none yet.
+The plan is one file, `document-plan.yaml`. It holds the statements in the order in which the reader meets them, and for each the example passage it is written after. The page is drawn from it as soon as the folder is made, and says which statements have no passage yet; the Draft is written only once every statement has one. A plan may also join its statements' record files. Its page then shows those too, and is drawn only once each statement has its file and two statements share a role; until then each command still does its own work and prints one line for each part that is missing.
 
 The order file groups the statements into stretches, and a stretch may hold smaller stretches. A connection joins two members of one stretch, each a statement or a stretch, or two top-level stretches; in each stretch every member but one is joined to another. The page draws the whole order in one graph, left to right: each statement a node, each stretch a box holding its statements and its smaller stretches, shaded darker or lighter by how deep it stands, and each connection one arrow labelled with its relation, starting or ending at a box where it joins a stretch. The article's main statement and the stretches that hold it are bordered.
 

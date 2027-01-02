@@ -111,6 +111,15 @@ for (const [id, record] of Object.entries(RS)) writeFileSync(join(folder, "rs", 
 writeFileSync(
   join(folder, "document-plan.yaml"),
   stringifyYaml({
+    move_source: SOURCE,
+    stretches: [
+      { id: "first", title: TITLES[0], legs: ["alpha", "bravo"] },
+      { id: "second", title: TITLES[1], legs: ["charlie"] },
+    ].map((s) => ({
+      id: s.id,
+      title: s.title,
+      holds: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: "geography_first" })),
+    })),
     order: ["alpha", "bravo", "charlie"],
     connections: [
       { satellite: "bravo", relation: "evidence", nucleus: "alpha" },
@@ -127,21 +136,6 @@ writeFileSync(
     ],
   }),
 );
-writeFileSync(
-  join(folder, "reader-path.yaml"),
-  stringifyYaml({
-    move_source: SOURCE,
-    stretches: [
-      { id: "first", title: TITLES[0], legs: ["alpha", "bravo"] },
-      { id: "second", title: TITLES[1], legs: ["charlie"] },
-    ].map((s) => ({
-      id: s.id,
-      title: s.title,
-      holds: s.legs.map((id) => ({ id, statement: STATEMENTS[id], passage: "geography_first" })),
-    })),
-  }),
-);
-
 const env = {
   ...process.env,
   KOGAKI_PLANS_DIR: join(r, "plans"),
@@ -523,20 +517,20 @@ try {
   );
 
   // 8. ONE FORM, DRAWN ONLY FOR A WHOLE INITIAL STATE (kogaki#2103). A page already drawn is left as it is when the
-  // plan's ReaderPath file is taken away, and `show` names the file in a `dossier: not drawn:` line.
+  // plan's file is taken away, and `show` names the file in a `dossier: not drawn:` line.
   const NOT_DRAWN = "dossier: not drawn:";
   const gapsOf = (r) => r.stderr.split("\n").filter((l) => l.startsWith(NOT_DRAWN));
   const firstPage = readFileSync(pagePath, "utf8");
-  const rpFile = join(folder, "reader-path.yaml");
+  const rpFile = join(folder, "document-plan.yaml");
   const rpText = readFileSync(rpFile, "utf8");
   rmSync(rpFile);
   const noPath = node(["src/dossier.mjs", "show", "--plan", "1"]);
   ok(
     noPath.status === 1 &&
       gapsOf(noPath).length === 1 &&
-      gapsOf(noPath)[0].includes("reader-path.yaml") &&
+      gapsOf(noPath)[0].includes("document-plan.yaml does not exist") &&
       readFileSync(pagePath, "utf8") === firstPage,
-    `(8) show over a plan with no ReaderPath file does not exit 1 naming it and leave the page as it was: ${noPath.status} ${noPath.stderr}`,
+    `(8) show over a plan with no plan file does not exit 1 naming it and leave the page as it was: ${noPath.status} ${noPath.stderr}`,
   );
   writeFileSync(rpFile, rpText);
   ok(
@@ -544,60 +538,41 @@ try {
     "(8) src/dossier.mjs still holds renderPlanPage",
   );
 
-  // A second plan, its RS files read in and no ReaderPath file: `create` is refused naming the missing file, and writes
-  // no plan file and no page (kogaki#2104).
-  const second = join(r, "plans", "002_initial");
-  const secondPage = join(second, "dossier.html");
-  mkdirSync(join(second, "rs"), { recursive: true });
-  for (const id of ["alpha", "bravo"]) writeFileSync(join(second, "rs", `${id}.yaml`), stringifyYaml(RS[id]));
-  const created = node([
-    "src/document-plan.mjs",
-    "create",
-    "--plan",
-    "2",
-    "--order",
-    "alpha,bravo",
-    "--connect",
-    "bravo:evidence:alpha",
-  ]);
+  // THE FOLDER IN THE OLD FORM (kogaki#2134): `show` is refused in one line naming both files, the page left as it was.
+  const oldFile = join(folder, "reader-path.yaml");
+  writeFileSync(oldFile, rpText);
+  const oldForm = node(["src/dossier.mjs", "show", "--plan", "1"]);
+  rmSync(oldFile);
   ok(
-    created.status === 1 &&
-      !existsSync(join(second, "document-plan.yaml")) &&
-      created.stdout.startsWith("refused: ") &&
-      created.stdout.includes("reader-path.yaml") &&
-      !existsSync(secondPage),
-    `(8) create over a plan with no ReaderPath file is not refused naming it with nothing written: ${created.status} ${created.stdout}${created.stderr}`,
-  );
-  const shown = node(["src/dossier.mjs", "show", "--plan", "2"]);
-  ok(
-    shown.status === 1 && gapsOf(shown).some((l) => l.includes("reader-path.yaml")) && !existsSync(secondPage),
-    `(8) show over a plan with no ReaderPath file does not exit 1 naming it with no page written: ${shown.status} ${shown.stderr}`,
+    oldForm.status !== 0 &&
+      oldForm.stderr.trim().split("\n").length === 1 &&
+      oldForm.stderr.includes(`${oldFile} now stand in document-plan.yaml`) &&
+      readFileSync(pagePath, "utf8") === firstPage,
+    `(8) show over a folder holding reader-path.yaml is not refused naming both files: ${oldForm.status} ${oldForm.stderr}`,
   );
 
-  // Its ReaderPath, no Leg naming a Passage, and a Leg `delta` with no RS file, in a plan with no shared Role: both lines.
+  // A second plan: no Leg naming a Passage, and a Leg `delta` with no RS file, in a plan with no shared Role: both lines.
+  const second = join(r, "plans", "002_initial");
+  const secondPage = join(second, "dossier.html");
+  const secondFile = join(second, "document-plan.yaml");
+  mkdirSync(join(second, "rs"), { recursive: true });
+  for (const id of ["alpha", "bravo"]) writeFileSync(join(second, "rs", `${id}.yaml`), stringifyYaml(RS[id]));
   const legsOf = (ids) => ({
     move_source: SOURCE,
     stretches: [
       { id: "only", title: "Only", holds: ids.map((id) => ({ id, statement: STATEMENTS[id] ?? "A delta follows." })) },
     ],
   });
-  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo", "delta"])));
-  const made = node([
-    "src/document-plan.mjs",
-    "create",
-    "--plan",
-    "2",
-    "--order",
-    "alpha,bravo",
-    "--connect",
-    "bravo:evidence:alpha",
-    "--connect",
-    "delta:elaboration:alpha",
-  ]);
-  ok(
-    made.status === 0 && existsSync(join(second, "document-plan.yaml")) && !existsSync(secondPage),
-    `(8) create beside the ReaderPath does not write the plan with no page: ${made.status} ${made.stdout}${made.stderr}`,
-  );
+  // The ReaderPath `path` written into the second plan's file, with `over` in place of keys of its RS part.
+  const putSecond = (path, over = {}) => {
+    const held = existsSync(secondFile) ? parseYaml(readFileSync(secondFile, "utf8"), "plan") : {};
+    writeFileSync(secondFile, stringifyYaml({ ...held, ...path, ...over }));
+  };
+  const join2 = (satellite, relation) => ({ satellite, relation, nucleus: "alpha" });
+  putSecond(legsOf(["alpha", "bravo", "delta"]), {
+    order: ["alpha", "bravo"],
+    connections: [join2("bravo", "evidence"), join2("delta", "elaboration")],
+  });
   const both = node(["src/dossier.mjs", "show", "--plan", "2"]);
   ok(
     both.status === 1 &&
@@ -629,10 +604,7 @@ try {
       !existsSync(secondPage),
     `(8) with the shared Role added, the Leg with no RS file is not still named alone with no page written: ${shared.stdout} ${lacking.status} ${lacking.stderr}`,
   );
-  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(legsOf(["alpha", "bravo"])));
-  const secondPlan = parseYaml(readFileSync(join(second, "document-plan.yaml"), "utf8"), "plan");
-  secondPlan.connections = secondPlan.connections.filter((c) => c.satellite !== "delta");
-  writeFileSync(join(second, "document-plan.yaml"), stringifyYaml(secondPlan));
+  putSecond(legsOf(["alpha", "bravo"]), { connections: [join2("bravo", "evidence")] });
   const drawn = node(["src/dossier.mjs", "show", "--plan", "2"]);
   ok(
     drawn.status === 0 && drawn.stderr === "" && existsSync(secondPage),
@@ -669,7 +641,7 @@ try {
   // and its Statement in the Draft part; the card of the Leg after it keeps the three parts.
   const fixedPath = legsOf(["alpha", "bravo"]);
   fixedPath.stretches[0].holds[0].fixed = true;
-  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(fixedPath));
+  putSecond(fixedPath);
   const fixedShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
   const p8 = fixedShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
   const cardOf = (id) => between(p8, `<article class="rs-card" id="leg-${id}">`, "</article>");
@@ -692,11 +664,7 @@ try {
   const bare = legsOf(["alpha"]);
   delete bare.stretches[0].title;
   bare.stretches[0].holds.push({ id: "held", holds: legsOf(["bravo"]).stretches[0].holds });
-  writeFileSync(join(second, "reader-path.yaml"), stringifyYaml(bare));
-  const planFile8 = join(second, "document-plan.yaml");
-  const joined = parseYaml(readFileSync(planFile8, "utf8"), "document-plan.yaml");
-  joined.connections = [{ satellite: "held", relation: "evidence", nucleus: "alpha" }];
-  writeFileSync(planFile8, stringifyYaml(joined));
+  putSecond(bare, { connections: [join2("held", "evidence")] });
   const bareShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
   const pb = bareShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
   const sectionOf = (id) => between(pb, `<section class="card" id="${id}">`, "</section>");
@@ -719,6 +687,30 @@ try {
     `(8b) the graph does not name an untitled Stretch by its label and its id: ${JSON.stringify(boxes8)}`,
   );
 
+  // 8c. THE RS PART IS WHOLE OR ABSENT (kogaki#2134): with `order` alone taken away `show` names it and leaves the page;
+  // with the whole RS part taken away the page holds the ReaderPath, the Legs and the Draft.
+  const noOrder = parseYaml(readFileSync(secondFile, "utf8"), "plan");
+  delete noOrder.order;
+  writeFileSync(secondFile, stringifyYaml(noOrder));
+  const halfShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  ok(
+    halfShow.status === 1 &&
+      gapsOf(halfShow).length === 1 &&
+      gapsOf(halfShow)[0].includes("no `order`") &&
+      readFileSync(secondPage, "utf8") === pb,
+    `(8c) show over a plan with connections and no order does not exit 1 naming order: ${halfShow.status} ${halfShow.stderr}`,
+  );
+  writeFileSync(secondFile, stringifyYaml(bare));
+  const noRsShow = node(["src/dossier.mjs", "show", "--plan", "2"]);
+  const pn = noRsShow.status === 0 ? readFileSync(secondPage, "utf8") : "";
+  ok(
+    isDeepStrictEqual(
+      [...pn.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]),
+      ["ReaderPath", "Legs", "Draft"],
+    ),
+    `(8c) the page of a plan with no RS part does not hold three parts: ${noRsShow.status} ${noRsShow.stderr}`,
+  );
+
   // 9. THE ONE GRAPH OF NESTED STRETCHES (kogaki#2109): a plan of two top-level Stretches, the first holding two Legs
   // and two Stretches of two Legs each. One graph, each Stretch a box inside the box of the Stretch holding it, every
   // connection one labelled arrow, the boxes shaded by depth in one hue, and the Nucleus `echo` and the Stretches
@@ -728,8 +720,16 @@ try {
   const ids9 = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
   for (const id of ids9) writeFileSync(join(third, "rs", `${id}.yaml`), stringifyYaml(RS[id] ?? RS.bravo));
   const leg9 = (id) => ({ id, statement: STATEMENTS[id] ?? `The ${id} follows.` });
+  const joins = [
+    "alpha:background:bravo",
+    "first_a:evidence:bravo",
+    "bravo:background:first_b",
+    "delta:elaboration:charlie",
+    "foxtrot:elaboration:echo",
+    "second:summary:first",
+  ];
   writeFileSync(
-    join(third, "reader-path.yaml"),
+    join(third, "document-plan.yaml"),
     stringifyYaml({
       move_source: SOURCE,
       stretches: [
@@ -745,19 +745,6 @@ try {
         },
         { id: "second", title: "Second", holds: [leg9("golf")] },
       ],
-    }),
-  );
-  const joins = [
-    "alpha:background:bravo",
-    "first_a:evidence:bravo",
-    "bravo:background:first_b",
-    "delta:elaboration:charlie",
-    "foxtrot:elaboration:echo",
-    "second:summary:first",
-  ];
-  writeFileSync(
-    join(third, "document-plan.yaml"),
-    stringifyYaml({
       order: ids9,
       connections: joins
         .map((j) => j.split(":"))
@@ -913,15 +900,10 @@ try {
   writeFileSync(join(fourth, "rs", `${id15}.yaml`), stringifyYaml(RS.alpha));
   writeFileSync(join(fourth, "rs", `${id16}.yaml`), stringifyYaml(RS.bravo));
   writeFileSync(
-    join(fourth, "reader-path.yaml"),
+    join(fourth, "document-plan.yaml"),
     stringifyYaml({
       move_source: SOURCE,
       stretches: [{ id: "only", title: "Only", holds: [leg9(id15), leg9(id16)] }],
-    }),
-  );
-  writeFileSync(
-    join(fourth, "document-plan.yaml"),
-    stringifyYaml({
       order: [id15, id16],
       connections: [{ satellite: id15, relation: "background", nucleus: id16 }],
       shared_roles: [

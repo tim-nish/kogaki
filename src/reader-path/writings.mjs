@@ -27,6 +27,20 @@ export const NOT_CHOSEN = "no writing is chosen";
 export const BEFORE_IT = "a Leg before it in its Stretch is to be written";
 // A Leg whose Passage is not chosen yet (kogaki#2103): it is to be written, and no writing of it can be made.
 export const NO_PASSAGE = "no Passage is chosen";
+// A plan whose MoveSource is not named yet (kogaki#2134): no Passage of it can be read.
+export const NO_MOVE_SOURCE = "the plan names no MoveSource";
+export const NO_STATEMENT = "no Statement is written";
+
+// WHAT A WRITING OF `legs` LACKS (kogaki#2134), one line for each thing, none where the plan is finished for them.
+export function missingOf(rp, legs = rp.legs) {
+  const out = rp.move_source ? [] : [`${NO_MOVE_SOURCE}; name one under \`move_source\``];
+  for (const l of legs) {
+    const at = `Leg ${l.number} ${l.id}`;
+    if (!l.statement) out.push(`${at}: ${NO_STATEMENT}; write one under \`statement\``);
+    if (!l.fixed && !l.passage) out.push(`${at}: ${NO_PASSAGE}; name one under \`passage\``);
+  }
+  return out;
+}
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 export const draftDir = (folder) => join(folder, DRAFT_DIR);
@@ -70,7 +84,7 @@ export function statementsText(rp) {
 // The prose of each of `legs` that has one, in order: a fixed Leg's Statement, or the chosen writing's prose.
 const prosesOf = (folder, chosen, legs) =>
   legs
-    .filter((l) => l.fixed || writingsOf(folder, l.id).includes(chosen[l.id]))
+    .filter((l) => (l.fixed && l.statement) || writingsOf(folder, l.id).includes(chosen[l.id]))
     .map((l) => (l.fixed ? l.statement : proseOf(folder, l.id, chosen[l.id]).trim()));
 
 // The prose of the Legs before `leg` in its top-level Stretch, in order, or NO_PROSE.
@@ -108,7 +122,7 @@ export function callOf(folder, id, k) {
 }
 
 // THE STATE OF EVERY LEG, in the ReaderPath's order: `{ leg, state, reason, chosen, writings }`. A Leg is to be
-// written where it has no Passage, no chosen writing, or a writing built from other inputs; every Leg after it in its
+// written where it has no Passage, its plan no MoveSource, no chosen writing, or a writing built from other inputs; every Leg after it in its
 // top-level Stretch is to be written with it. A fixed Leg is never to be written. A Leg whose own
 // inputs stand while the Statements part changed is written under an earlier ReaderPath.
 export function legStates(rp, folder) {
@@ -125,8 +139,8 @@ export function legStates(rp, folder) {
       }
       const k = writings.includes(chosen[leg.id]) ? chosen[leg.id] : null;
       const at = { leg, chosen: k, writings };
-      if (!leg.passage) {
-        out.push({ ...at, state: TO_BE_WRITTEN, reason: NO_PASSAGE });
+      if (!leg.passage || !rp.move_source) {
+        out.push({ ...at, state: TO_BE_WRITTEN, reason: leg.passage ? NO_MOVE_SOURCE : NO_PASSAGE });
         cascade = true;
         continue;
       }

@@ -1,25 +1,28 @@
-// reader-path/file — the one reader of a ReaderPath, `reader-path.yaml` in a plan's folder (kogaki#2064): Stretches in
-// order, each an id, a title it may leave out (kogaki#2130) and the Legs and Stretches it holds (kogaki#2104), each Leg
-// an id, a Statement and, once one is chosen, the slug of a Passage of the plan's MoveSource, the folder `move_source`
-// names under `move-sources/` (kogaki#2103, kogaki#2126), or `fixed: true` in a Passage's place (kogaki#2128). A Leg's
-// number is its place in reading order through the whole file. The file may hold `closing_note`, one line the Draft ends
-// with (kogaki#2119).
+// reader-path/file — the one reader of a ReaderPath, held in the plan's one file `document-plan.yaml` (kogaki#2064,
+// kogaki#2134): Stretches in order, each an id, a title it may leave out (kogaki#2130) and the Legs and Stretches it
+// holds (kogaki#2104), each Leg an id, a Statement and, once one is chosen, the slug of a Passage of the plan's
+// MoveSource, the folder `move_source` names under `move-sources/` (kogaki#2103, kogaki#2126), or `fixed: true` in a
+// Passage's place (kogaki#2128). A Leg's number is its place in reading order through the whole file. The file may hold
+// `closing_note`, one line the Draft ends with (kogaki#2119). The MoveSource and a Statement may have no value yet
+// (kogaki#2134). The keys of the RS part are read by src/document-plan/file.mjs.
 // No model call is made here.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { PLANS_DIR, plansDir } from "../document-plan/place.mjs";
+import { DOCUMENT_PLAN_FILE, PLANS_DIR, plansDir } from "../document-plan/place.mjs";
 import { parseYaml } from "../yaml.mjs";
 
-export const READER_PATH_FILE = "reader-path.yaml";
-const TOP_KEYS = ["stretches", "move_source", "closing_note"];
+// The keys of a plan's RS part, in the order a command that adds one writes them.
+export const RS_KEYS = Object.freeze(["order", "connections", "shared_roles", "role_tree"]);
+const TOP_KEYS = ["move_source", "stretches", "closing_note", ...RS_KEYS];
 const MOVE_SOURCES = "move-sources";
 const STRETCH_KEYS = ["id", "title", "holds"];
 const LEG_KEYS = ["id", "statement", "passage", "fixed"];
-const LEG_NEEDS = ["id", "statement"];
 const SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v.trim() !== "";
+// A key left out or given no value: the part of the plan it names is not written yet (kogaki#2134).
+const isEmpty = (v) => v === undefined || v === null || v === "";
 const isLine = (v) => isText(v) && !v.trim().includes("\n");
 
 // The folder that holds the plans folder, read from a plan's folder in the plans folder or in a series of it.
@@ -62,7 +65,8 @@ const isStretch = (m) => isMap(m) && Object.hasOwn(m, "holds");
 // Every refusal of one Leg, at `where`; `source` is the plan's MoveSource, or null where the file names none.
 function legRefusals(l, where, source) {
   const out = [];
-  for (const k of LEG_NEEDS) if (!isText(l[k])) out.push(`${where} has no \`${k}\``);
+  if (!isText(l.id)) out.push(`${where} has no \`id\``);
+  if (!isEmpty(l.statement) && !isText(l.statement)) out.push(`${where}: its \`statement\` is not non-empty text`);
   if (Object.hasOwn(l, "passage") && !isText(l.passage)) out.push(`${where}: its \`passage\` names no slug`);
   if (Object.hasOwn(l, "fixed") && l.fixed !== true) out.push(`${where}: its \`fixed\` is not \`true\``);
   if (l.fixed === true && Object.hasOwn(l, "passage"))
@@ -102,9 +106,9 @@ function idRefusals(m, where, seen) {
   return out;
 }
 
-// The refusal of a ReaderPath's `move_source`, or null where it names a MoveSource.
+// The refusal of a ReaderPath's `move_source`, or null where it names a MoveSource or has no value.
 function moveSourceRefusal(doc, root) {
-  if (!Object.hasOwn(doc, "move_source")) return "the file has no `move_source`";
+  if (isEmpty(doc.move_source)) return null;
   if (!isLine(doc.move_source)) return "its `move_source` is not one non-empty line of text";
   const name = doc.move_source.trim();
   return moveSource(root, name) ? null : `its \`move_source\` names no folder ${MOVE_SOURCES}/${name}/`;
@@ -120,14 +124,14 @@ function refusals(doc, root) {
   const stray = Object.keys(doc).filter((k) => !TOP_KEYS.includes(k));
   if (stray.length)
     out.push(
-      `the file carries keys other than \`stretches\`, \`move_source\` and \`closing_note\`: ${stray.join(", ")}`,
+      `the file carries keys other than ${TOP_KEYS.map((k) => `\`${k}\``).join(", ")}: ${stray.map((k) => `\`${k}\``).join(", ")}`,
     );
   if (Object.hasOwn(doc, "closing_note") && !isLine(doc.closing_note))
     out.push("its `closing_note` is not one non-empty line of text");
   const unnamed = moveSourceRefusal(doc, root);
   if (unnamed) out.push(unnamed);
   // With no MoveSource there is no folder to look a Passage up in.
-  const source = unnamed ? null : moveSource(root, doc.move_source.trim());
+  const source = unnamed || isEmpty(doc.move_source) ? null : moveSource(root, doc.move_source.trim());
   const seen = new Set();
   doc.stretches.forEach((s, i) => {
     const at = `Stretch ${i + 1}${isMap(s) && isText(s.id) ? ` (${s.id})` : ""}`;
@@ -151,7 +155,7 @@ function readStretch(s, label, top, depth, legs) {
     const leg = {
       kind: "leg",
       id: m.id,
-      statement: m.statement.trim(),
+      statement: (m.statement ?? "").trim(),
       passage: m.passage ?? null,
       fixed: m.fixed === true,
       number: legs.length + 1,
@@ -171,26 +175,34 @@ export const allStretches = (stretches) =>
 // The Legs a Stretch holds at any depth, in reading order.
 export const legsUnder = (s) => s.members.flatMap((m) => (m.kind === "leg" ? [m] : legsUnder(m)));
 
-// READ THE READERPATH of the plan whose folder is `folder`: `{ stretches, legs, tops, move_source, closing_note }`, where
+// THE READERPATH A PARSED PLAN FILE `doc` HOLDS, the plan's folder `folder`: `{ stretches, legs, tops, move_source,
+// closing_note }`, where
 // `stretches` is the tree of Stretches and Legs, each Leg carrying its `number`, the `stretch` label it stands in directly, the index `top` of
-// its top-level Stretch, its Statement, its Passage slug, null where none is chosen, and whether it is `fixed`, and
-// `tops` lists each top-level Stretch's id, its title and every Leg under it, `move_source` is the MoveSource's name, and
-// `closing_note` is that line, null where the file holds none; `{ absent: true }` where the folder holds no file; or
-// `{ refusals }`.
-export function readReaderPath(folder) {
-  const path = join(folder, READER_PATH_FILE);
-  if (!existsSync(path)) return { absent: true };
-  let doc;
-  try {
-    doc = parseYaml(readFileSync(path, "utf8"), READER_PATH_FILE);
-  } catch (e) {
-    return { refusals: [e.message] };
-  }
+// its top-level Stretch, its Statement, "" where none is written, its Passage slug, null where none is chosen, and
+// whether it is `fixed`, and `tops` lists each top-level Stretch's id, its title and every Leg under it, `move_source`
+// is the MoveSource's name, null where none is given, and `closing_note` is that line, null where the file holds none;
+// or `{ refusals }`.
+export function readerPathFrom(doc, folder) {
   const bad = refusals(doc, rootOf(folder));
   if (bad.length) return { refusals: bad };
   const legs = [];
   const stretches = doc.stretches.map((s, i) => readStretch(s, labelAt("", i, 0), i, 0, legs));
   const tops = stretches.map((s) => ({ id: s.id, title: s.title, legs: legsUnder(s) }));
   const closing_note = Object.hasOwn(doc, "closing_note") ? doc.closing_note.trim() : null;
-  return { stretches, legs, tops, move_source: doc.move_source.trim(), closing_note };
+  const move_source = isEmpty(doc.move_source) ? null : doc.move_source.trim();
+  return { stretches, legs, tops, move_source, closing_note };
+}
+
+// READ THE READERPATH of the plan whose folder is `folder`, as `readerPathFrom` answers; `{ absent: true }` where the
+// folder holds no plan file.
+export function readReaderPath(folder) {
+  const path = join(folder, DOCUMENT_PLAN_FILE);
+  if (!existsSync(path)) return { absent: true };
+  let doc;
+  try {
+    doc = parseYaml(readFileSync(path, "utf8"), DOCUMENT_PLAN_FILE);
+  } catch (e) {
+    return { refusals: [e.message] };
+  }
+  return readerPathFrom(doc, folder);
 }

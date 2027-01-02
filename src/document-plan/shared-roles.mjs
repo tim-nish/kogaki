@@ -1,18 +1,13 @@
 // document-plan/shared-roles — the verbs `share`, `unshare` and `roles` of src/document-plan.mjs and the member read of
 // its `check` (kogaki#1981): which Roles of a DocumentPlan's RS files are one thing in this article. No RS file is
 // rewritten and no model is called; which Roles are one is passed by the Session.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { nameOf, readRs, SNAKE_WORD } from "../rs/file.mjs";
 import { relFromRepo } from "../workflow/run-record.mjs";
-import { stringifyYaml } from "../yaml.mjs";
-import { documentPlanRefusal, planInFileOrder, readDocumentPlan, SHARED_ROLES } from "./file.mjs";
+import { documentPlanRefusal, planText, readRsPart, SHARED_ROLES } from "./file.mjs";
 import { sharedMentions, treeAttachments } from "./role-tree-file.mjs";
 
-export const PLAN_HEADER =
-  "A DocumentPlan written by `node src/document-plan.mjs create`: RS files under rs/ in reading order, and each " +
-  "connection's Satellite, relation and Nucleus; `share` adds the shared Roles and `tree` the RoleTree. " +
-  "`node src/document-plan.mjs check` reads it.";
 const MEMBER = /^([^:]+):([^:]+)$/;
 
 const refused = (line) => ({ status: 1, lines: [`refused: ${line}`] });
@@ -28,8 +23,8 @@ export function rsRecord(rsDir, rs) {
   return r.error ? { error: `the RS ${rs} is refused by readRs: ${r.error}` } : { record: r.record };
 }
 
-// THE PLAN FILE WRITTEN, its keys in the file's order whichever verb added one. The sentence an older file gives a
-// connection of the RoleTree, `holds`, is not written again (kogaki#2114).
+// THE PLAN FILE WRITTEN, every key the act does not change left as its lines stand (kogaki#2134). The sentence an older
+// file gives a connection of the RoleTree, `holds`, is not written again (kogaki#2114).
 export function writePlan(path, plan) {
   const next = { ...plan };
   if (next.role_tree?.attachments)
@@ -37,12 +32,12 @@ export function writePlan(path, plan) {
       ...next.role_tree,
       attachments: next.role_tree.attachments.map((j) => ({ child: j.child, parent: j.parent })),
     };
-  writeFileSync(path, stringifyYaml(planInFileOrder(next), { header: PLAN_HEADER }));
+  writeFileSync(path, planText(readFileSync(path, "utf8"), next));
 }
 
 // SHARE (kogaki#1981): `{ status, lines }`; the plan is rewritten only when `shared:` is printed.
 export function share({ path, at, name, members, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan, rp } = read;
   if (name === null) return refused("no --name is given");
@@ -82,7 +77,7 @@ export function share({ path, at, name, members, rsDir }) {
 // UNSHARE (kogaki#1981): removing the last shared Role removes the key. A shared Role an attachment of the RoleTree names
 // stays until that attachment is detached.
 export function unshare({ path, at, name }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   if (name === null) return refused("no --name is given");
@@ -107,7 +102,7 @@ export function unshare({ path, at, name }) {
 
 // ROLES (kogaki#1981): one line per Role of every RS in the plan's order, ending in its shared Role or `-`.
 export function roles({ path, at, rsDir }) {
-  const read = readDocumentPlan(path, at);
+  const read = readRsPart(path, at);
   if (read.error) return refused(read.error);
   const { plan } = read;
   const sharedOf = new Map(
